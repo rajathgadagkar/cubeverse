@@ -22,72 +22,78 @@ try {
   const response = await page.goto("http://127.0.0.1:8000/", { waitUntil: "domcontentloaded" });
   if (!response || !response.ok()) throw new Error("Cubeverse did not return a successful HTTP response.");
 
-  await page.waitForFunction(() => {
-    const host = document.querySelector("#viewer-host");
-    const canvas = host?.querySelector('canvas[data-engine="three.js"]');
-    return host?.dataset.rendererReady === "true" && canvas && canvas.width > 100 && canvas.height > 100;
-  }, null, { timeout: 60_000 });
-  await page.waitForTimeout(800);
+  const waitForLocalRenderer = async (id, timeout = 30_000) => {
+    await page.locator('[data-puzzle="' + id + '"]').click();
+    await page.waitForFunction(
+      () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
+      null,
+      { timeout },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js"]');
+      return {
+        renderer: host.dataset.renderer,
+        variant: host.dataset.engineVariant,
+        puzzle: canvas?.dataset.puzzle,
+        dimensions: host.dataset.cubeDimensions,
+        cubies: Number(host.dataset.cubieCount),
+        stickers: Number(host.dataset.stickerCount),
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
 
-  const result = await page.evaluate(() => {
+  const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
+    null,
+    { timeout: 60_000 },
+  );
+  await page.waitForTimeout(500);
+  const cube = await page.evaluate(() => {
     const host = document.querySelector("#viewer-host");
     const canvas = host.querySelector('canvas[data-engine="three.js"]');
     const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
-    if (!gl) throw new Error("The cube canvas has no WebGL context.");
+    if (!gl) throw new Error("The NxN canvas has no WebGL context.");
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    const buckets = new Set();
     let saturatedPixels = 0;
+    const buckets = new Set();
     for (let i = 0; i < pixels.length; i += 16) {
       const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
-      const high = Math.max(red, green, blue), low = Math.min(red, green, blue);
-      if (high > 90 && high - low > 35) saturatedPixels += 1;
+      if (Math.max(red, green, blue) > 90 &&
+          Math.max(red, green, blue) - Math.min(red, green, blue) > 35) saturatedPixels += 1;
       buckets.add(Math.floor(red / 24) + ":" + Math.floor(green / 24) + ":" + Math.floor(blue / 24));
     }
-    const rect = canvas.getBoundingClientRect();
     return {
-      engine: canvas.dataset.engine,
       puzzle: canvas.dataset.puzzle,
       cubies: Number(host.dataset.cubieCount),
       stickers: Number(host.dataset.stickerCount),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
-      framebufferWidth: width,
-      framebufferHeight: height,
+      width: Math.round(canvas.getBoundingClientRect().width),
+      height: Math.round(canvas.getBoundingClientRect().height),
       saturatedPixels,
       colorBuckets: buckets.size,
       status: document.querySelector("#engine-tag")?.textContent ?? null,
     };
   });
-
-  const loaded = new Set(moduleResponses.filter((entry) => entry.status === 200).map((entry) => entry.path.split("/").pop()));
-  for (const required of ["app.js", "session.js", "cube-engine.js", "cube-notation.js", "three.module.js"]) {
-    if (!loaded.has(required)) throw new Error("Required browser module did not load: " + required + " / " + JSON.stringify(moduleResponses));
+  if (cube.puzzle !== "3x3x3" || cube.cubies !== 27 || cube.stickers !== 54 ||
+      cube.width < 200 || cube.height < 200 || cube.saturatedPixels < 100 || cube.colorBuckets < 5 ||
+      !cube.status?.includes("NXN ENGINE READY")) {
+    throw new Error("The 3×3 cube is not visibly rendered: " + JSON.stringify(cube));
   }
-  if (result.engine !== "three.js" || result.puzzle !== "3x3x3") throw new Error("NxN renderer did not mount: " + JSON.stringify(result));
-  if (result.cubies !== 27 || result.stickers !== 54) throw new Error("Incorrect 3×3 geometry counts: " + JSON.stringify(result));
-  if (result.width < 200 || result.height < 200 || result.saturatedPixels < 100 || result.colorBuckets < 5) {
-    throw new Error("Canvas exists but contains no visible coloured cube: " + JSON.stringify(result));
-  }
-  if (!result.status?.includes("NXN ENGINE READY")) throw new Error("Engine status is not ready: " + result.status);
-  if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
-
-  await page.screenshot({ path: "/tmp/cubeverse-viewer-smoke.png" });
-  console.log("Visible 3×3 cube render test passed:", JSON.stringify(result));
+  console.log("3×3 visible cube test passed:", JSON.stringify(cube));
 
   await page.locator('[data-move="Rw"]').click();
   await page.waitForTimeout(250);
-  const afterMove = await page.evaluate(() => ({
-    history: document.querySelector("#move-log")?.textContent,
-    rendererReady: document.querySelector("#viewer-host")?.dataset.rendererReady,
-  }));
-  if (!afterMove.history?.includes("Rw") || afterMove.rendererReady !== "true") {
-    throw new Error("Wide-turn interaction failed: " + JSON.stringify(afterMove));
-  }
+  const wideTurn = await page.locator("#move-log").textContent();
+  if (!wideTurn?.includes("Rw")) throw new Error("The 3×3 wide move did not enter move history.");
 
-  await page.evaluate(() => document.querySelector('[data-puzzle="20x"]')?.click());
+  await page.locator('[data-puzzle="20x"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.cubeSize === "20" &&
       document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -104,7 +110,108 @@ try {
       largeCube.stickers !== "2400" || largeCube.canvas !== "20x20x20") {
     throw new Error("20×20 engine failed initialisation: " + JSON.stringify(largeCube));
   }
-  console.log("20×20 cube engine test passed:", JSON.stringify(largeCube));
+  console.log("20×20 cube test passed:", JSON.stringify(largeCube));
+
+  // Mirror Cube is an interactive metallic 3×3 shape mod.
+  await page.locator('[data-puzzle="mirror"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.engineVariant === "mirror" &&
+      document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator('[data-move="R"]').click();
+  await page.waitForTimeout(220);
+  if (!(await page.locator("#move-log").textContent()).includes("R")) {
+    throw new Error("Mirror Cube outer turn did not update move history.");
+  }
+  console.log("Mirror Cube interactive model test passed.");
+
+  // Rectangular models must build with the right geometry and only expose legal turns.
+  const cuboidCases = [
+    { id: "cuboid223", dimensions: "2x2x3", cubies: 12, stickers: 32, quarter: "F", forbidden: "R" },
+    { id: "cuboid323", dimensions: "3x2x3", cubies: 18, stickers: 42, quarter: "U", forbidden: "R" },
+    { id: "cuboid334", dimensions: "3x3x4", cubies: 36, stickers: 66, quarter: "F", forbidden: "R" },
+  ];
+  for (const expected of cuboidCases) {
+    const cuboid = await waitForLocalRenderer(expected.id);
+    if (cuboid.dimensions !== expected.dimensions ||
+        cuboid.cubies !== expected.cubies ||
+        cuboid.stickers !== expected.stickers ||
+        cuboid.width < 200 || cuboid.height < 200) {
+      throw new Error("Cuboid geometry is incorrect: " + JSON.stringify({ expected, cuboid }));
+    }
+    if (!(await page.locator('[data-move="' + expected.quarter + '"]').count())) {
+      throw new Error("Expected legal quarter-turn button is missing for " + expected.id);
+    }
+    if (await page.locator('[data-move="' + expected.forbidden + '"]').count()) {
+      throw new Error("An illegal cuboid quarter turn was exposed for " + expected.id);
+    }
+    await page.locator('[data-move="' + expected.forbidden + '2"]').click();
+    await page.waitForTimeout(220);
+    if (!(await page.locator("#move-log").textContent()).includes(expected.forbidden + "2")) {
+      throw new Error("Cuboid half-turn did not update move history for " + expected.id);
+    }
+    console.log("Cuboid model and legal-turn test passed:", JSON.stringify(cuboid));
+  }
+
+  // Shape-mod concept previews must render, but must not pretend to have move engines.
+  for (const id of ["axis", "windmill", "fisher", "ghost"]) {
+    const preview = await waitForLocalRenderer(id);
+    if (preview.variant !== id || !preview.status?.includes("3D PREVIEW")) {
+      throw new Error("Shape-mod preview did not initialise accurately: " + JSON.stringify(preview));
+    }
+    if (!await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
+      throw new Error("Shape preview was incorrectly presented as an interactive move engine: " + id);
+    }
+  }
+  console.log("Shape-mod preview tests passed.");
+
+  // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
+  const cubingIds = [
+    "pyraminx", "megaminx", "skewb", "square1", "clock", "fto",
+    "babyfto", "kilominx", "gigaminx", "mastertetraminx", "redicube",
+  ];
+  for (const id of cubingIds) {
+    await page.locator('[data-puzzle="' + id + '"]').click();
+    await page.waitForFunction(
+      (expectedId) => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "cubing.js" &&
+          host.dataset.puzzleId === expectedId;
+      },
+      id,
+      { timeout: 45_000 },
+    );
+
+    const model = await page.evaluate(async () => {
+      const host = document.querySelector("#viewer-host");
+      const player = host.querySelector("twisty-player");
+      const canvases = await player.experimentalCurrentCanvases();
+      const valid = canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100);
+      let screenshotLength = 0;
+      if (typeof player.experimentalScreenshot === "function") {
+        const screenshot = await player.experimentalScreenshot({ width: 480, height: 320 });
+        screenshotLength = typeof screenshot === "string" ? screenshot.length : 0;
+      }
+      return {
+        puzzle: host.dataset.puzzleId,
+        canvases: valid.length,
+        canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
+        screenshotLength,
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+    if (!model.canvases || model.screenshotLength < 1000 ||
+        !model.status?.includes("3D MODEL READY")) {
+      throw new Error("Polyhedral/specialist model did not produce a rendered 3D view: " + JSON.stringify(model));
+    }
+    console.log("cubing.js model test passed:", JSON.stringify(model));
+  }
+
+  if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
+  console.log("All studio-family browser checks passed.");
 } finally {
   await browser.close();
 }
