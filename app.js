@@ -8,6 +8,7 @@ import {
   parseCubeAlgorithm,
   invertCubeAlgorithm,
   generateRandomMoveScramble,
+  generateRandomCuboidScramble,
 } from "./cube-notation.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
@@ -32,6 +33,22 @@ const puzzles = [
   { id: "square1", name: "Square-1", subtitle: "Shape-shifting layers and slice turns.", family: "Shape-shifting", category: "shape", glyph: "◩", viewer: "square1", event: "sq1", status: "ready" },
   { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels.", family: "Other", category: "other", glyph: "◷", viewer: "clock", event: "clock", status: "ready" },
   { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
+  { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "ready" },
+  { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
+  { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
+  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "ready" },
+  { id: "redicube", name: "Redi Cube", subtitle: "A corner-turning cubic puzzle.", family: "Corner-turning", category: "other", glyph: "◇", viewer: "redi_cube", status: "ready" },
+  { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "ready" },
+  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "ready" },
+  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle projection.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "ready" },
+  { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
+  { id: "axis", name: "Axis Cube", subtitle: "A 3×3 shape-mod preview; legal move geometry is in development.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-preview", status: "preview" },
+  { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 shape-mod preview; diagonal cut geometry is in development.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-preview", status: "preview" },
+  { id: "fisher", name: "Fisher Cube", subtitle: "A rotated-cut 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-preview", status: "preview" },
+  { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✧", engine: "shape-preview", status: "preview" },
+  { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [2, 2, 3], status: "ready" },
+  { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
+  { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 3, 4], status: "ready" },
   { id: "mirror", name: "Mirror Cube", subtitle: "A shape-mod solved by block shape.", family: "Shape mod", category: "shape", glyph: "▧", status: "planned" },
   { id: "axis", name: "Axis Cube", subtitle: "A skewed 3×3 shape transformation.", family: "Shape mod", category: "shape", glyph: "✣", status: "planned" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 shape mod with shifted cuts.", family: "Shape mod", category: "shape", glyph: "✥", status: "planned" },
@@ -177,8 +194,8 @@ function renderCatalog() {
   $("catalog-list").innerHTML = list.map((puzzle) =>
     '<button class="puzzle-item ' + (puzzle.id === state.selected ? "active" : "") + '" data-puzzle="' + puzzle.id + '">' +
     '<span class="puzzle-glyph">' + puzzle.glyph + '</span><span><span class="puzzle-name">' + puzzle.name +
-    '</span><span class="puzzle-type">' + puzzle.family + '</span></span><i class="status-dot ' +
-    (puzzle.status === "ready" ? "" : "planned") + '"></i></button>'
+    '</span><span class="puzzle-type">' + puzzle.family + (puzzle.status === "preview" ? " · 3D preview" : "") + '</span></span><i class="status-dot ' +
+    (puzzle.status === "ready" ? "" : puzzle.status === "preview" ? "preview" : "planned") + '"></i></button>'
   ).join("");
   document.querySelectorAll("[data-puzzle]").forEach((button) => {
     button.addEventListener("click", () => selectPuzzle(button.dataset.puzzle));
@@ -192,7 +209,7 @@ function renderLibrary() {
   $("library-grid").innerHTML = items.map((puzzle) =>
     '<button class="library-card" data-library-puzzle="' + puzzle.id + '">' +
     '<span class="g">' + puzzle.glyph + '</span><strong>' + puzzle.name + '</strong><small>' +
-    (puzzle.status === "ready" ? "Interactive engine" : "Coming in a future phase") + '</small></button>'
+    (puzzle.status === "ready" ? "Interactive 3D engine" : puzzle.status === "preview" ? "3D preview · move engine in progress" : "Coming in a future phase") + '</small></button>'
   ).join("");
   document.querySelectorAll("[data-library-puzzle]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -274,7 +291,7 @@ function updatePuzzleControls(ready) {
   const puzzle = currentPuzzle();
   const hasEngine = Boolean(state.player || state.cubeRenderer);
   const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
-  $("scramble-btn").disabled = !enabled || (puzzle.category !== "cube" && !puzzle.event);
+  $("scramble-btn").disabled = !enabled || !puzzle.event;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
   $("apply-alg").disabled = !enabled;
@@ -286,12 +303,13 @@ function showViewerError(puzzle, error, revision) {
   if (revision !== state.playerRevision) return;
   state.player = null;
   state.cubeRenderer = null;
+  $("viewer-host").dataset.rendererReady = "false";
   $("engine-tag").textContent = "VIEWER UNAVAILABLE";
   $("engine-tag").classList.remove("live");
   const host = $("viewer-host");
-  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">⚠</div><h3>3D viewer could not load</h3>' +
-    '<p>The interactive renderer could not initialise. Check your connection and browser graphics support, then retry.</p>' +
-    '<button class="btn small primary" id="retry-viewer">Retry viewer</button></div>';
+  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">⚠</div><h3>3D model could not load</h3>' +
+    '<p>The selected puzzle did not produce a rendered 3D view. Check the connection and retry.</p>' +
+    '<button class="btn small primary" id="retry-viewer">Retry model</button></div>';
   const detail = document.createElement("div");
   detail.className = "viewer-error-detail";
   detail.textContent = error && error.message ? error.message : "Unknown renderer error";
@@ -307,8 +325,8 @@ function showViewerError(puzzle, error, revision) {
 function loadCubeEngineModule() {
   if (!cubeEngineModulePromise) {
     cubeEngineModulePromise = import("./cube-engine.js").then((module) => {
-      if (typeof module.CubeRenderer !== "function") {
-        throw new Error("The local NxN cube renderer did not expose CubeRenderer.");
+      if (typeof module.CubeRenderer !== "function" || typeof module.CuboidRenderer !== "function") {
+        throw new Error("The local puzzle renderer module is missing required renderer classes.");
       }
       return module;
     }).catch((error) => {
@@ -317,6 +335,20 @@ function loadCubeEngineModule() {
     });
   }
   return cubeEngineModulePromise;
+}
+
+async function waitForTwistyCanvas(player, revision) {
+  if (typeof player.experimentalCurrentCanvases !== "function") {
+    throw new Error("This cubing.js build does not expose its 3D canvas readiness API.");
+  }
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (revision !== state.playerRevision) return null;
+    const canvases = await player.experimentalCurrentCanvases();
+    const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
+    if (rendered) return rendered;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  throw new Error("The puzzle player was created but did not produce a visible 3D canvas.");
 }
 
 async function makePlayer(puzzle, revision) {
@@ -328,23 +360,39 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.category === "cube") {
+    if (puzzle.category === "cube" || puzzle.engine === "mirror" ||
+        puzzle.engine === "shape-preview" || puzzle.engine === "cuboid") {
       const module = await loadCubeEngineModule();
       if (revision !== state.playerRevision) return;
-      const size = Number.parseInt(puzzle.id, 10);
-      const renderer = new module.CubeRenderer(host, size);
+      let renderer;
+      if (puzzle.engine === "cuboid") {
+        renderer = new module.CuboidRenderer(host, puzzle.dimensions);
+      } else if (puzzle.engine === "mirror") {
+        renderer = new module.CubeRenderer(host, 3, { variant: "mirror" });
+      } else if (puzzle.engine === "shape-preview") {
+        renderer = new module.CubeRenderer(host, 3, { variant: puzzle.id, previewOnly: true });
+      } else {
+        const size = Number.parseInt(puzzle.id, 10);
+        renderer = new module.CubeRenderer(host, size);
+      }
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
       }
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● NXN ENGINE READY";
-      $("engine-tag").classList.add("live");
-      $("viewer-puzzle-code").textContent = size + "×" + size + "×" + size;
-      $("family-tag").textContent = "NXN CUBE";
+      const isPreview = puzzle.status === "preview";
+      $("engine-tag").textContent = isPreview ? "● 3D PREVIEW" :
+        puzzle.engine === "mirror" ? "● MIRROR ENGINE READY" :
+        puzzle.engine === "cuboid" ? "● CUBOID ENGINE READY" : "● NXN ENGINE READY";
+      $("engine-tag").classList.toggle("live", !isPreview);
+      $("viewer-puzzle-code").textContent = puzzle.dimensions
+        ? puzzle.dimensions.join("×")
+        : puzzle.engine === "shape-preview" ? "SHAPE PREVIEW"
+        : puzzle.engine === "mirror" ? "MIRROR 3×3" : puzzle.id.replace("x", "×");
+      $("family-tag").textContent = puzzle.family.toUpperCase();
       renderMovePad(puzzle);
-      updatePuzzleControls(true);
+      updatePuzzleControls(puzzle.status === "ready");
       updateHistory();
     } else {
       const module = await loadViewerModule();
@@ -352,20 +400,32 @@ async function makePlayer(puzzle, revision) {
       const player = new module.TwistyPlayer({
         puzzle: puzzle.viewer,
         alg: "",
+        visualization: "3D",
         hintFacelets: "none",
         backView: "top-right",
         background: "none",
-        controlPanel: "none",
+        controlPanel: "bottom-row",
+        viewerLink: "none",
       });
       player.style.width = "100%";
       player.style.height = "100%";
+      player.style.minHeight = "100%";
       player.style.display = "block";
+      player.style.flex = "1 1 auto";
       host.replaceChildren(player);
       state.player = player;
-      $("engine-tag").textContent = "● ENGINE READY";
+      const renderedCanvas = await waitForTwistyCanvas(player, revision);
+      if (revision !== state.playerRevision) {
+        player.remove();
+        return;
+      }
+      if (!renderedCanvas) throw new Error("No 3D canvas was returned for " + puzzle.viewer + ".");
+      host.dataset.rendererReady = "true";
+      host.dataset.renderer = "cubing.js";
+      host.dataset.puzzleId = puzzle.viewer;
+      $("engine-tag").textContent = "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
-      setAlgorithm(state.history.join(" "));
       updatePuzzleControls(true);
       updateHistory();
     }
@@ -389,6 +449,7 @@ function selectPuzzle(id) {
   state.playerRevision += 1;
   const revision = state.playerRevision;
   if (state.cubeRenderer) state.cubeRenderer.dispose();
+  if (state.player) state.player.remove();
   state.cubeRenderer = null;
   state.player = null;
   state.history = [];
@@ -396,30 +457,33 @@ function selectPuzzle(id) {
 
   $("puzzle-title").textContent = puzzle.name;
   $("puzzle-subtitle").textContent = puzzle.subtitle;
-  $("family-tag").textContent = puzzle.category === "cube" ? "NXN CUBE" : puzzle.family.toUpperCase();
-  if (puzzle.category === "cube") {
-    const size = Number.parseInt(puzzle.id, 10);
-    $("viewer-puzzle-code").textContent = size + "×" + size + "×" + size;
-  } else {
-    $("viewer-puzzle-code").textContent = puzzle.event || "PLANNED";
-  }
+  $("family-tag").textContent = puzzle.family.toUpperCase();
+  $("viewer-puzzle-code").textContent = puzzle.dimensions
+    ? puzzle.dimensions.join("×")
+    : puzzle.category === "cube" ? puzzle.id.replace("x", "×") + "×" + puzzle.id.replace("x", "×")
+    : puzzle.viewer || puzzle.id.toUpperCase();
   $("move-grid").replaceChildren();
   $("move-count").textContent = "0 MOVES";
-  $("scramble-text").textContent = puzzle.status === "ready"
-    ? "Choose Scramble to get started."
-    : "This puzzle is listed in the catalogue and is planned for a future engine release.";
+  $("scramble-text").textContent = puzzle.status === "planned"
+    ? "This puzzle is listed in the catalogue and its dedicated 3D engine is planned."
+    : puzzle.status === "preview"
+      ? "This is a 3D shape preview. Accurate piece cuts and legal move simulation are still in development."
+      : "Choose Scramble to get started.";
   $("move-log").textContent = "Your moves will appear here.";
   $("history-count").textContent = "0";
-  $("engine-tag").textContent = puzzle.status === "ready" ? "LOADING ENGINE" : "ENGINE PLANNED";
+  $("engine-tag").textContent = puzzle.status === "planned" ? "ENGINE PLANNED" : "LOADING ENGINE";
   $("engine-tag").classList.toggle("live", false);
   $("viewer-host").replaceChildren();
   delete $("viewer-host").dataset.rendererReady;
+  delete $("viewer-host").dataset.renderer;
+  delete $("viewer-host").dataset.puzzleId;
   renderCatalog();
   renderTimerStats();
   updatePuzzleControls(false);
 
-  if (puzzle.status === "ready") makePlayer(puzzle, revision);
-  else {
+  if (puzzle.status === "ready" || puzzle.status === "preview") {
+    makePlayer(puzzle, revision);
+  } else {
     $("viewer-host").innerHTML = '<div class="viewer-empty"><div class="cube-icon">' + puzzle.glyph +
       '</div><h3>On the roadmap</h3><p>' + puzzle.name +
       ' is in the Cubeverse catalogue. Its geometry, legal turns, scramble generator and solver adapter are planned for a later phase.</p>' +
@@ -428,23 +492,45 @@ function selectPuzzle(id) {
 }
 
 function renderMovePad(puzzle) {
-  if (puzzle.category !== "cube") {
-    $("move-grid").innerHTML = '<div class="tag">Puzzle-specific move controls are coming soon. Use the scramble tool and 3D viewer.</div>';
+  if (puzzle.status === "preview") {
+    $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
   }
-  const size = Number.parseInt(puzzle.id, 10);
-  const moves = [
-    "U", "U'", "U2", "D", "D'", "D2",
-    "R", "R'", "R2", "L", "L'", "L2",
-    "F", "F'", "F2", "B", "B'", "B2",
-  ];
-  if (size >= 3) moves.push("Rw", "Rw'", "Uw", "Uw'", "Fw", "Fw'");
-  if (size >= 5) moves.push("3Rw", "3Rw'", "3Uw", "3Uw'", "3Fw", "3Fw'");
-  if (size >= 8) moves.push("4Rw", "4Rw'", "4Uw", "4Uw'", "4Fw", "4Fw'");
-  if (size >= 3 && size % 2 === 1) moves.push("M", "M'", "E", "E'", "S", "S'");
-  $("move-grid").innerHTML = moves.map((move) =>
-    '<button class="move-key" data-move="' + move + '">' + move + '</button>'
-  ).join("");
+  if (puzzle.category === "cube" || puzzle.engine === "mirror") {
+    const size = puzzle.engine === "mirror" ? 3 : Number.parseInt(puzzle.id, 10);
+    const moves = [
+      "U", "U'", "U2", "D", "D'", "D2",
+      "R", "R'", "R2", "L", "L'", "L2",
+      "F", "F'", "F2", "B", "B'", "B2",
+    ];
+    if (size >= 3) moves.push("Rw", "Rw'", "Uw", "Uw'", "Fw", "Fw'");
+    if (size >= 5) moves.push("3Rw", "3Rw'", "3Uw", "3Uw'", "3Fw", "3Fw'");
+    if (size >= 8) moves.push("4Rw", "4Rw'", "4Uw", "4Uw'", "4Fw", "4Fw'");
+    if (size >= 3 && size % 2 === 1) moves.push("M", "M'", "E", "E'", "S", "S'");
+    $("move-grid").innerHTML = moves.map((move) =>
+      '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+    ).join("");
+  } else if (puzzle.engine === "cuboid") {
+    const [x, y, z] = puzzle.dimensions;
+    const moves = [];
+    const addFace = (face, quarterLegal) => {
+      if (quarterLegal) moves.push(face, face + "'", face + "2");
+      else moves.push(face + "2");
+    };
+    addFace("R", y === z);
+    addFace("L", y === z);
+    addFace("U", x === z);
+    addFace("D", x === z);
+    addFace("F", x === y);
+    addFace("B", x === y);
+    $("move-grid").innerHTML = moves.map((move) =>
+      '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+    ).join("");
+  } else {
+    $("move-grid").innerHTML = '<div class="tag">Use the model controls for this puzzle. Custom notation and scramble support depend on the puzzle event.</div>';
+    return;
+  }
+
   document.querySelectorAll("[data-move]").forEach((button) => {
     button.addEventListener("click", () => applyMove(button.dataset.move));
   });
@@ -453,10 +539,9 @@ function renderMovePad(puzzle) {
 function setAlgorithm(algorithm, options = {}) {
   if (state.cubeRenderer) {
     try {
-      const size = Number.parseInt(currentPuzzle().id, 10);
-      state.cubeRenderer.setAlgorithm(parseCubeAlgorithm(algorithm, size), options);
+      state.cubeRenderer.setAlgorithm(algorithm, options);
     } catch (error) {
-      toast("Unsupported cube notation: " + error.message);
+      toast("Unsupported puzzle notation: " + error.message);
     }
     return;
   }
@@ -479,7 +564,7 @@ function updateHistory() {
 }
 
 function applyMove(move) {
-  if (!state.cubeRenderer || currentPuzzle().category !== "cube") return;
+  if (!state.cubeRenderer || currentPuzzle().status !== "ready") return;
   try {
     state.cubeRenderer.applyMove(move);
     state.history.push(move);
@@ -494,22 +579,24 @@ function applyMove(move) {
 
 async function scramble() {
   const puzzle = currentPuzzle();
-  if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready") return;
+  if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !puzzle.event &&
+      puzzle.engine !== "cuboid") return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
   button.disabled = true;
   button.textContent = "◌  Generating";
   try {
-    if (puzzle.category === "cube") {
-      const size = Number.parseInt(puzzle.id, 10);
+    if (state.cubeRenderer) {
       let tokens;
-      if (puzzle.event) {
+      if (puzzle.engine === "cuboid") {
+        tokens = generateRandomCuboidScramble(puzzle.dimensions);
+      } else if (puzzle.event) {
         const module = await loadScrambleModule();
         if (revision !== state.playerRevision || !state.cubeRenderer) return;
         const algorithm = await module.randomScrambleForEvent(puzzle.event);
-        tokens = parseCubeAlgorithm(algorithm.toString(), size);
+        tokens = state.cubeRenderer.parseAlgorithm(algorithm.toString());
       } else {
-        tokens = generateRandomMoveScramble(size);
+        tokens = generateRandomMoveScramble(Number.parseInt(puzzle.id, 10));
       }
       if (revision !== state.playerRevision || !state.cubeRenderer) return;
       state.history = tokens;
@@ -518,13 +605,16 @@ async function scramble() {
       state.sessionMoves += tokens.length;
       updateHistory();
       renderProgress();
-      toast(puzzle.event
-        ? "Random-state scramble generated."
-        : "Local move scramble generated. This is not an official random-state scramble.");
+      toast(puzzle.engine === "cuboid"
+        ? "Legal cuboid practice scramble generated."
+        : puzzle.engine === "mirror"
+          ? "Mirror Cube scramble generated."
+          : puzzle.event
+            ? "Random-state scramble generated."
+            : "Local move scramble generated. This is not an official random-state scramble.");
     } else {
       const module = await loadScrambleModule();
       if (revision !== state.playerRevision || !state.player) return;
-      if (!puzzle.event) throw new Error("No scramble event is configured for this puzzle.");
       const algorithm = await module.randomScrambleForEvent(puzzle.event);
       if (revision !== state.playerRevision || !state.player) return;
       const scrambleText = algorithm.toString();
@@ -606,10 +696,10 @@ async function applyCustom() {
   const text = $("alg-input").value.trim();
   if (!text || (!state.player && !state.cubeRenderer)) return;
   const revision = state.playerRevision;
+
   if (state.cubeRenderer) {
     try {
-      const size = Number.parseInt(currentPuzzle().id, 10);
-      const tokens = parseCubeAlgorithm(text, size);
+      const tokens = state.cubeRenderer.parseAlgorithm(text);
       for (const token of tokens) {
         state.cubeRenderer.applyMove(token);
         state.history.push(token);
@@ -620,7 +710,7 @@ async function applyCustom() {
       renderProgress();
       $("alg-input").value = "";
     } catch (error) {
-      toast("Invalid cube algorithm: " + error.message);
+      toast("Invalid puzzle algorithm: " + error.message);
     }
     return;
   }
@@ -824,7 +914,7 @@ function handleKeyboard(event) {
   }
   if (typing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   const key = event.key.toUpperCase();
-  if (currentPuzzle().category === "cube" && "URFDLB".includes(key)) {
+  if (state.cubeRenderer && currentPuzzle().status === "ready" && "URFDLB".includes(key)) {
     applyMove(event.shiftKey ? key + "'" : key);
   }
 }
