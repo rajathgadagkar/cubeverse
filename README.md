@@ -105,7 +105,7 @@ node --check session.js
 node --test tests/session.test.mjs
 \`\`\`
 
-The GitHub Pages workflow runs the same checks and verifies that the HTML page and both JavaScript modules are included in the deployment artifact.
+The GitHub Pages workflow runs the same checks, launches a headless Chromium browser to verify the 3D player initialises, and verifies that the HTML page and both JavaScript modules are included in the deployment artifact.
 
 ## Roadmap
 
