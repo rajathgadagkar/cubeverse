@@ -57,3 +57,46 @@ test("local scrambles produce valid turns and avoid consecutive same-axis turns"
   const axes = sequence.map((move) => parseCubeMove(move, 20).axis);
   for (let i = 1; i < axes.length; i += 1) assert.notEqual(axes[i], axes[i - 1]);
 });
+
+
+import {
+  parseCuboidMove,
+  parseCuboidAlgorithm,
+  generateRandomCuboidScramble,
+} from "../cube-notation.js";
+
+test("2×2×3 cuboid permits quarter turns only around its square cross-section", () => {
+  assert.deepEqual(parseCuboidMove("F", [2, 2, 3]).layers, [2]);
+  assert.equal(parseCuboidMove("F'", [2, 2, 3]).quarterTurns, 1);
+  assert.equal(parseCuboidMove("R2", [2, 2, 3]).quarterTurns, -2);
+  assert.throws(() => parseCuboidMove("R", [2, 2, 3]), /cross-section is rectangular/);
+  assert.throws(() => parseCuboidMove("U'", [2, 2, 3]), /cross-section is rectangular/);
+});
+
+test("3×2×3 cuboid permits quarter turns around the XZ square cross-section", () => {
+  assert.deepEqual(parseCuboidMove("U", [3, 2, 3]).layers, [1]);
+  assert.throws(() => parseCuboidMove("R", [3, 2, 3]), /cross-section is rectangular/);
+  assert.throws(() => parseCuboidMove("F", [3, 2, 3]), /cross-section is rectangular/);
+});
+
+test("3×3×4 cuboid permits quarter turns around the XY square cross-section", () => {
+  assert.deepEqual(parseCuboidMove("F", [3, 3, 4]).layers, [3]);
+  assert.throws(() => parseCuboidMove("R", [3, 3, 4]), /cross-section is rectangular/);
+  assert.throws(() => parseCuboidMove("U", [3, 3, 4]), /cross-section is rectangular/);
+});
+
+test("cuboid algorithm validates every turn", () => {
+  assert.deepEqual(parseCuboidAlgorithm("F R2 F' U2", [2, 2, 3]), ["F", "R2", "F'", "U2"]);
+  assert.throws(() => parseCuboidAlgorithm("F R U", [2, 2, 3]), /cross-section is rectangular/);
+});
+
+test("cuboid random scrambles contain only legal moves and avoid adjacent same-axis moves", () => {
+  for (const dimensions of [[2, 2, 3], [3, 2, 3], [3, 3, 4]]) {
+    const scramble = generateRandomCuboidScramble(dimensions, () => 0.37);
+    assert.ok(scramble.length >= 16);
+    const parsed = scramble.map((move) => parseCuboidMove(move, dimensions));
+    for (let index = 1; index < parsed.length; index += 1) {
+      assert.notEqual(parsed[index].axis, parsed[index - 1].axis);
+    }
+  }
+});
