@@ -30,7 +30,7 @@ The project uses two 3D paths: a dedicated Three.js engine for NxN cubes, Mirror
 | **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
-| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Baby FTO, Kilominx, Gigaminx, and Master Tetraminx in 3D; Clock has a 2D model. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Baby FTO, Kilominx, Gigaminx, and Master Tetraminx, where supported by the current 3D renderer. |
 | **Shape-shifting models** | Square-1 has a 2D learning view; its dedicated 3D geometry remains in development. |
 | **Other supported models** | Redi Cube via cubing.js. |
 | **Shape-mod previews** | Axis, Windmill, Fisher, and Ghost have orbitable 3D concept previews. Their exact cut geometry and move engines are not implemented yet. |
