@@ -291,7 +291,9 @@ function updatePuzzleControls(ready) {
   const puzzle = currentPuzzle();
   const hasEngine = Boolean(state.player || state.cubeRenderer);
   const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
-  $("scramble-btn").disabled = !enabled || !puzzle.event;
+  const scrambleSupported = puzzle.category === "cube" ||
+    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || Boolean(puzzle.event);
+  $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
   $("apply-alg").disabled = !enabled;
@@ -579,8 +581,9 @@ function applyMove(move) {
 
 async function scramble() {
   const puzzle = currentPuzzle();
-  if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !puzzle.event &&
-      puzzle.engine !== "cuboid") return;
+  const scrambleSupported = puzzle.category === "cube" ||
+    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || Boolean(puzzle.event);
+  if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
   button.disabled = true;
