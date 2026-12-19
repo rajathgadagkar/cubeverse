@@ -109,3 +109,67 @@ export function generateRandomMoveScramble(size, random = Math.random) {
   }
   return moves;
 }
+
+
+export function parseCuboidMove(token, dimensions) {
+  if (!Array.isArray(dimensions) || dimensions.length !== 3 ||
+      dimensions.some((dimension) => !Number.isInteger(dimension) || dimension < 2 || dimension > 20)) {
+    throw new RangeError("Cuboid dimensions must be three integers from 2 through 20.");
+  }
+  const match = /^(\d+)?([URFDLB])([wW]?)(2|')?$/.exec(String(token).trim());
+  if (!match) throw new SyntaxError("Unsupported cuboid move: " + token);
+  if (match[1] || match[3]) {
+    throw new SyntaxError("This cuboid engine currently supports outer-layer turns only.");
+  }
+  const face = match[2];
+  const suffix = match[4] || "";
+  const axis = FACES[face].axis;
+  const crossAxes = [0, 1, 2].filter((candidate) => candidate !== axis);
+  const crossSectionIsSquare = dimensions[crossAxes[0]] === dimensions[crossAxes[1]];
+  const spec = parseCubeMove(token, dimensions[axis]);
+
+  if (Math.abs(spec.quarterTurns) % 2 === 1 && !crossSectionIsSquare) {
+    throw new SyntaxError(
+      face + " quarter turns are not legal on a " + dimensions.join("×") +
+      " cuboid because the cross-section is rectangular. Use " + face + "2."
+    );
+  }
+  return { ...spec, token: String(token).trim(), cuboid: true };
+}
+
+export function parseCuboidAlgorithm(algorithm, dimensions) {
+  const source = Array.isArray(algorithm) ? algorithm.join(" ") : String(algorithm ?? "");
+  const tokens = source.trim().split(/\s+/).filter(Boolean);
+  return tokens.map((token) => {
+    parseCuboidMove(token, dimensions);
+    return token;
+  });
+}
+
+export function generateRandomCuboidScramble(dimensions, random = Math.random) {
+  const faces = ["R", "L", "U", "D", "F", "B"];
+  const moves = [];
+  let previousAxis = null;
+  const length = Math.max(16, dimensions.reduce((sum, dimension) => sum + dimension, 0) * 5);
+
+  for (let index = 0; index < length; index += 1) {
+    const candidates = [];
+    for (const face of faces) {
+      const axis = FACES[face].axis;
+      if (axis === previousAxis) continue;
+      for (const suffix of ["", "'", "2"]) {
+        try {
+          parseCuboidMove(face + suffix, dimensions);
+          candidates.push(face + suffix);
+        } catch {
+          // This face/turn is not legal for the current rectangular cross-section.
+        }
+      }
+    }
+    if (!candidates.length) throw new Error("No legal cuboid turn is available.");
+    const move = candidates[Math.floor(random() * candidates.length)];
+    moves.push(move);
+    previousAxis = FACES[move[0]].axis;
+  }
+  return moves;
+}
