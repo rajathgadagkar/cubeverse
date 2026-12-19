@@ -175,12 +175,14 @@ try {
   console.log("Shape-mod preview tests passed.");
 
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
-  const cubingIds = [
-    "pyraminx", "megaminx", "skewb", "clock", "fto",
-    "babyfto", "kilominx", "gigaminx", "mastertetraminx", "redicube",
-    "loopover", "tri_quad", "melindas",
+  const cubingModels = [
+    ["pyraminx", "3D"], ["megaminx", "3D"], ["skewb", "3D"],
+    ["square1", "2D"], ["clock", "2D"],
+    ["fto", "3D"], ["babyfto", "3D"], ["kilominx", "3D"],
+    ["gigaminx", "3D"], ["mastertetraminx", "3D"], ["redicube", "3D"],
+    ["loopover", "3D"], ["tri_quad", "3D"], ["melindas", "3D"],
   ];
-  for (const id of cubingIds) {
+  for (const [id, expectedVisualization] of cubingModels) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
       (expectedId) => {
@@ -212,10 +214,10 @@ try {
       };
     });
     if (!model.canvases || model.screenshotLength < 1000 ||
-        !model.status?.includes("3D MODEL READY")) {
+        !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Polyhedral/specialist model did not produce a rendered 3D view: " + JSON.stringify(model));
     }
-    console.log("cubing.js model test passed:", JSON.stringify(model));
+    console.log("cubing.js " + expectedVisualization + " model test passed:", JSON.stringify(model));
   }
 
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
