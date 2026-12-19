@@ -33,7 +33,7 @@ const puzzles = [
   { id: "square1", name: "Square-1", subtitle: "A shape-shifting puzzle; a reliable 2D/3D viewer is not yet available in the current cubing.js build.", family: "Shape-shifting", category: "shape", glyph: "◩", viewer: "square1", event: "sq1", status: "planned" },
   { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels; a reliable renderer is still in development.", family: "Other", category: "other", glyph: "◷", viewer: "clock", event: "clock", status: "planned" },
   { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
-  { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "ready" },
+  { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron; this CDN build does not yet render it reliably.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "planned" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
   { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "ready" },
