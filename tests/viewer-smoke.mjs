@@ -27,7 +27,7 @@ try {
     if (!player || !customElements.get("twisty-player")) return false;
     const rect = player.getBoundingClientRect();
     return rect.width > 100 && rect.height > 200;
-  }, { timeout: 60_000 });
+  }, null, { timeout: 60_000 });
 
   const result = await page.evaluate(() => {
     const player = document.querySelector("#viewer-host twisty-player");
