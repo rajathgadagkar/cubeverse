@@ -3,13 +3,15 @@ export const INSPECTION_DNF_MS = 17_000;
 
 export function formatTime(milliseconds) {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return "—";
-  const totalSeconds = milliseconds / 1000;
-  if (totalSeconds >= 60) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = (totalSeconds % 60).toFixed(2).padStart(5, "0");
+  // Round to hundredths before choosing the display format so a value such
+  // as 59.999 seconds correctly rolls over to 1:00.00.
+  const totalHundredths = Math.round(milliseconds / 10);
+  if (totalHundredths >= 6000) {
+    const minutes = Math.floor(totalHundredths / 6000);
+    const seconds = ((totalHundredths % 6000) / 100).toFixed(2).padStart(5, "0");
     return minutes + ":" + seconds;
   }
-  return totalSeconds.toFixed(2);
+  return (totalHundredths / 100).toFixed(2);
 }
 
 export function inspectionPenalty(inspectionMilliseconds) {

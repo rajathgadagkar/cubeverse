@@ -26,6 +26,8 @@ test("inspection at exactly 17 seconds is a DNF", () => {
 test("time formatting supports minute-long solves", () => {
   assert.equal(formatTime(12_340), "12.34");
   assert.equal(formatTime(62_340), "1:02.34");
+  assert.equal(formatTime(59_999), "1:00.00");
+  assert.equal(formatTime(59_994), "59.99");
 });
 
 test("solve display includes the inspection penalty", () => {
