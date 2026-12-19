@@ -26,6 +26,7 @@ jobs:
           node --check session.js
           node --check cube-notation.js
           node --check cube-engine.js
+          node --check tests/viewer-smoke.mjs
           node --test tests/session.test.mjs tests/cube-notation.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
