@@ -57,7 +57,6 @@ const puzzles = [
   { id: "gear", name: "Gear Cube", subtitle: "Interlocking gear-driven turns.", family: "Mechanical", category: "other", glyph: "⚙", status: "planned" },
   { id: "helicopter", name: "Helicopter Cube", subtitle: "Edge-turning mechanics.", family: "Mechanical", category: "other", glyph: "✥", status: "planned" },
   { id: "ivy", name: "Ivy Cube", subtitle: "A compact corner-turning puzzle.", family: "Other", category: "other", glyph: "❖", status: "planned" },
-  { id: "redi", name: "Redi Cube", subtitle: "A corner-turning shape puzzle.", family: "Other", category: "other", glyph: "◇", status: "planned" },
   { id: "rex", name: "Rex Cube", subtitle: "A corner-turning dodecahedral puzzle.", family: "Other", category: "other", glyph: "⬟", status: "planned" },
   { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
   { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular twisty puzzle.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
