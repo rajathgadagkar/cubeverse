@@ -20,6 +20,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate JavaScript and timer rules
+        run: |
+          node --check app.js
+          node --check session.js
+          node --test tests/session.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site

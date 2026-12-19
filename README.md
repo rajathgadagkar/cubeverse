@@ -14,7 +14,7 @@ Cubeverse is a browser-first twisty-puzzle studio and beginner learning space. E
 - **Move practice:** cube move pad, keyboard turns, and a custom algorithm input for the supported notation.
 - **Solve action:** reverses the move sequence recorded in the current Cubeverse session. This is a reliable inverse-history action, **not** a general solver for arbitrary imported puzzle states.
 - **Beginner academy:** seven guided 3×3 lessons, with move notation, short explanations, and diagrams.
-- **Optional timer:** timed practice, optional inspection mode, and local solve history.
+- **Speed timer:** live timing, WCA-style 15-second inspection, +2/DNF thresholds, local solve history, rolling Ao5/Ao12, and per-puzzle personal bests.
 - **Local-first settings:** theme, completed lessons, and practice records are stored in the current browser. There is no account or cloud sync.
 
 ## Puzzle support is explicit
@@ -27,7 +27,7 @@ The Solve action works by inverting the scramble and manual move sequence Cubeve
 
 ## Run locally
 
-This is a static browser application. The viewer and puzzle algorithms are imported from the cubing.js browser CDN, so an internet connection is required for those modules and for the optional Google Fonts.
+This is a static browser application. The viewer, algorithm parser, and scramble generator are loaded independently from the cubing.js browser CDN. This keeps the studio shell available if one optional module fails, and the viewer provides a retry message when its module cannot be reached. An internet connection is required for cubing.js and the optional Google Fonts.
 
 You can serve the repository with any static HTTP server. For example:
 
@@ -59,7 +59,7 @@ The expected URL is https://rajathgadagkar.github.io/cubeverse/.
 - [x] cubing.js 3D viewer integration for enabled models.
 - [x] Event-based scramble generation for enabled events.
 - [x] Tracked move sequence and inverse-history solve.
-- [x] Optional timer and local practice records.
+- [x] Optional timer, WCA-style inspection penalties, solve history, Ao5/Ao12, and local practice records.
 - [x] Seven-part 3×3 beginner academy.
 - [x] GitHub Pages deployment workflow.
 
@@ -78,8 +78,9 @@ The expected URL is https://rajathgadagkar.github.io/cubeverse/.
 - [ ] 2×2, 4×4, Pyraminx, Megaminx, Skewb, Square-1, and FTO tutorials.
 
 ### Phase 4 — Speedcubing
-- [ ] Inspection timing and configurable timer modes.
-- [ ] Ao5/Ao12 statistics, charts, and session management.
+- [x] Inspection timing with the 15-second +2 and 17-second DNF thresholds.
+- [x] Per-puzzle rolling Ao5/Ao12 and recent solve history.
+- [ ] Configurable timer modes, charts, and richer session management.
 - [ ] Import/export of solves and scrambles.
 - [ ] Optional cloud sync only if it can preserve guest-first use.
 
@@ -97,3 +98,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). New puzzle support should include a docu
 ## License
 
 The original Cubeverse application code is released under the MIT License. The cubing.js package and other third-party resources remain subject to their own licences and notices. See [LICENSE](LICENSE).
+
+
+## Quality checks
+
+Run the application syntax checks and timer-rule unit tests with:
+
+```bash
+node --check app.js
+node --check session.js
+node --test tests/session.test.mjs
+```

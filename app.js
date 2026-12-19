@@ -1,0 +1,784 @@
+import {
+  formatTime,
+  formatSolveResult,
+  inspectionPenalty,
+  trimmedAverage,
+} from "./session.js";
+
+const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
+const puzzles = [
+  ...Array.from({ length: 19 }, (_, i) => {
+    const n = i + 2;
+    return {
+      id: n + "x",
+      name: n + "×" + n + "×" + n + " Cube",
+      subtitle: n === 3 ? "The classic. The place to begin." : "A " + n + "-layer NxN cube.",
+      family: "cube",
+      category: "cube",
+      glyph: "▦",
+      viewer: n <= 7 ? n + "x" + n + "x" + n : null,
+      event: n <= 7 ? String(n).repeat(3) : null,
+      status: n <= 7 ? "ready" : "planned",
+    };
+  }),
+  { id: "pyraminx", name: "Pyraminx", subtitle: "A tetrahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "pyraminx", event: "pyram", status: "ready" },
+  { id: "megaminx", name: "Megaminx", subtitle: "A dodecahedral challenge with twelve faces.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "megaminx", event: "minx", status: "ready" },
+  { id: "skewb", name: "Skewb", subtitle: "Corner-turning mechanics.", family: "Polyhedral", category: "poly", glyph: "◇", viewer: "skewb", event: "skewb", status: "ready" },
+  { id: "square1", name: "Square-1", subtitle: "Shape-shifting layers and slice turns.", family: "Shape-shifting", category: "shape", glyph: "◩", viewer: "square1", event: "sq1", status: "ready" },
+  { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels.", family: "Other", category: "other", glyph: "◷", viewer: "clock", event: "clock", status: "ready" },
+  { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
+  { id: "mirror", name: "Mirror Cube", subtitle: "A shape-mod solved by block shape.", family: "Shape mod", category: "shape", glyph: "▧", status: "planned" },
+  { id: "axis", name: "Axis Cube", subtitle: "A skewed 3×3 shape transformation.", family: "Shape mod", category: "shape", glyph: "✣", status: "planned" },
+  { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 shape mod with shifted cuts.", family: "Shape mod", category: "shape", glyph: "✥", status: "planned" },
+  { id: "fisher", name: "Fisher Cube", subtitle: "A rotated-cut 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "✣", status: "planned" },
+  { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive shape mod.", family: "Shape mod", category: "shape", glyph: "✧", status: "planned" },
+  { id: "gear", name: "Gear Cube", subtitle: "Interlocking gear-driven turns.", family: "Mechanical", category: "other", glyph: "⚙", status: "planned" },
+  { id: "helicopter", name: "Helicopter Cube", subtitle: "Edge-turning mechanics.", family: "Mechanical", category: "other", glyph: "✥", status: "planned" },
+  { id: "ivy", name: "Ivy Cube", subtitle: "A compact corner-turning puzzle.", family: "Other", category: "other", glyph: "❖", status: "planned" },
+  { id: "redi", name: "Redi Cube", subtitle: "A corner-turning shape puzzle.", family: "Other", category: "other", glyph: "◇", status: "planned" },
+  { id: "rex", name: "Rex Cube", subtitle: "A corner-turning dodecahedral puzzle.", family: "Other", category: "other", glyph: "⬟", status: "planned" },
+  { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
+  { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular twisty puzzle.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
+  { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A three-dimensional cuboid.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
+  { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A taller cuboid configuration.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
+];
+
+const lessons = [
+  { name: "White cross", time: "Beginner · 5 min", alg: "F R U R' U' F'", desc: "Find the four white edge pieces. Match each edge's other colour with its centre, then insert it so the white stickers form a cross on the bottom. Keep the side colours aligned with their centres." },
+  { name: "First-layer corners", time: "Beginner · 8 min", alg: "R U R' U'", desc: "Place each white corner above its destination. Repeat the right-hand insertion until the corner is correctly oriented and seated. Rotate the cube to bring the next corner to the working position." },
+  { name: "Second-layer edges", time: "Beginner · 8 min", alg: "U R U' R' U' F' U F", desc: "Keep the solved first layer on the bottom. Match a top-layer edge with its centre, then use the right or left insertion to move it into the middle layer without disturbing the first layer." },
+  { name: "Yellow cross", time: "Beginner · 6 min", alg: "F R U R' U' F'", desc: "With yellow on top, identify the dot, L-shape, line or cross. Apply the algorithm with the correct orientation to form the yellow cross. The side stickers do not need to match yet." },
+  { name: "Orient the last layer", time: "Intermediate · 8 min", alg: "R U R' U R U2 R'", desc: "Orient the remaining yellow corners. Learn the top-layer patterns and keep the cube's front face fixed while applying the algorithm. Check that all yellow stickers point upward." },
+  { name: "Position last-layer corners", time: "Intermediate · 8 min", alg: "U R U' L' U R' U' L", desc: "Move the last-layer corners into their correct locations. A corner is positioned correctly when its three colours belong between the same three centres, even if it is twisted." },
+  { name: "Position last-layer edges", time: "Intermediate · 10 min", alg: "R U' R U R U R U' R' U' R2", desc: "Finish by cycling the last-layer edges. Identify a solved face or edge pattern, hold it in the prescribed orientation and apply the corresponding permutation algorithm." },
+];
+
+const state = {
+  selected: "3x",
+  category: "all",
+  history: [],
+  player: null,
+  playerRevision: 0,
+  sessionMoves: 0,
+  activeLesson: 0,
+  timerMode: "idle",
+  timerFrame: null,
+  timerStart: 0,
+  elapsed: 0,
+  inspectionStart: 0,
+  inspectionDuration: 0,
+  inspectionPenaltyMs: 0,
+  solutionApplied: false,
+};
+
+let viewerModulePromise = null;
+let algModulePromise = null;
+let scrambleModulePromise = null;
+let toastTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const currentPuzzle = () => puzzles.find((puzzle) => puzzle.id === state.selected) || puzzles[1];
+
+function toast(message) {
+  const node = $("toast");
+  node.textContent = message;
+  node.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove("show"), 2400);
+}
+
+function saved() {
+  try {
+    const value = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveProgress(patch) {
+  const data = Object.assign(saved(), patch);
+  try {
+    localStorage.setItem("cubeverse-progress", JSON.stringify(data));
+  } catch {
+    toast("Browser storage is unavailable; this change may not persist.");
+  }
+  renderProgress();
+}
+
+function countMoves(algorithm) {
+  if (!algorithm || !algorithm.trim()) return 0;
+  const matches = algorithm.match(/(?:\d+)?(?:[URFDLBMESxyzurfdlb])w?(?:2|')?/g);
+  return matches ? matches.length : 0;
+}
+
+function renderProgress() {
+  const data = saved();
+  const completed = Array.isArray(data.completed) ? data.completed : [];
+  const solves = Array.isArray(data.solves) ? data.solves : [];
+  $("lesson-progress").textContent = completed.length + " / 7";
+  $("solve-count").textContent = solves.length;
+  $("session-moves").textContent = state.sessionMoves;
+  renderTimerStats();
+}
+
+function renderTimerStats() {
+  const solves = (Array.isArray(saved().solves) ? saved().solves : [])
+    .filter((solve) => solve && solve.puzzle === state.selected);
+  const valid = solves
+    .map((solve) => ({ solve, milliseconds: solve.dnf ? null : (Number(solve.ms) + (Number(solve.penaltyMs) || 0)) }))
+    .filter((entry) => Number.isFinite(entry.milliseconds) && entry.milliseconds >= 0);
+  const best = valid.length ? Math.min(...valid.map((entry) => entry.milliseconds)) : null;
+  $("best-time").textContent = best === null ? "—" : formatTime(best);
+  $("last-time").textContent = solves.length ? formatSolveResult(solves[solves.length - 1]) : "—";
+
+  const ao5 = trimmedAverage(solves, 5);
+  const ao12 = trimmedAverage(solves, 12);
+  $("ao5-time").textContent = ao5.status === "ok" ? formatTime(ao5.milliseconds) : (ao5.status === "dnf" ? "DNF" : "—");
+  $("ao12-time").textContent = ao12.status === "ok" ? formatTime(ao12.milliseconds) : (ao12.status === "dnf" ? "DNF" : "—");
+  renderRecentSolves(solves);
+}
+
+function renderRecentSolves(solves) {
+  const host = $("recent-solves");
+  host.replaceChildren();
+  const recent = solves.slice(-5).reverse();
+  if (!recent.length) {
+    host.textContent = "No solves recorded for this puzzle yet.";
+    return;
+  }
+  for (const solve of recent) {
+    const row = document.createElement("div");
+    row.className = "recent-solve";
+    const date = document.createElement("span");
+    date.textContent = solve.date ? new Date(solve.date).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "Saved solve";
+    const result = document.createElement("strong");
+    result.textContent = formatSolveResult(solve);
+    row.append(date, result);
+    host.appendChild(row);
+  }
+}
+
+function renderCatalog() {
+  const term = $("puzzle-search").value.toLowerCase().trim();
+  const list = puzzles.filter((puzzle) =>
+    (state.category === "all" || puzzle.category === state.category) &&
+    (puzzle.name.toLowerCase().includes(term) || puzzle.family.toLowerCase().includes(term))
+  );
+  $("catalog-count").textContent = list.length + " PUZZLES";
+  $("catalog-list").innerHTML = list.map((puzzle) =>
+    '<button class="puzzle-item ' + (puzzle.id === state.selected ? "active" : "") + '" data-puzzle="' + puzzle.id + '">' +
+    '<span class="puzzle-glyph">' + puzzle.glyph + '</span><span><span class="puzzle-name">' + puzzle.name +
+    '</span><span class="puzzle-type">' + puzzle.family + '</span></span><i class="status-dot ' +
+    (puzzle.status === "ready" ? "" : "planned") + '"></i></button>'
+  ).join("");
+  document.querySelectorAll("[data-puzzle]").forEach((button) => {
+    button.addEventListener("click", () => selectPuzzle(button.dataset.puzzle));
+  });
+}
+
+function renderLibrary() {
+  const items = puzzles.filter((puzzle) =>
+    puzzle.category !== "cube" || ["2x", "3x", "4x", "5x"].includes(puzzle.id)
+  );
+  $("library-grid").innerHTML = items.map((puzzle) =>
+    '<button class="library-card" data-library-puzzle="' + puzzle.id + '">' +
+    '<span class="g">' + puzzle.glyph + '</span><strong>' + puzzle.name + '</strong><small>' +
+    (puzzle.status === "ready" ? "Interactive engine" : "Coming in a future phase") + '</small></button>'
+  ).join("");
+  document.querySelectorAll("[data-library-puzzle]").forEach((button) => {
+    button.addEventListener("click", () => {
+      selectPuzzle(button.dataset.libraryPuzzle);
+      window.scrollTo({ top: $("studio").offsetTop - 12, behavior: "smooth" });
+    });
+  });
+}
+
+function renderLessons() {
+  const completed = Array.isArray(saved().completed) ? saved().completed : [];
+  $("lesson-list").innerHTML = lessons.map((lesson, index) =>
+    '<div class="lesson"><span class="lesson-num">' + String(index + 1).padStart(2, "0") +
+    '</span><span><strong>' + lesson.name + '</strong><small>' + lesson.time +
+    '</small></span><button data-lesson="' + index + '">' +
+    (completed.includes(index) ? "✓ Done" : "Open") + '</button></div>'
+  ).join("");
+  document.querySelectorAll("[data-lesson]").forEach((button) => {
+    button.addEventListener("click", () => showLesson(Number(button.dataset.lesson)));
+  });
+}
+
+function showLesson(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= lessons.length) return;
+  state.activeLesson = index;
+  const lesson = lessons[index];
+  $("lesson-heading").textContent = "Lesson " + (index + 1) + " of 7";
+  $("lesson-name").textContent = lesson.name;
+  $("lesson-description").textContent = lesson.desc;
+  $("lesson-alg").textContent = lesson.alg;
+  const completed = Array.isArray(saved().completed) ? saved().completed : [];
+  $("lesson-complete").textContent = completed.includes(index) ? "Completed ✓" : "Mark complete ✓";
+}
+
+function loadViewerModule() {
+  if (!viewerModulePromise) {
+    viewerModulePromise = import(CUBING_CDN + "twisty").then((module) => {
+      if (typeof module.TwistyPlayer !== "function") {
+        throw new Error("The cubing.js viewer module did not expose TwistyPlayer.");
+      }
+      return module;
+    }).catch((error) => {
+      viewerModulePromise = null;
+      throw error;
+    });
+  }
+  return viewerModulePromise;
+}
+
+function loadAlgModule() {
+  if (!algModulePromise) {
+    algModulePromise = import(CUBING_CDN + "alg").then((module) => {
+      if (typeof module.Alg !== "function") throw new Error("The algorithm module did not expose Alg.");
+      return module;
+    }).catch((error) => {
+      algModulePromise = null;
+      throw error;
+    });
+  }
+  return algModulePromise;
+}
+
+function loadScrambleModule() {
+  if (!scrambleModulePromise) {
+    scrambleModulePromise = import(CUBING_CDN + "scramble").then((module) => {
+      if (typeof module.randomScrambleForEvent !== "function") {
+        throw new Error("The scramble module did not expose randomScrambleForEvent.");
+      }
+      return module;
+    }).catch((error) => {
+      scrambleModulePromise = null;
+      throw error;
+    });
+  }
+  return scrambleModulePromise;
+}
+
+function updatePuzzleControls(ready) {
+  const puzzle = currentPuzzle();
+  const enabled = Boolean(ready && state.player && puzzle.status === "ready");
+  $("scramble-btn").disabled = !enabled || !puzzle.event;
+  $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
+  $("reset-btn").disabled = !enabled;
+  $("apply-alg").disabled = !enabled;
+  $("alg-input").disabled = !enabled;
+  $("copy-scramble").disabled = !enabled || state.history.length === 0;
+}
+
+function showViewerError(puzzle, error, revision) {
+  if (revision !== state.playerRevision) return;
+  state.player = null;
+  $("engine-tag").textContent = "VIEWER UNAVAILABLE";
+  $("engine-tag").classList.remove("live");
+  const host = $("viewer-host");
+  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">⚠</div><h3>3D viewer could not load</h3>' +
+    '<p>The page is still usable, but this puzzle needs the cubing.js viewer module. Check your connection and retry.</p>' +
+    '<button class="btn small primary" id="retry-viewer">Retry viewer</button></div>';
+  const detail = document.createElement("div");
+  detail.className = "viewer-error-detail";
+  detail.textContent = error && error.message ? error.message : "Unknown module-loading error";
+  host.querySelector(".viewer-empty").appendChild(detail);
+  $("retry-viewer").addEventListener("click", () => {
+    viewerModulePromise = null;
+    selectPuzzle(puzzle.id);
+  });
+  updatePuzzleControls(false);
+}
+
+async function makePlayer(puzzle, revision) {
+  const host = $("viewer-host");
+  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">◈</div><h3>Loading ' +
+    puzzle.name + '</h3><p>Initialising the interactive 3D puzzle engine…</p></div>';
+  $("engine-tag").textContent = "LOADING ENGINE";
+  $("engine-tag").classList.remove("live");
+  updatePuzzleControls(false);
+
+  try {
+    const module = await loadViewerModule();
+    if (revision !== state.playerRevision) return;
+    const player = new module.TwistyPlayer({
+      puzzle: puzzle.viewer,
+      alg: "",
+      hintFacelets: "none",
+      backView: "top-right",
+      background: "none",
+      controlPanel: "none",
+    });
+    player.style.width = "100%";
+    player.style.height = "100%";
+    host.replaceChildren(player);
+    state.player = player;
+    $("engine-tag").textContent = "● ENGINE READY";
+    $("engine-tag").classList.add("live");
+    renderMovePad(puzzle);
+    setAlgorithm(state.history.join(" "));
+    updatePuzzleControls(true);
+    updateHistory();
+  } catch (error) {
+    showViewerError(puzzle, error, revision);
+  }
+}
+
+function selectPuzzle(id) {
+  const puzzle = puzzles.find((candidate) => candidate.id === id);
+  if (!puzzle) return;
+
+  state.selected = id;
+  state.playerRevision += 1;
+  const revision = state.playerRevision;
+  state.player = null;
+  state.history = [];
+  state.solutionApplied = false;
+
+  $("puzzle-title").textContent = puzzle.name;
+  $("puzzle-subtitle").textContent = puzzle.subtitle;
+  $("family-tag").textContent = puzzle.family.toUpperCase();
+  $("viewer-puzzle-code").textContent = puzzle.event || "PLANNED";
+  $("move-grid").replaceChildren();
+  $("move-count").textContent = "0 MOVES";
+  $("scramble-text").textContent = puzzle.status === "ready"
+    ? "Choose Scramble to get started."
+    : "This puzzle is listed in the catalogue and is planned for a future engine release.";
+  $("move-log").textContent = "Your moves will appear here.";
+  $("history-count").textContent = "0";
+  $("engine-tag").textContent = puzzle.status === "ready" ? "LOADING ENGINE" : "ENGINE PLANNED";
+  $("engine-tag").classList.toggle("live", false);
+  $("viewer-host").replaceChildren();
+  updatePuzzleControls(false);
+  renderCatalog();
+  renderTimerStats();
+
+  if (puzzle.status === "ready") {
+    makePlayer(puzzle, revision);
+  } else {
+    $("viewer-host").innerHTML = '<div class="viewer-empty"><div class="cube-icon">' + puzzle.glyph +
+      '</div><h3>On the roadmap</h3><p>' + puzzle.name +
+      ' is in the Cubeverse catalogue. Its geometry, legal turns, scramble generator and solver adapter are planned for a later phase.</p>' +
+      '<span class="tag">ENGINE NOT YET AVAILABLE</span></div>';
+  }
+}
+
+function renderMovePad(puzzle) {
+  if (puzzle.category !== "cube") {
+    $("move-grid").innerHTML = '<div class="tag">Puzzle-specific move controls are coming soon. Use the scramble tool and 3D viewer.</div>';
+    return;
+  }
+  const moves = [
+    "U", "U'", "U2", "D", "D'", "D2",
+    "R", "R'", "R2", "L", "L'", "L2",
+    "F", "F'", "F2", "B", "B'", "B2",
+  ];
+  if (Number.parseInt(puzzle.id, 10) >= 3) {
+    moves.push("M", "M'", "E", "E'", "S", "S'", "Rw", "Rw'", "Uw", "Uw'", "Fw", "Fw'");
+  }
+  $("move-grid").innerHTML = moves.map((move) =>
+    '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+  ).join("");
+  document.querySelectorAll("[data-move]").forEach((button) => {
+    button.addEventListener("click", () => applyMove(button.dataset.move));
+  });
+}
+
+function setAlgorithm(algorithm) {
+  if (!state.player) return;
+  try {
+    // TwistyPlayer accepts an algorithm string as its settable alg parameter.
+    state.player.alg = algorithm || "";
+  } catch {
+    toast("The viewer rejected that algorithm.");
+  }
+}
+
+function updateHistory() {
+  const algorithm = state.history.join(" ");
+  const moves = countMoves(algorithm);
+  $("scramble-text").textContent = algorithm || "No moves yet. Choose Scramble or add a move.";
+  $("move-count").textContent = moves + (moves === 1 ? " MOVE" : " MOVES");
+  $("move-log").textContent = algorithm || "Your moves will appear here.";
+  $("history-count").textContent = moves;
+  updatePuzzleControls(Boolean(state.player));
+}
+
+function applyMove(move) {
+  if (!state.player || currentPuzzle().category !== "cube") return;
+  state.history.push(move);
+  state.solutionApplied = false;
+  state.sessionMoves += 1;
+  setAlgorithm(state.history.join(" "));
+  updateHistory();
+  renderProgress();
+}
+
+async function scramble() {
+  const puzzle = currentPuzzle();
+  if (!state.player || puzzle.status !== "ready" || !puzzle.event) return;
+  const revision = state.playerRevision;
+  const button = $("scramble-btn");
+  button.disabled = true;
+  button.textContent = "◌  Generating";
+  try {
+    const module = await loadScrambleModule();
+    if (revision !== state.playerRevision || !state.player) return;
+    const algorithm = await module.randomScrambleForEvent(puzzle.event);
+    if (revision !== state.playerRevision || !state.player) return;
+    const scrambleText = algorithm.toString();
+    state.history = [scrambleText];
+    state.solutionApplied = false;
+    setAlgorithm(scrambleText);
+    updateHistory();
+    toast("Fresh " + puzzle.name + " scramble ready.");
+  } catch (error) {
+    if (revision === state.playerRevision) {
+      toast("Scramble generation failed: " + (error.message || "check the connection and retry."));
+    }
+  } finally {
+    if (revision === state.playerRevision) {
+      button.innerHTML = "⤨ &nbsp; Scramble";
+      updatePuzzleControls(Boolean(state.player));
+    }
+  }
+}
+
+async function solve() {
+  if (!state.player || state.history.length === 0 || state.solutionApplied) {
+    toast("Scramble or apply a move first.");
+    return;
+  }
+  const revision = state.playerRevision;
+  const player = state.player;
+  const source = state.history.join(" ");
+  try {
+    const module = await loadAlgModule();
+    if (revision !== state.playerRevision || player !== state.player) return;
+    const inverse = new module.Alg(source).invert().toString();
+    if (!inverse) {
+      toast("The current algorithm is already empty.");
+      return;
+    }
+    state.history.push(inverse);
+    state.solutionApplied = true;
+    setAlgorithm(state.history.join(" "));
+    updateHistory();
+    $("scramble-text").textContent = "Solution applied: " + inverse;
+    $("move-log").textContent = "Original: " + source + "\nInverse: " + inverse;
+    toast("The tracked move sequence has been reversed.");
+  } catch (error) {
+    toast("Could not generate the inverse solution: " + (error.message || "invalid algorithm."));
+  }
+}
+
+function resetCube() {
+  state.history = [];
+  state.solutionApplied = false;
+  setAlgorithm("");
+  $("alg-input").value = "";
+  updateHistory();
+  toast("Puzzle state reset.");
+}
+
+function undo() {
+  if (!state.history.length || !state.player) return;
+  state.history.pop();
+  state.solutionApplied = false;
+  setAlgorithm(state.history.join(" "));
+  updateHistory();
+}
+
+async function applyCustom() {
+  const text = $("alg-input").value.trim();
+  if (!text || !state.player) return;
+  const revision = state.playerRevision;
+  const player = state.player;
+  try {
+    const module = await loadAlgModule();
+    if (revision !== state.playerRevision || player !== state.player) return;
+    const parsed = new module.Alg(text);
+    const normalized = parsed.toString();
+    if (!normalized) return;
+    state.history.push(normalized);
+    state.solutionApplied = false;
+    state.sessionMoves += countMoves(normalized);
+    setAlgorithm(state.history.join(" "));
+    updateHistory();
+    renderProgress();
+    $("alg-input").value = "";
+  } catch (error) {
+    toast("Invalid or unavailable algorithm notation: " + (error.message || "try R U R' U'."));
+  }
+}
+
+function stopAnimation() {
+  if (state.timerFrame !== null) {
+    cancelAnimationFrame(state.timerFrame);
+    state.timerFrame = null;
+  }
+}
+
+function setTimerStatus(message, tone) {
+  const status = $("timer-status");
+  status.textContent = message;
+  status.classList.remove("warning", "danger");
+  if (tone) status.classList.add(tone);
+}
+
+function updateTimerButton() {
+  const button = $("timer-start");
+  const toggle = $("inspection-toggle");
+  button.textContent =
+    state.timerMode === "inspection" ? "Start solve" :
+    state.timerMode === "solve" ? "Stop" :
+    (toggle.checked ? "Start inspection" : "Start");
+  toggle.disabled = state.timerMode !== "idle";
+}
+
+function timerAction() {
+  if (state.timerMode === "idle") {
+    startAttempt();
+  } else if (state.timerMode === "inspection") {
+    beginSolve();
+  } else if (state.timerMode === "solve") {
+    stopSolve();
+  }
+}
+
+function startAttempt() {
+  stopAnimation();
+  state.elapsed = 0;
+  state.inspectionPenaltyMs = 0;
+  state.inspectionDuration = 0;
+  if ($("inspection-toggle").checked) {
+    state.timerMode = "inspection";
+    state.inspectionStart = performance.now();
+    $("timer-display").textContent = "15.00";
+    setTimerStatus("INSPECTION · START BEFORE 15.00", null);
+  } else {
+    state.timerMode = "solve";
+    state.timerStart = performance.now();
+    $("timer-display").textContent = "0.00";
+    setTimerStatus("SOLVING", null);
+  }
+  updateTimerButton();
+  state.timerFrame = requestAnimationFrame(renderTimer);
+}
+
+function beginSolve() {
+  const now = performance.now();
+  const inspectionMs = now - state.inspectionStart;
+  const penalty = inspectionPenalty(inspectionMs);
+  if (penalty.dnf) {
+    recordDNF(inspectionMs);
+    return;
+  }
+  state.inspectionDuration = Math.round(inspectionMs);
+  state.inspectionPenaltyMs = penalty.penaltyMs;
+  state.timerMode = "solve";
+  state.timerStart = now;
+  $("timer-display").textContent = "0.00";
+  setTimerStatus(penalty.penaltyMs ? "SOLVING · +2 PENALTY" : "SOLVING", penalty.penaltyMs ? "warning" : null);
+  updateTimerButton();
+}
+
+function renderTimer() {
+  const now = performance.now();
+  if (state.timerMode === "inspection") {
+    const inspectionMs = now - state.inspectionStart;
+    if (inspectionMs >= 17_000) {
+      recordDNF(inspectionMs);
+      return;
+    }
+    const remainingMs = inspectionMs < 15_000 ? 15_000 - inspectionMs : 17_000 - inspectionMs;
+    $("timer-display").textContent = formatTime(remainingMs);
+    if (inspectionMs >= 15_000) {
+      setTimerStatus("INSPECTION · +2 WINDOW", "danger");
+    } else if (inspectionMs >= 12_000) {
+      setTimerStatus("12 SECONDS · START NOW", "warning");
+    } else if (inspectionMs >= 8_000) {
+      setTimerStatus("8 SECONDS", "warning");
+    } else {
+      setTimerStatus("INSPECTION · START BEFORE 15.00", null);
+    }
+  } else if (state.timerMode === "solve") {
+    state.elapsed = now - state.timerStart;
+    $("timer-display").textContent = formatTime(state.elapsed);
+  } else {
+    state.timerFrame = null;
+    return;
+  }
+  state.timerFrame = requestAnimationFrame(renderTimer);
+}
+
+function recordDNF(inspectionMs) {
+  stopAnimation();
+  const record = {
+    ms: null,
+    penaltyMs: 0,
+    dnf: true,
+    inspectionMs: Math.round(inspectionMs),
+    date: new Date().toISOString(),
+    puzzle: state.selected,
+  };
+  appendSolve(record);
+  state.timerMode = "idle";
+  state.elapsed = 0;
+  $("timer-display").textContent = "DNF";
+  setTimerStatus("DNF · INSPECTION REACHED 17 SECONDS", "danger");
+  updateTimerButton();
+}
+
+function stopSolve() {
+  if (state.timerMode !== "solve") return;
+  stopAnimation();
+  const elapsed = Math.max(0, performance.now() - state.timerStart);
+  state.elapsed = elapsed;
+  const record = {
+    ms: Math.round(elapsed),
+    penaltyMs: state.inspectionPenaltyMs,
+    dnf: false,
+    inspectionMs: state.inspectionDuration,
+    date: new Date().toISOString(),
+    puzzle: state.selected,
+  };
+  appendSolve(record);
+  state.timerMode = "idle";
+  $("timer-display").textContent = formatSolveResult(record);
+  setTimerStatus(record.penaltyMs ? "STOPPED · +2 PENALTY INCLUDED" : "STOPPED", record.penaltyMs ? "warning" : null);
+  updateTimerButton();
+}
+
+function appendSolve(record) {
+  const data = saved();
+  const solves = Array.isArray(data.solves) ? data.solves.slice() : [];
+  solves.push(record);
+  saveProgress({ solves });
+}
+
+function resetTimer() {
+  stopAnimation();
+  state.timerMode = "idle";
+  state.timerStart = 0;
+  state.inspectionStart = 0;
+  state.elapsed = 0;
+  state.inspectionDuration = 0;
+  state.inspectionPenaltyMs = 0;
+  $("timer-display").textContent = "0.00";
+  setTimerStatus("READY", null);
+  updateTimerButton();
+}
+
+function changeTheme() {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem("cubeverse-theme", next);
+  } catch {
+    toast("Theme changed, but browser storage is unavailable.");
+  }
+  $("theme-toggle").textContent = next === "light" ? "☾" : "☼";
+}
+
+function handleKeyboard(event) {
+  const target = event.target;
+  const typing = target instanceof HTMLElement &&
+    (target.matches("input, textarea, select, button") || target.isContentEditable);
+  if (event.code === "Space" && !typing && !event.repeat) {
+    event.preventDefault();
+    timerAction();
+    return;
+  }
+  if (typing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  const key = event.key.toUpperCase();
+  if (currentPuzzle().category === "cube" && "URFDLB".includes(key)) {
+    applyMove(event.shiftKey ? key + "'" : key);
+  }
+}
+
+function init() {
+  let theme = "dark";
+  try {
+    const storedTheme = localStorage.getItem("cubeverse-theme");
+    if (storedTheme === "light" || storedTheme === "dark") theme = storedTheme;
+  } catch {
+    // The app remains usable when storage is disabled.
+  }
+  document.documentElement.dataset.theme = theme;
+  $("theme-toggle").textContent = theme === "light" ? "☾" : "☼";
+
+  renderCatalog();
+  renderLibrary();
+  renderLessons();
+  showLesson(0);
+  selectPuzzle("3x");
+  renderProgress();
+
+  $("puzzle-search").addEventListener("input", renderCatalog);
+  $("category-tabs").querySelectorAll("button").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.category = button.dataset.category;
+      $("category-tabs").querySelectorAll("button").forEach((tab) => {
+        tab.classList.toggle("active", tab === button);
+      });
+      renderCatalog();
+    });
+  });
+  $("scramble-btn").addEventListener("click", scramble);
+  $("solve-btn").addEventListener("click", solve);
+  $("reset-btn").addEventListener("click", resetCube);
+  $("apply-alg").addEventListener("click", applyCustom);
+  $("alg-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") applyCustom();
+  });
+  $("copy-scramble").addEventListener("click", async () => {
+    const text = state.history.join(" ");
+    if (!text) return toast("Nothing to copy yet.");
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Algorithm copied.");
+    } catch {
+      toast("Clipboard permission unavailable.");
+    }
+  });
+  $("undo-btn").addEventListener("click", undo);
+  $("clear-history").addEventListener("click", resetCube);
+  $("theme-toggle").addEventListener("click", changeTheme);
+  $("timer-start").addEventListener("click", timerAction);
+  $("timer-reset").addEventListener("click", resetTimer);
+  $("inspection-toggle").addEventListener("change", () => updateTimerButton());
+  $("lesson-practice").addEventListener("click", () => {
+    selectPuzzle("3x");
+    $("alg-input").value = lessons[state.activeLesson].alg;
+    window.scrollTo({ top: $("studio").offsetTop - 12, behavior: "smooth" });
+    applyCustom();
+  });
+  $("lesson-complete").addEventListener("click", () => {
+    const data = saved();
+    const completed = Array.isArray(data.completed) ? data.completed.slice() : [];
+    if (!completed.includes(state.activeLesson)) completed.push(state.activeLesson);
+    saveProgress({ completed });
+    renderLessons();
+    showLesson(state.activeLesson);
+    toast("Lesson progress saved on this device.");
+  });
+  $("reset-view").addEventListener("click", () => {
+    if (state.player) {
+      state.player.backView = "top-right";
+      toast("View reset.");
+    }
+  });
+  document.querySelectorAll("[data-scroll]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const section = document.getElementById(button.dataset.scroll);
+      if (section) section.scrollIntoView({ behavior: "smooth" });
+    });
+  });
+  window.addEventListener("keydown", handleKeyboard);
+}
+
+init();
