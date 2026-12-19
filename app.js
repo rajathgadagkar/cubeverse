@@ -390,7 +390,10 @@ async function makePlayer(puzzle, revision) {
       $("viewer-puzzle-code").textContent = puzzle.dimensions
         ? puzzle.dimensions.join("×")
         : puzzle.engine === "shape-preview" ? "SHAPE PREVIEW"
-        : puzzle.engine === "mirror" ? "MIRROR 3×3" : puzzle.id.replace("x", "×");
+        : puzzle.engine === "mirror" ? "MIRROR 3×3"
+        : puzzle.category === "cube"
+          ? Number.parseInt(puzzle.id, 10) + "×" + Number.parseInt(puzzle.id, 10) + "×" + Number.parseInt(puzzle.id, 10)
+          : puzzle.id.toUpperCase();
       $("family-tag").textContent = puzzle.family.toUpperCase();
       renderMovePad(puzzle);
       updatePuzzleControls(puzzle.status === "ready");
@@ -461,8 +464,9 @@ function selectPuzzle(id) {
   $("family-tag").textContent = puzzle.family.toUpperCase();
   $("viewer-puzzle-code").textContent = puzzle.dimensions
     ? puzzle.dimensions.join("×")
-    : puzzle.category === "cube" ? puzzle.id.replace("x", "×") + "×" + puzzle.id.replace("x", "×")
-    : puzzle.viewer || puzzle.id.toUpperCase();
+    : puzzle.category === "cube"
+      ? Number.parseInt(puzzle.id, 10) + "×" + Number.parseInt(puzzle.id, 10) + "×" + Number.parseInt(puzzle.id, 10)
+      : puzzle.viewer || puzzle.id.toUpperCase();
   $("move-grid").replaceChildren();
   $("move-count").textContent = "0 MOVES";
   $("scramble-text").textContent = puzzle.status === "planned"
