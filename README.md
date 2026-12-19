@@ -4,7 +4,7 @@
 
 ### Twist. Learn. Master.
 
-**A 3D twisty-puzzle studio for learning, experimenting, and practising — from 2×2 to 20×20.**
+**A browser-based twisty-puzzle studio: 3D cubes, polyhedral puzzles, shape-mod previews, cuboids, tutorials, scrambles, and a speed timer.**
 
 [Launch Cubeverse](https://rajathgadagkar.github.io/cubeverse/) · [View source on GitHub](https://github.com/rajathgadagkar/cubeverse)
 
@@ -19,50 +19,62 @@
 
 ## About
 
-Cubeverse is a free, browser-based home for twisty puzzles. It combines an interactive 3D puzzle studio, a beginner learning space, scramble generation, and a speedcubing timer in one responsive app.
+Cubeverse is a free, local-first twisty-puzzle studio. It brings interactive 3D puzzles, algorithm practice, scrambles, guided learning, and speedcubing sessions together in a responsive browser app.
 
-Pick a cube size, orbit and zoom the model, make face turns, enter algorithms, scramble, and reverse the move history. The learning academy introduces the 3×3 beginner method, while the timer stores practice results locally. No account is needed.
+The project uses two 3D paths: a dedicated Three.js engine for NxN cubes, Mirror Cube previews, and cuboids; and cubing.js for supported polyhedral and specialist puzzles. The studio waits for a real 3D canvas before reporting a cubing.js model as ready. A model that cannot render is surfaced as an error rather than silently labelled ready.
 
-The NxN cube renderer is built specifically for Cubeverse using Three.js. Polyhedral puzzle models use cubing.js. Puzzle capabilities are labelled honestly: a visible catalogue entry is not presented as a fully implemented engine unless its controls and behaviour are actually available.
+## What works now
+
+| Puzzle family | Current implementation |
+|---|---|
+| **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
+| **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
+| **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, Baby FTO, Kilominx, Gigaminx, and Master Tetraminx, using cubing.js. |
+| **Other supported models** | Redi Cube via cubing.js. |
+| **Shape-mod previews** | Axis, Windmill, Fisher, and Ghost have orbitable 3D concept previews. Their exact cut geometry and move engines are not implemented yet. |
+| **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
+
+Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas, not merely checking that a custom element exists. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
 
 ## Features
 
-| Feature | Details |
-|---|---|
-| **NxN 3D cube studio** | Dedicated instanced 3D engine for every size from 2×2 to 20×20. |
-| **Interactive camera** | Drag to orbit; scroll or trackpad to zoom; reset to the default view. |
-| **Cube notation** | Outer turns, wide turns, depth turns, and odd-cube M/E/S slice turns. |
-| **Scrambles** | cubing.js random-state event scrambles for 2×2–7×7; local move-based practice scrambles for 8×8–20×20. |
-| **Move history** | Apply, undo, reset, and reverse the tracked sequence. |
-| **Polyhedral models** | 3D models for Pyraminx, Megaminx, Skewb, Square-1, Clock, and FTO. |
-| **3×3 academy** | Seven beginner lessons with explanations and example algorithms. |
-| **Speed timer** | Optional 15-second inspection, +2/DNF handling, personal bests, recent solves, Ao5, and Ao12. |
-| **Local-first progress** | Theme, lessons, and timer results remain in browser storage. |
+- **Interactive 3D studio:** orbit, zoom, and reset the view.
+- **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
+- **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
+- **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
 
 ## NxN cube engine
 
-Cubeverse renders 2×2 through 20×20 cubes using Three.js instanced geometry. Each cubelet and sticker is part of the cube's logical state; turning a layer updates both its position and orientation.
+Cubeverse uses Three.js instanced geometry to render 2×2 through 20×20 cubes. The engine tracks cubelet positions, orientations, and stickers as turns are applied.
 
-Supported notation includes:
+Notation includes:
+- Outer turns: R U F L D B
+- Inverse and half turns: R' and U2
+- Wide turns: Rw, Uw, Fw
+- Numbered wide turns: 3Rw, 4Uw
+- Inner depth turns: 2R, 3U
+- Odd-sized middle slices: M, E, S
 
-| Notation | Meaning |
+For 8×8–20×20, local move-based scrambles are intended for practice and are **not** official WCA random-state scrambles.
+
+## Cuboid engine
+
+The cuboid engine supports three aspect ratios:
+
+| Cuboid | Quarter-turn rule |
 |---|---|
-| **R U F L D B** | Outer-face turns |
-| **R'**, **U2** | Inverse and half turns |
-| **Rw**, **Uw**, **Fw** | Two-layer wide turns |
-| **3Rw**, **4Uw** | Numbered wide turns |
-| **2R**, **3U** | Single inner-layer depth turns |
-| **M**, **E**, **S** | Middle slices on odd-sized cubes |
+| 2×2×3 | Quarter turns around the 2×2 cross-section; other axes are half-turn only. |
+| 3×2×3 | Quarter turns around the 3×3 cross-section; other axes are half-turn only. |
+| 3×3×4 | Quarter turns around the 3×3 cross-section; other axes are half-turn only. |
 
-The move history can be inverted to return a tracked cube to its solved state. This is an inverse-history feature, not a general solver for arbitrary imported or externally changed states.
+The notation parser rejects a quarter turn whenever rotating the cross-section would exchange unequal dimensions. The cuboid scramble generator only emits legal turns.
 
-### Scramble accuracy
+## Shape-mod status
 
-For 2×2–7×7, Cubeverse requests event scrambles from cubing.js. For 8×8–20×20, the app currently generates local random-move practice scrambles. Those larger-cube scrambles are useful for turning practice, but are **not** advertised as official WCA random-state scrambles.
-
-## Other puzzle families
-
-The catalogue also includes Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, shape mods, mechanical puzzles, and cuboids. Selected polyhedral models are available through cubing.js. Dedicated move controls and validated solvers for every non-cubic puzzle are still roadmap work.
+Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill, Fisher, and Ghost are currently visual previews only. Their diagonal cuts, shape transformations, and puzzle-specific legal moves require dedicated geometry and state models; the previews are deliberately not presented as working solvers or move engines.
 
 ## Quick start
 
@@ -70,7 +82,7 @@ Open the hosted app:
 
 **[rajathgadagkar.github.io/cubeverse](https://rajathgadagkar.github.io/cubeverse/)**
 
-Or run it locally:
+Run locally:
 
 ~~~bash
 git clone https://github.com/rajathgadagkar/cubeverse.git
@@ -78,42 +90,37 @@ cd cubeverse
 python3 -m http.server 8000
 ~~~
 
-Then open [http://localhost:8000](http://localhost:8000).
-
-Do not open index.html directly with a file URL. The app uses browser ES modules and must be served over HTTP.
+Then open [http://localhost:8000](http://localhost:8000). Do not open index.html directly with a file URL; the app uses browser ES modules.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| Drag on the cube | Orbit the camera |
+| Drag in the viewer | Orbit the model |
 | Scroll / trackpad | Zoom |
-| R U F D L B | Apply an outer-layer move |
-| Shift + face key | Apply the inverse face move |
-| Move pad | Apply common face and wide turns |
-| Algorithm input | Enter a sequence such as R U R' U' |
+| R U F D L B | Outer-layer move |
+| Shift + face key | Inverse face turn |
+| Move pad | Common face turns and legal cuboid turns |
+| Algorithm field | Enter a notation sequence |
 | Space | Start, advance, or stop the timer |
+
+Polyhedral players expose their own bottom-row playback controls. Their scramble button is enabled only when an event scramble is configured.
 
 ## Speed timer
 
-Enable inspection to use the 15-second window. An inspection time from 15 seconds to below 17 seconds adds +2 seconds; reaching 17 seconds records a DNF. The timer also calculates rolling averages of five and twelve solves, trimming the fastest and slowest attempt.
+With inspection enabled, inspection under 15 seconds has no penalty, 15 seconds to below 17 seconds receives +2 seconds, and 17 seconds or more is a DNF. Rolling averages of five and twelve solves trim the fastest and slowest attempt. Timer records are stored locally per puzzle.
 
-Timer data is grouped by puzzle and stored locally. This is a practice timer, not an official competition timing device.
+This is a practice timer, not an official competition timing device.
 
 ## Technology
 
-- **HTML and CSS** — semantic page structure, responsive layout, and themes.
-- **JavaScript ES modules** — app state, notation, and puzzle interactions.
-- **[Three.js 0.187.0](https://threejs.org/)** — instanced NxN cube rendering.
-- **[cubing.js](https://js.cubing.net/cubing/)** — polyhedral models, algorithm parsing, and supported event scrambles.
-- **[GitHub Actions](https://github.com/features/actions)** — unit tests, browser smoke tests, and deployment.
-- **[GitHub Pages](https://pages.github.com/)** — public static hosting.
-
-Three.js is pinned to a specific CDN version. cubing.js modules are loaded independently from its browser CDN. An internet connection is required for these libraries and the optional Google Fonts.
+- **HTML/CSS and JavaScript ES modules**
+- **[Three.js 0.187.0](https://threejs.org/)** for NxN, Mirror Cube, and cuboid rendering.
+- **[cubing.js](https://js.cubing.net/cubing/)** for supported polyhedral/specialist puzzle models, algorithms, and event scrambles.
+- **[GitHub Actions](https://github.com/features/actions)** for syntax, unit, and browser-rendering tests.
+- **[GitHub Pages](https://pages.github.com/)** for static hosting.
 
 ## Quality checks
-
-Run the checks locally before publishing:
 
 ~~~bash
 node --check app.js
@@ -123,39 +130,34 @@ node --check cube-engine.js
 node --test tests/session.test.mjs tests/cube-notation.test.mjs
 ~~~
 
-The GitHub Pages workflow runs these checks, launches headless Chromium against the exact dist package, checks rendered WebGL pixels, exercises a wide turn, and verifies that a 20×20 model initialises with the expected cubie and sticker counts.
+The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output for the 3×3, tests a wide turn and a 20×20 model, loads supported polyhedral models and verifies their 3D canvases, and exercises Mirror Cube and cuboid interactions.
 
 ## Roadmap
 
 ### Phase 1 · Studio foundation
 - [x] Responsive studio and light/dark themes.
-- [x] Puzzle catalogue with clear engine status.
-- [x] Polyhedral 3D models using cubing.js.
-- [x] 3×3 beginner academy and local lesson progress.
+- [x] NxN cube engine and 3×3 beginner academy.
 - [x] Speed timer, inspection penalties, recent solves, Ao5, and Ao12.
-- [x] GitHub Pages deployment and automated browser checks.
+- [x] GitHub Pages deployment and browser checks.
 
-### Phase 2 · Cube engines
-- [x] Dedicated 2×2–20×20 cube renderer.
-- [x] Outer, wide, depth, and odd-cube slice move notation.
-- [x] Layer-aware cubelet/sticker state and inverse move sequences.
-- [x] Local move-based scrambles for 8×8–20×20 practice.
-- [ ] Validate additional move combinations with broader state/property tests.
-- [ ] Random-state scramble generation for 8×8–20×20.
+### Phase 2 · Puzzle engines
+- [x] 2×2–20×20 cube rendering and tracked turns.
+- [x] Mirror Cube model and tracked 3×3 moves.
+- [x] Three cuboid aspect ratios with legal-turn validation.
+- [x] Supported polyhedral puzzle models and canvas-readiness checks.
+- [ ] Verified shape-mod cut geometry and move engines.
+- [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
-### Phase 3 · Puzzle families and learning
-- [ ] Cuboid geometries and legal-turn definitions.
-- [ ] Shape-mod engines (Mirror, Axis, Windmill, Fisher, Ghost, and related puzzles).
-- [ ] Mechanical puzzle engines (Gear, Helicopter, Ivy, and related puzzles).
-- [ ] Dedicated 2×2, 4×4, Pyraminx, Megaminx, Skewb, Square-1, and FTO learning paths.
-- [ ] Piece-aware animated lessons and algorithm trainer.
+### Phase 3 · Learning studio
+- [ ] Puzzle-family tutorials for Pyraminx, Megaminx, Skewb, Square-1, Clock, and FTO.
+- [ ] Guided piece-aware algorithm playback and an algorithm trainer.
+- [ ] Shape-mod and cuboid learning paths.
 
 ### Phase 4 · Speedcubing
-- [x] Inspection timing, +2/DNF, personal bests, Ao5 and Ao12.
-- [ ] Configurable timer modes, charts, and session management.
-- [ ] Solve and scramble import/export.
-- [ ] Optional cloud sync without compromising guest-first use.
+- [x] Inspection, +2/DNF, per-puzzle results, Ao5 and Ao12.
+- [ ] Configurable sessions, charts, and import/export.
+- [ ] Optional account sync without compromising guest-first use.
 
 ## License
 
-The original Cubeverse application code is released under the [MIT License](LICENSE). Three.js, cubing.js, fonts, and other third-party resources remain subject to their respective licences and terms.
+The original Cubeverse application code is released under the [MIT License](LICENSE). Three.js, cubing.js, fonts, and all other third-party resources remain subject to their own licences and terms.
