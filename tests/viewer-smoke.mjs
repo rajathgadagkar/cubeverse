@@ -232,6 +232,20 @@ try {
   }
   console.log("cubing.js models not renderable by this CDN build:", JSON.stringify(unsupportedModels));
 
+  const expectedPlanned = ["square1", "clock", "babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
+  for (const id of expectedPlanned) {
+    await page.locator('[data-puzzle="' + id + '"]').click();
+    const planned = await page.evaluate(() => ({
+      tag: document.querySelector("#engine-tag")?.textContent ?? "",
+      player: Boolean(document.querySelector("#viewer-host twisty-player")),
+      canvas: Boolean(document.querySelector("#viewer-host canvas")),
+    }));
+    if (!planned.tag.includes("ENGINE PLANNED") || planned.player || planned.canvas) {
+      throw new Error("Unsupported puzzle is not honestly marked planned: " + id + " / " + JSON.stringify(planned));
+    }
+  }
+  console.log("Planned model labels verified:", JSON.stringify(expectedPlanned));
+
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   console.log("All studio-family browser checks passed.");
 } finally {
