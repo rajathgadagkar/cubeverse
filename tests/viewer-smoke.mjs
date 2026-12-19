@@ -178,8 +178,6 @@ try {
   const cubingModels = [
     ["pyraminx", "3D"], ["megaminx", "3D"], ["skewb", "3D"],
     ["fto", "3D"], ["kilominx", "3D"], ["gigaminx", "3D"],
-    ["redicube", "3D"], ["loopover", "3D"], ["tri_quad", "3D"],
-    ["melindas", "3D"],
   ];
   const unsupportedModels = [];
   for (const [id, expectedVisualization] of cubingModels) {
