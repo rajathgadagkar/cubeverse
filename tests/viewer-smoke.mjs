@@ -177,7 +177,7 @@ try {
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingModels = [
     ["pyraminx", "3D"], ["megaminx", "3D"], ["skewb", "3D"],
-    ["square1", "2D"], ["clock", "2D"],
+    ["clock", "2D"],
     ["fto", "3D"], ["babyfto", "3D"], ["kilominx", "3D"],
     ["gigaminx", "3D"], ["mastertetraminx", "3D"], ["redicube", "3D"],
     ["loopover", "3D"], ["tri_quad", "3D"], ["melindas", "3D"],
