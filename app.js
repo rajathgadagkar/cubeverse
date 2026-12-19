@@ -36,7 +36,7 @@ const puzzles = [
   { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron; this CDN build does not yet render it reliably.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "planned" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
-  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "ready" },
+  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle; reliable rendering is in development.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "planned" },
   { id: "redicube", name: "Redi Cube", subtitle: "A corner-turning cubic puzzle.", family: "Corner-turning", category: "other", glyph: "◇", viewer: "redi_cube", status: "ready" },
   { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "ready" },
   { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "ready" },
