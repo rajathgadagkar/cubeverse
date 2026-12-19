@@ -41,7 +41,7 @@ Do not open `index.html` directly using a `file://` URL; browser module imports 
 
 ## Deploy to GitHub Pages
 
-The repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Each push to `main` uploads `index.html` as a Pages artifact and deploys it using GitHub Actions.
+The repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Each push to `main` copies `index.html`, `app.js`, and `session.js` into the Pages artifact, then deploys the complete static app using GitHub Actions.
 
 In the repository settings:
 
