@@ -24,17 +24,21 @@ jobs:
         run: |
           node --check app.js
           node --check session.js
-          node --test tests/session.test.mjs
+          node --check cube-notation.js
+          node --check cube-engine.js
+          node --test tests/session.test.mjs tests/cube-notation.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js session.js dist/
+          cp index.html app.js session.js cube-engine.js cube-notation.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
           test -s dist/session.js
+          test -s dist/cube-engine.js
+          test -s dist/cube-notation.js
           grep -q 'src="./app.js"' dist/index.html
       - name: Install Playwright and Chromium
         run: |
