@@ -69,6 +69,7 @@ const state = {
   inspectionDuration: 0,
   inspectionPenaltyMs: 0,
   solutionApplied: false,
+  pendingLessonAlgorithm: null,
 };
 
 let viewerModulePromise = null;
@@ -322,6 +323,12 @@ async function makePlayer(puzzle, revision) {
     setAlgorithm(state.history.join(" "));
     updatePuzzleControls(true);
     updateHistory();
+    if (state.pendingLessonAlgorithm) {
+      const pending = state.pendingLessonAlgorithm;
+      state.pendingLessonAlgorithm = null;
+      $("alg-input").value = pending;
+      applyCustom();
+    }
   } catch (error) {
     showViewerError(puzzle, error, revision);
   }
@@ -332,6 +339,7 @@ function selectPuzzle(id) {
   if (!puzzle) return;
 
   state.selected = id;
+  if (id !== "3x") state.pendingLessonAlgorithm = null;
   state.playerRevision += 1;
   const revision = state.playerRevision;
   state.player = null;
@@ -752,10 +760,15 @@ function init() {
   $("timer-reset").addEventListener("click", resetTimer);
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", () => {
-    selectPuzzle("3x");
-    $("alg-input").value = lessons[state.activeLesson].alg;
+    const algorithm = lessons[state.activeLesson].alg;
     window.scrollTo({ top: $("studio").offsetTop - 12, behavior: "smooth" });
-    applyCustom();
+    if (state.selected === "3x" && state.player) {
+      $("alg-input").value = algorithm;
+      applyCustom();
+    } else {
+      state.pendingLessonAlgorithm = algorithm;
+      selectPuzzle("3x");
+    }
   });
   $("lesson-complete").addEventListener("click", () => {
     const data = saved();
