@@ -31,7 +31,7 @@ const puzzles = [
   { id: "megaminx", name: "Megaminx", subtitle: "A dodecahedral challenge with twelve faces.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "megaminx", event: "minx", status: "ready" },
   { id: "skewb", name: "Skewb", subtitle: "Corner-turning mechanics.", family: "Polyhedral", category: "poly", glyph: "◇", viewer: "skewb", event: "skewb", status: "ready" },
   { id: "square1", name: "Square-1", subtitle: "A shape-shifting puzzle; a reliable 2D/3D viewer is not yet available in the current cubing.js build.", family: "Shape-shifting", category: "shape", glyph: "◩", viewer: "square1", event: "sq1", status: "planned" },
-  { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels.", family: "Other", category: "other", glyph: "◷", viewer: "clock", visualization: "2D", event: "clock", status: "ready" },
+  { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels; a reliable renderer is still in development.", family: "Other", category: "other", glyph: "◷", viewer: "clock", event: "clock", status: "planned" },
   { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
   { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "ready" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
