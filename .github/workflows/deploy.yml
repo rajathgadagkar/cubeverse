@@ -32,6 +32,10 @@ jobs:
           mkdir -p dist
           cp index.html app.js session.js dist/
           touch dist/.nojekyll
+          test -s dist/index.html
+          test -s dist/app.js
+          test -s dist/session.js
+          grep -q 'src="./app.js"' dist/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:

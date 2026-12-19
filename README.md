@@ -1,111 +1,144 @@
-# Cubeverse
+<div align="center">
 
-**Twist. Learn. Master.**
+# ◈ CUBEVERSE
 
-Cubeverse is a browser-first twisty-puzzle studio and beginner learning space. Explore a broad puzzle catalogue, inspect interactive 3D models, generate scrambles for supported events, practise notation, and learn the 3×3 beginner method — without owning a physical cube.
+### Twist. Learn. Master.
 
-**Live site:** https://rajathgadagkar.github.io/cubeverse/
+**An interactive home for twisty puzzles — from your first turn to your next personal best.**
 
-## What is in this release
+[Launch Cubeverse](https://rajathgadagkar.github.io/cubeverse/) · [Explore the source](https://github.com/rajathgadagkar/cubeverse)
 
-- **Puzzle catalogue:** NxN cubes from 2×2 through 20×20, plus Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, shape mods, mechanical puzzles, and cuboids.
-- **3D viewer:** puzzle rendering and camera controls provided by [cubing.js](https://js.cubing.net/cubing/).
-- **Scrambles:** event-based random scrambles for the puzzle events currently enabled in the interface.
-- **Move practice:** cube move pad, keyboard turns, and a custom algorithm input for the supported notation.
-- **Solve action:** reverses the move sequence recorded in the current Cubeverse session. This is a reliable inverse-history action, **not** a general solver for arbitrary imported puzzle states.
-- **Beginner academy:** seven guided 3×3 lessons, with move notation, short explanations, and diagrams.
-- **Speed timer:** live timing, WCA-style 15-second inspection, +2/DNF thresholds, local solve history, rolling Ao5/Ao12, and per-puzzle personal bests.
-- **Local-first settings:** theme, completed lessons, and practice records are stored in the current browser. There is no account or cloud sync.
+[![GitHub Pages](https://github.com/rajathgadagkar/cubeverse/actions/workflows/deploy.yml/badge.svg)](https://github.com/rajathgadagkar/cubeverse/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-79d6b5.svg)](LICENSE)
+[![Made with JavaScript](https://img.shields.io/badge/Made%20with-JavaScript-f1d36b.svg)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![Live on GitHub Pages](https://img.shields.io/badge/Live-GitHub%20Pages-67b9f5.svg)](https://rajathgadagkar.github.io/cubeverse/)
 
-## Puzzle support is explicit
+</div>
 
-The catalogue is intentionally broader than the current engine coverage. A catalogue entry marked **Engine ready** has an enabled viewer model in this release; scramble availability is a separate capability. Entries marked **Planned** are visible so the roadmap is discoverable, but their move engines and solvers are not presented as working.
+---
 
-The current build enables 2×2 through 7×7 cube models, plus selected non-cubic puzzle models. The 8×8 through 20×20 entries, shape mods (such as Mirror, Axis, Windmill, Fisher, and Ghost), mechanical variants (such as Gear and Helicopter), and cuboids are planned engine work. A displayed 3D model alone is not proof of correct move legality, scramble support, or a solver.
+## About
 
-The Solve action works by inverting the scramble and manual move sequence Cubeverse itself recorded. It does not claim to solve a state that was changed outside that tracked sequence. Direct face-drag turns are not enabled in this phase because an untracked turn could desynchronise the viewer from the solve history.
+Cubeverse is a free, browser-based twisty-puzzle studio built for curious beginners and experienced cubers alike. It brings a virtual puzzle desk, a learning space, and a speedcubing timer together in one responsive application.
 
-## Run locally
+Choose a puzzle, inspect it in 3D, generate a scramble, practise notation, and work through guided 3×3 lessons. Your preferences and practice history stay in your browser. No account is required.
 
-This is a static browser application. The viewer, algorithm parser, and scramble generator are loaded independently from the cubing.js browser CDN. This keeps the studio shell available if one optional module fails, and the viewer provides a retry message when its module cannot be reached. An internet connection is required for cubing.js and the optional Google Fonts.
+The catalogue is intentionally broader than the currently implemented engines: every puzzle is labelled according to its actual support so that a planned model is never mistaken for a working simulator.
 
-You can serve the repository with any static HTTP server. For example:
+## Explore
 
-```bash
+| Area | What you can do |
+|---|---|
+| **Virtual puzzle studio** | View and interact with supported twisty puzzles in 3D. |
+| **Puzzle catalogue** | Browse NxN cubes from 2×2 to 20×20, plus polyhedral, shape-mod, mechanical, and cuboid families. |
+| **Scramble generator** | Generate event-based scrambles for supported puzzle events. |
+| **Move practice** | Use the cube move pad, keyboard shortcuts, or enter an algorithm in standard notation. |
+| **Beginner academy** | Learn the 3×3 beginner method through seven guided lessons. |
+| **Speed timer** | Practise with optional inspection, +2/DNF handling, recent solves, personal bests, Ao5, and Ao12. |
+| **Local-first progress** | Save theme preferences, lesson progress, and solve records in browser storage. |
+
+## Puzzle support
+
+A puzzle being visible in the catalogue does not automatically mean its move engine or solver is implemented.
+
+| Puzzle family | Current status |
+|---|---|
+| 2×2–7×7 cubes | 3D models and cube move practice enabled; event scrambles available where supported by the scramble library. |
+| 8×8–20×20 cubes | Catalogue entries; engine work planned. |
+| Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO | 3D models enabled; puzzle-specific move controls and solver depth remain limited. |
+| Shape mods, mechanical puzzles, cuboids | Catalogue entries; dedicated engines planned. |
+
+**Important solver limitation:** the current **Solve** action reverses the sequence Cubeverse recorded in the current session. It is not a general-purpose solver for arbitrary states, imported scrambles, or moves performed outside the app's tracked history.
+
+## Quick start
+
+Cubeverse is a static browser application. The easiest way to try it is to open the live site:
+
+**[rajathgadagkar.github.io/cubeverse](https://rajathgadagkar.github.io/cubeverse/)**
+
+To run it locally, clone the repository and serve it over HTTP:
+
+\`\`\`bash
+git clone https://github.com/rajathgadagkar/cubeverse.git
+cd cubeverse
 python3 -m http.server 8000
-```
+\`\`\`
 
-Then open http://localhost:8000.
+Then visit [http://localhost:8000](http://localhost:8000).
 
-Do not open `index.html` directly using a `file://` URL; browser module imports may be blocked.
+> Do not open index.html directly with a file URL. Browser module imports require an HTTP server or the deployed website.
 
-## Deploy to GitHub Pages
+## Controls
 
-The repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Each push to `main` copies `index.html`, `app.js`, and `session.js` into the Pages artifact, then deploys the complete static app using GitHub Actions.
+| Input | Action |
+|---|---|
+| Drag inside the 3D viewer | Orbit the camera |
+| Scroll / trackpad | Zoom |
+| R U F D L B | Apply a face turn |
+| Shift + face key | Apply the inverse face turn |
+| Space | Start / advance / stop the timer |
+| Move pad or algorithm field | Apply notation manually |
 
-In the repository settings:
+## Speed timer
 
-1. Open **Settings → Pages**.
-2. Under **Build and deployment**, set the source to **GitHub Actions**.
-3. Check the **Actions** tab for the workflow result.
+The timer supports a 15-second inspection window and records a +2 penalty for inspection times from 15 seconds up to (but not including) 17 seconds. Reaching 17 seconds results in a DNF. It also calculates rolling averages over the most recent five and twelve solves, trimming the fastest and slowest attempt in each average.
 
-The expected URL is https://rajathgadagkar.github.io/cubeverse/.
-
-## Roadmap
-
-### Phase 1 — Studio foundation
-- [x] Responsive application shell and light/dark themes.
-- [x] NxN and variant puzzle catalogue with capability labels.
-- [x] cubing.js 3D viewer integration for enabled models.
-- [x] Event-based scramble generation for enabled events.
-- [x] Tracked move sequence and inverse-history solve.
-- [x] Optional timer, WCA-style inspection penalties, solve history, Ao5/Ao12, and local practice records.
-- [x] Seven-part 3×3 beginner academy.
-- [x] GitHub Pages deployment workflow.
-
-### Phase 2 — Puzzle engines
-- [ ] Verified 8×8 through 20×20 models and move support.
-- [ ] Cuboid geometries and legal-turn definitions.
-- [ ] Shape-mod move models (Mirror, Axis, Windmill, Fisher, Ghost, and related puzzles).
-- [ ] Gear, Helicopter, Ivy, and other mechanical puzzle engines.
-- [ ] Puzzle-specific move pads, scramble validation, and tests.
-- [ ] State validation and solver adapters where reliable solvers exist.
-
-### Phase 3 — Learning studio
-- [ ] Dedicated beginner-to-advanced learning paths for each puzzle family.
-- [ ] Animated, piece-aware diagrams and guided move playback.
-- [ ] Algorithm trainer and spaced repetition.
-- [ ] 2×2, 4×4, Pyraminx, Megaminx, Skewb, Square-1, and FTO tutorials.
-
-### Phase 4 — Speedcubing
-- [x] Inspection timing with the 15-second +2 and 17-second DNF thresholds.
-- [x] Per-puzzle rolling Ao5/Ao12 and recent solve history.
-- [ ] Configurable timer modes, charts, and richer session management.
-- [ ] Import/export of solves and scrambles.
-- [ ] Optional cloud sync only if it can preserve guest-first use.
+Timer records are stored locally and grouped by puzzle. This is a practice timer, not an official competition timing device.
 
 ## Technology
 
-- Vanilla JavaScript modules and semantic HTML
-- Custom responsive CSS
-- [cubing.js](https://github.com/cubing/cubing.js) for twisty-puzzle rendering, algorithms, and scramble generation
-- GitHub Actions and GitHub Pages
+- **HTML and CSS** — semantic static page and responsive interface.
+- **JavaScript ES modules** — application state and interactions.
+- **[cubing.js](https://js.cubing.net/cubing/)** — 3D puzzle rendering, algorithm notation, and scramble generation.
+- **[GitHub Actions](https://github.com/features/actions)** — syntax checks, timer-rule tests, and deployment.
+- **[GitHub Pages](https://pages.github.com/)** — public static hosting.
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). New puzzle support should include a documented model identifier, legal move notation, tested scramble evidence, and capability-specific UI labels. Please do not mark a puzzle ready merely because a visual model can be rendered.
-
-## License
-
-The original Cubeverse application code is released under the MIT License. The cubing.js package and other third-party resources remain subject to their own licences and notices. See [LICENSE](LICENSE).
-
+The viewer, algorithm parser, and scramble generator are loaded independently from the cubing.js CDN. The independent loading keeps one optional feature failure from preventing the rest of the page from starting. A connection is required for cubing.js and the optional Google Fonts.
 
 ## Quality checks
 
-Run the application syntax checks and timer-rule unit tests with:
+Run these checks before publishing changes:
 
-```bash
+\`\`\`bash
 node --check app.js
 node --check session.js
 node --test tests/session.test.mjs
-```
+\`\`\`
+
+The GitHub Pages workflow runs the same checks and verifies that the HTML page and both JavaScript modules are included in the deployment artifact.
+
+## Roadmap
+
+### Phase 1 · Studio foundation
+- [x] Responsive studio and light/dark themes.
+- [x] Puzzle catalogue with explicit capability labels.
+- [x] cubing.js 3D viewer integration for enabled models.
+- [x] Event-based scramble generation for supported events.
+- [x] Tracked move history and inverse-history solve.
+- [x] 3×3 beginner academy and local progress.
+- [x] Speed timer, inspection penalties, recent solves, Ao5 and Ao12.
+- [x] Automated checks and GitHub Pages deployment.
+
+### Phase 2 · Puzzle engines
+- [ ] Verify 8×8–20×20 cube rendering, legal moves, and scramble handling.
+- [ ] Add cuboid geometries and legal-turn definitions.
+- [ ] Implement shape-mod engines (Mirror, Axis, Windmill, Fisher, Ghost, and related puzzles).
+- [ ] Implement mechanical engines (Gear, Helicopter, Ivy, and related puzzles).
+- [ ] Add puzzle-specific move controls, state validation, and regression tests.
+- [ ] Add solver adapters only where correctness can be verified.
+
+### Phase 3 · Learning studio
+- [ ] Add dedicated learning paths for 2×2, 4×4, Pyraminx, Megaminx, Skewb, Square-1, and FTO.
+- [ ] Add guided, piece-aware algorithm playback.
+- [ ] Build an algorithm trainer with spaced repetition.
+
+### Phase 4 · Speedcubing
+- [x] Inspection and +2/DNF handling.
+- [x] Per-puzzle solve history, personal bests, Ao5, and Ao12.
+- [ ] Add configurable timer modes, charts, and session management.
+- [ ] Add solve and scramble import/export.
+- [ ] Consider optional sync without compromising guest-first use.
+
+## License
+
+The original Cubeverse application code is released under the [MIT License](LICENSE). cubing.js, fonts, and other third-party resources remain subject to their respective licences and terms.
