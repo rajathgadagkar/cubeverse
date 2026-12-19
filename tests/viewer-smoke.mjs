@@ -13,7 +13,14 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const pageErrors = [];
+  const moduleResponses = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path.endsWith("/app.js") || path.endsWith("/session.js")) {
+      moduleResponses.push({ path, status: response.status() });
+    }
+  });
 
   const response = await page.goto("http://127.0.0.1:8000/", {
     waitUntil: "domcontentloaded",
@@ -46,6 +53,10 @@ try {
   }
   if (!result.engineStatus?.includes("ENGINE READY")) {
     throw new Error("The studio did not report the viewer as ready: " + result.engineStatus);
+  }
+  const loadedModules = new Set(moduleResponses.filter((entry) => entry.status === 200).map((entry) => entry.path.split("/").pop()));
+  if (!loadedModules.has("app.js") || !loadedModules.has("session.js")) {
+    throw new Error("The deployed artifact did not successfully load both app.js and session.js: " + JSON.stringify(moduleResponses));
   }
   if (pageErrors.length) {
     throw new Error("Browser runtime errors: " + pageErrors.join(" | "));

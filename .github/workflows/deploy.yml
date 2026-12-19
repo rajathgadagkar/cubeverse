@@ -25,20 +25,6 @@ jobs:
           node --check app.js
           node --check session.js
           node --test tests/session.test.mjs
-      - name: Install Playwright and Chromium
-        run: |
-          npm install --no-save --package-lock=false playwright
-          npx playwright install --with-deps chromium
-      - name: Smoke-test the 3D puzzle viewer
-        run: |
-          python3 -m http.server 8000 > /tmp/cubeverse-http.log 2>&1 &
-          SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-          for attempt in {1..20}; do
-            if curl --fail --silent http://127.0.0.1:8000/ > /dev/null; then break; fi
-            sleep 1
-          done
-          node tests/viewer-smoke.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
@@ -50,6 +36,20 @@ jobs:
           test -s dist/app.js
           test -s dist/session.js
           grep -q 'src="./app.js"' dist/index.html
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Smoke-test the packaged site
+        run: |
+          python3 -m http.server 8000 --directory dist > /tmp/cubeverse-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8000/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node tests/viewer-smoke.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
