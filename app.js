@@ -49,19 +49,11 @@ const puzzles = [
   { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [2, 2, 3], status: "ready" },
   { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
   { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 3, 4], status: "ready" },
-  { id: "mirror", name: "Mirror Cube", subtitle: "A shape-mod solved by block shape.", family: "Shape mod", category: "shape", glyph: "▧", status: "planned" },
-  { id: "axis", name: "Axis Cube", subtitle: "A skewed 3×3 shape transformation.", family: "Shape mod", category: "shape", glyph: "✣", status: "planned" },
-  { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 shape mod with shifted cuts.", family: "Shape mod", category: "shape", glyph: "✥", status: "planned" },
-  { id: "fisher", name: "Fisher Cube", subtitle: "A rotated-cut 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "✣", status: "planned" },
-  { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive shape mod.", family: "Shape mod", category: "shape", glyph: "✧", status: "planned" },
   { id: "gear", name: "Gear Cube", subtitle: "Interlocking gear-driven turns.", family: "Mechanical", category: "other", glyph: "⚙", status: "planned" },
   { id: "helicopter", name: "Helicopter Cube", subtitle: "Edge-turning mechanics.", family: "Mechanical", category: "other", glyph: "✥", status: "planned" },
   { id: "ivy", name: "Ivy Cube", subtitle: "A compact corner-turning puzzle.", family: "Other", category: "other", glyph: "❖", status: "planned" },
   { id: "rex", name: "Rex Cube", subtitle: "A corner-turning dodecahedral puzzle.", family: "Other", category: "other", glyph: "⬟", status: "planned" },
   { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
-  { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular twisty puzzle.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
-  { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A three-dimensional cuboid.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
-  { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A taller cuboid configuration.", family: "Cuboid", category: "other", glyph: "▰", status: "planned" },
 ];
 
 const lessons = [
