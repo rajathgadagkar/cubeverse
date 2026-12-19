@@ -22,6 +22,13 @@ try {
   const response = await page.goto("http://127.0.0.1:8000/", { waitUntil: "domcontentloaded" });
   if (!response || !response.ok()) throw new Error("Cubeverse did not return a successful HTTP response.");
 
+  await page.waitForFunction(() => document.querySelectorAll(".puzzle-item").length > 0);
+  const duplicateIds = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll(".puzzle-item")].map((button) => button.dataset.puzzle);
+    return ids.filter((id, index) => ids.indexOf(id) !== index);
+  });
+  if (duplicateIds.length) throw new Error("Duplicate puzzle catalogue IDs: " + duplicateIds.join(", "));
+
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
@@ -171,6 +178,7 @@ try {
   const cubingIds = [
     "pyraminx", "megaminx", "skewb", "square1", "clock", "fto",
     "babyfto", "kilominx", "gigaminx", "mastertetraminx", "redicube",
+    "loopover", "tri_quad", "melindas",
   ];
   for (const id of cubingIds) {
     await page.locator('[data-puzzle="' + id + '"]').click();
