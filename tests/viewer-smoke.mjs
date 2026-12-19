@@ -176,7 +176,7 @@ try {
 
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingIds = [
-    "pyraminx", "megaminx", "skewb", "square1", "clock", "fto",
+    "pyraminx", "megaminx", "skewb", "clock", "fto",
     "babyfto", "kilominx", "gigaminx", "mastertetraminx", "redicube",
     "loopover", "tri_quad", "melindas",
   ];
