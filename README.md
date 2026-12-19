@@ -30,13 +30,13 @@ The project uses two 3D paths: a dedicated Three.js engine for NxN cubes, Mirror
 | **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
-| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, Gigaminx, and Master Tetraminx with verified 3D support; Baby FTO remains planned in the current CDN build. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
 | **Shape-shifting models** | Square-1 has a 2D learning view; its dedicated 3D geometry remains in development. |
-| **Other supported models** | Redi Cube via cubing.js. |
+| **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, Clock, and Square-1 remain listed while dedicated/stable viewer support is developed. |
 | **Shape-mod previews** | Axis, Windmill, Fisher, and Ghost have orbitable 3D concept previews. Their exact cut geometry and move engines are not implemented yet. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
-Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas, not merely checking that a custom element exists. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
+Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas and screenshot output, not merely checking that a custom element exists. Puzzle IDs that do not render in the current CDN build are marked planned rather than ready. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
 
 ## Features
 
@@ -131,7 +131,7 @@ node --check cube-engine.js
 node --test tests/session.test.mjs tests/cube-notation.test.mjs
 ~~~
 
-The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output for the 3×3, tests a wide turn and a 20×20 model, loads supported polyhedral models and verifies their 3D canvases, and exercises Mirror Cube and cuboid interactions.
+The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output for the 3×3, tests a wide turn and a 20×20 model, loads supported polyhedral models and verifies their 3D canvases, records unsupported IDs, and exercises Mirror Cube and cuboid interactions.
 
 ## Roadmap
 
