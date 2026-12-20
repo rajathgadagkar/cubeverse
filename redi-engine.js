@@ -282,11 +282,11 @@ export class RediCubeRenderer {
   setAlgorithm(algorithm) {
     const tokens = this.parseAlgorithmFromSolved(algorithm);
     this.dragState = null;
+    this.cancelActiveMove();
     let next = createSolvedRediState();
     for (const token of tokens) next = applyRediMove(next, token);
     this.state = next;
     this.moveQueue = [];
-    this.activeMove = null;
     this.syncTransforms();
     this.publishState();
   }
@@ -297,9 +297,9 @@ export class RediCubeRenderer {
 
   reset() {
     this.dragState = null;
+    this.cancelActiveMove();
     this.state = createSolvedRediState();
     this.moveQueue = [];
-    this.activeMove = null;
     this.syncTransforms();
     this.publishState();
   }
@@ -407,6 +407,20 @@ export class RediCubeRenderer {
   updateActiveMove(progress) {
     if (!this.activeMove) return;
     this.activeMove.pivot.quaternion.identity().slerp(this.activeMove.targetQuaternion, progress).normalize();
+  }
+
+  cancelActiveMove() {
+    if (!this.activeMove) return;
+    const { pivot, movingPieces } = this.activeMove;
+    // A turn animation temporarily reparents the corner and its three incident
+    // edges under a rotating pivot. Reparent before dropping the active move,
+    // otherwise a reset/algorithm replacement leaves the pieces trapped there.
+    for (const piece of movingPieces) {
+      pivot.remove(piece);
+      this.root.add(piece);
+    }
+    this.root.remove(pivot);
+    this.activeMove = null;
   }
 
   finishActiveMove() {
@@ -548,6 +562,7 @@ export class RediCubeRenderer {
 
   dispose() {
     if (this.disposed) return;
+    this.cancelActiveMove();
     this.disposed = true;
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
