@@ -631,6 +631,38 @@ async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs =
     (lastCanvasError?.message || "No multi-colour pixel output was detected."));
 }
 
+async function inspectTwistyImage(dataUrl) {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("Renderer screenshot decoded without image dimensions.");
+  }
+  const sampleCanvas = document.createElement("canvas");
+  sampleCanvas.width = 320;
+  sampleCanvas.height = 240;
+  const context = sampleCanvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0, sampleCanvas.width, sampleCanvas.height);
+  const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+  let visiblePixels = 0;
+  const colourBuckets = new Set();
+  // Sample the central part of the frame, away from viewer labels and outer controls.
+  for (let y = 36; y < 204; y += 3) {
+    for (let x = 48; x < 272; x += 3) {
+      const offset = (y * sampleCanvas.width + x) * 4;
+      const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+      if (Math.max(red, green, blue) > 65) visiblePixels += 1;
+      colourBuckets.add(Math.floor(red / 24) + ":" + Math.floor(green / 24) + ":" + Math.floor(blue / 24));
+    }
+  }
+  return {
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    visiblePixels,
+    colourBuckets: colourBuckets.size,
+  };
+}
+
 async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   if (!player || typeof player.getBoundingClientRect !== "function") {
     throw new TypeError("A cubing.js player element is required for renderer readiness.");
@@ -647,7 +679,14 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
       try {
         const canvases = await player.experimentalCurrentCanvases();
         const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
-        if (rendered) return { kind: "canvas", width: rendered.width, height: rendered.height };
+        if (rendered) {
+          const visual = await inspectTwistyImage(rendered.toDataURL("image/png"));
+          if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
+            return { kind: "canvas", ...visual };
+          }
+          lastCanvasError = new Error("Canvas frame is blank or lacks puzzle colour detail (" +
+            visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
+        }
       } catch (error) {
         lastCanvasError = error;
       }
@@ -659,7 +698,12 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
       try {
         const screenshot = await player.experimentalScreenshot({ width: 480, height: 320 });
         if (typeof screenshot === "string" && screenshot.startsWith("data:image/") && screenshot.length > 2_000) {
-          return { kind: "screenshot", width: Math.round(rect.width), height: Math.round(rect.height), screenshotLength: screenshot.length };
+          const visual = await inspectTwistyImage(screenshot);
+          if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
+            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual };
+          }
+          lastScreenshotError = new Error("Screenshot contains no clear puzzle image (" +
+            visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
         }
       } catch (error) {
         lastScreenshotError = error;
@@ -710,6 +754,8 @@ async function makePlayer(puzzle, revision) {
       }
       if (!renderResult) throw new Error("Baby FTO renderer was superseded before becoming visible.");
       host.dataset.rendererOutputKind = renderResult.kind;
+      host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
+      host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       renderer.player.controlPanel = "none";
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
