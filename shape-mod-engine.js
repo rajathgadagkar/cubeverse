@@ -388,6 +388,7 @@ export class ShapeModRenderer {
     this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axisIndex];
     this.host.dataset.mouseLastSelectedLayer = String(coordinate);
     this.host.dataset.mouseLastDragAlignment = axisMatch.alignment.toFixed(3);
+    this.host.dataset.mouseLastDragDot = axisMatch.projectedDrag.dot(axisMatch.tangent).toFixed(4);
     return (depth > 1 && face !== "M" && face !== "E" && face !== "S" ? String(depth) : "") + face + (prime ? "'" : "");
   }
 
