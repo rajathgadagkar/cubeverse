@@ -132,6 +132,7 @@ try {
       return {
         variant: host.dataset.engineVariant,
         mouseTurnMode: host.dataset.mouseTurnMode,
+        pickableStickers: Number(host.dataset.shapePickableStickerCount),
         pieceCount: Number(host.dataset.shapePieceCount),
         volume: Number(host.dataset.shapeVolume),
         geometry: host.dataset.shapeGeometry,
@@ -436,7 +437,7 @@ try {
   // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
   for (const id of ["axis", "windmill", "fisher"]) {
     const model = await waitForShapeMod(id);
-    if (model.mouseTurnMode !== "face-drag" || model.pieceCount < 24 || model.pieceCount > 27 ||
+    if (model.mouseTurnMode !== "face-drag" || model.pickableStickers < 1 || model.pieceCount < 24 || model.pieceCount > 27 ||
         Math.abs(model.volume - 27) > 1e-5 ||
         model.geometry !== "convex-cut-partition" ||
         model.width < 200 || model.height < 200 ||
