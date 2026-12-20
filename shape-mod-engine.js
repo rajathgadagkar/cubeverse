@@ -269,7 +269,14 @@ export class ShapeModRenderer {
 
   finishActiveTurn() {
     if (!this.activeTurn) return;
-    this.applyImmediate(this.activeTurn.spec);
+    const { spec, starts } = this.activeTurn;
+    // The animated poses are temporary. Restore the pre-turn transforms and
+    // commit the move once so the rendered and logical states stay identical.
+    for (const start of starts) {
+      start.piece.group.position.copy(start.position);
+      start.piece.group.quaternion.copy(start.quaternion);
+    }
+    this.applyImmediate(spec);
     this.activeTurn = null;
   }
 
