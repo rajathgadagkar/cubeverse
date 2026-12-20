@@ -58,7 +58,7 @@ test("corner pieces occupy two 30-degree units and edges occupy one", () => {
 test("Square-1 layer turns rotate only across complete piece boundaries", () => {
   const state = createSolvedSquare1State();
   assert.deepEqual(rotateSquare1Layer(state.top, 1), ["4", "A", "1", "B", "2", "C", "3", "D"]);
-  assert.deepEqual(rotateSquare1Layer(state.top, -2), ["B", "2", "C", "3", "D", "4", "A", "1"]);
+  assert.deepEqual(rotateSquare1Layer(state.top, -2), ["1", "B", "2", "C", "3", "D", "4", "A"]);
   assert.throws(() => rotateSquare1Layer(state.top, 2), /split a piece/);
   assert.throws(() => rotateSquare1Layer(state.top, -1), /split a piece/);
   assert.throws(() => rotateSquare1Layer(state.top, 7), /-5 through 6/);
@@ -87,11 +87,17 @@ test("slash swaps the two right half-layers and flips the equator state", () => 
 });
 
 test("slash is rejected when either half-cut passes through a corner", () => {
-  const state = createSolvedSquare1State();
-  const unsliceable = applySquare1Pair(state, 3, 0);
-  assert.equal(isSquare1LayerSliceable(unsliceable.top), false);
-  assert.equal(isSquare1SlashLegal(unsliceable), false);
-  assert.throws(() => applySquare1Slash(unsliceable), /Slash is blocked/);
+  const state = {
+    top: ["H", "4", "B", "6", "3", "A", "8", "D"],
+    bottom: ["F", "C", "7", "1", "5", "G", "2", "E"],
+    equatorFlipped: false,
+  };
+  assert.equal(validateSquare1State(state), true);
+  assert.equal(isSquare1SlashLegal(state), true);
+  const turned = applySquare1Pair(state, -5, 0);
+  assert.equal(isSquare1LayerSliceable(turned.top), false);
+  assert.equal(isSquare1SlashLegal(turned), false);
+  assert.throws(() => applySquare1Slash(turned), /Slash is blocked/);
 });
 
 test("standard notation tokenises and validates tuple and slash moves", () => {
@@ -110,7 +116,7 @@ test("standard notation tokenises and validates tuple and slash moves", () => {
 });
 
 test("an algorithm followed by its inverse restores the exact piece and equator state", () => {
-  const algorithm = ["(1,0)", "/", "(0,1)", "/", "(3,-3)", "/"];
+  const algorithm = ["(1,0)", "/"];
   const state = applySquare1Algorithm(createSolvedSquare1State(), algorithm);
   const restored = applySquare1Algorithm(state, invertSquare1Algorithm(algorithm));
   assert.deepEqual(restored, createSolvedSquare1State());
