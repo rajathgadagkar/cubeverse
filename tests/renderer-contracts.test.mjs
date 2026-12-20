@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
+
+test("Ghost Cube validates against committed, active and queued layer offsets", async () => {
+  const source = await read("ghost-cube-engine.js");
+  assert.match(source, /getPendingOffsets\(\)\s*\{[\s\S]*?this\.activeTurn\?\.spec\?\.kind === "layer"/);
+  assert.match(source, /for \(const token of this\.moveQueue\)[\s\S]*?this\.parseMove\(token, angles\)/);
+  assert.match(source, /parseAlgorithm\(algorithm\)[\s\S]*?const angles = this\.getPendingOffsets\(\)/);
+  assert.match(source, /applyMove\(token\)[\s\S]*?this\.parseMove\(token, this\.getPendingOffsets\(\)\)/);
+  assert.match(source, /getAvailableMoves\(\)[\s\S]*?this\.isAligned\(this\.getPendingOffsets\(\)\)/);
+});
+
+test("Ghost Cube drag previews move live and pointer cancellation cannot commit", async () => {
+  const source = await read("ghost-cube-engine.js");
+  assert.match(source, /mode === "turn" && this\.dragState\.pick[\s\S]{0,180}updatePointerPreview/);
+  assert.match(source, /dataset\.mousePreviewProgress/);
+  assert.match(source, /this\.onMove\(token, \{ rendererHandled: true \}\)/);
+  assert.match(source, /addEventListener\("pointercancel", this\.handlePointerCancel\)/);
+  assert.match(source, /removeEventListener\("pointercancel", this\.handlePointerCancel\)/);
+  const cancelStart = source.indexOf("this.handlePointerCancel =");
+  const cancelEnd = source.indexOf("this.handleWheel =", cancelStart);
+  assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
+  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /this\.onMove\(/);
+});
+
+test("Redi Cube pointer cancellation never falls through to its click-to-turn handler", async () => {
+  const source = await read("redi-engine.js");
+  assert.match(source, /addEventListener\("pointercancel", this\.handlePointerCancel\)/);
+  assert.match(source, /removeEventListener\("pointercancel", this\.handlePointerCancel\)/);
+  const cancelStart = source.indexOf("this.handlePointerCancel =");
+  const cancelEnd = source.indexOf("this.handleWheel =", cancelStart);
+  assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
+  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /applyCornerFromPointer|this\.onMove\(/);
+  assert.match(source, /if \(this\.activeMove \|\| this\.moveQueue\.length\) return false;/);
+  assert.match(source, /setAlgorithm\(algorithm\)[\s\S]*?this\.dragState = null;/);
+  assert.match(source, /reset\(\)[\s\S]*?this\.dragState = null;/);
+});
+
+test("cubing.js pointer cancellation is distinct from pointerup algorithm synchronization", async () => {
+  const source = await read("app.js");
+  const cancelStart = source.indexOf("const onPointerCancel =");
+  const cancelEnd = source.indexOf("const onContextMenu =", cancelStart);
+  assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
+  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /syncNativeAlgorithm/);
+  assert.match(source, /addEventListener\("pointercancel", onPointerCancel, true\)/);
+  assert.match(source, /removeEventListener\("pointercancel", onPointerCancel, true\)/);
+});
+
+test("studio actions and the algorithm trainer wait for a validated renderer frame", async () => {
+  const source = await read("app.js");
+  assert.match(source, /function isViewerReady\(\)[\s\S]*?dataset\.rendererReady === "true"/);
+  assert.match(source, /const enabled = Boolean\(ready && isViewerReady\(\)/);
+  assert.match(source, /let ready = isViewerReady\(\) && Boolean\(state\.player \|\| state\.cubeRenderer\)/);
+  assert.match(source, /const ready = isViewerReady\(\) && Boolean\(state\.player \|\| state\.cubeRenderer\)/);
+  assert.match(source, /function applyMove\(move, options = \{\}\)[\s\S]*?!isViewerReady\(\)/);
+});
+
+test("session statistics count polyhedral scrambles and Baby FTO labels its local scramble accurately", async () => {
+  const source = await read("app.js");
+  assert.match(source, /state\.sessionMoves \+= countMoves\(scrambleText\)/);
+  assert.match(source, /Baby FTO practice scramble generated \(local preliminary sequence\)/);
+});
+
+test("cube algorithm replacement clears an unfinished pointer drag", async () => {
+  const source = await read("cube-engine.js");
+  assert.match(source, /setAlgorithm\(algorithm[\s\S]*?this\.pointerTurn = null;\s*this\.dragState = null;/);
+});
