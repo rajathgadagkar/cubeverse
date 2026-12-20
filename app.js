@@ -376,7 +376,7 @@ function attachTwistyPlayerMouseOrbit(player, host) {
     algorithmProp.addFreshListener((algorithm) => {
       if (state.player !== player) return;
       const source = algorithm?.toString?.() || "";
-      const tokens = source.trim() ? source.trim().split(/\\s+/).filter(Boolean) : [];
+      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
       if (tokens.join(" ") === state.history.join(" ")) return;
       state.history = tokens;
       state.solutionApplied = false;
