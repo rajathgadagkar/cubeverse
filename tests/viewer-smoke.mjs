@@ -10,6 +10,19 @@ try {
   const pageErrors = [];
   const moduleResponses = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.evaluate(() => {
+    window.__cubeversePointerDebug = [];
+    document.addEventListener("pointerdown", (event) => {
+      window.__cubeversePointerDebug.push({
+        tag: event.target?.tagName || null,
+        id: event.target?.id || null,
+        className: typeof event.target?.className === "string" ? event.target.className : "",
+        engine: event.target?.dataset?.engine || null,
+        x: event.clientX,
+        y: event.clientY,
+      });
+    }, true);
+  });
   page.on("response", (response) => {
     const path = new URL(response.url()).pathname;
     if (path.endsWith("/app.js") || path.endsWith("/session.js") ||
@@ -355,7 +368,19 @@ try {
   const wideTurn = await page.locator("#move-log").textContent();
   if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
   if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn: " + JSON.stringify(await page.evaluate(() => ({ ...document.querySelector("#viewer-host").dataset }))));
+    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn: " + JSON.stringify(await page.evaluate(() => {
+      const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js"]');
+      const rect = canvas?.getBoundingClientRect();
+      const x = rect ? rect.left + rect.width * 0.5 : 0;
+      const y = rect ? rect.top + rect.height * 0.5 : 0;
+      const underMouse = document.elementFromPoint(x, y);
+      return {
+        host: { ...document.querySelector("#viewer-host").dataset },
+        pointerEvents: window.__cubeversePointerDebug?.slice(-8) || [],
+        canvasRect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+        underMouse: underMouse ? { tag: underMouse.tagName, id: underMouse.id, className: typeof underMouse.className === "string" ? underMouse.className : "", engine: underMouse.dataset?.engine, pointerEvents: getComputedStyle(underMouse).pointerEvents } : null,
+      };
+    })));
   }
   await page.locator("#reset-btn").click();
   console.log("Mouse sticker-drag turning test passed.");
