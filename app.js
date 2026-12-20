@@ -592,12 +592,32 @@ async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs =
       throw new Error(puzzle.name + " WebGL context is unavailable or was lost.");
     }
     if (canvas.width > 100 && canvas.height > 100 && Number(webglRenderer.info?.render?.calls || 0) > 0) {
-      return {
-        kind: "webgl-frame",
-        width: canvas.width,
-        height: canvas.height,
-        renderCalls: webglRenderer.info.render.calls,
-      };
+      try {
+        const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+        context.readPixels(0, 0, canvas.width, canvas.height, context.RGBA, context.UNSIGNED_BYTE, pixels);
+        let colouredPixels = 0;
+        const colourBuckets = new Set();
+        for (let offset = 0; offset < pixels.length; offset += 16) {
+          const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+          if (Math.max(red, green, blue) > 90 && Math.max(red, green, blue) - Math.min(red, green, blue) > 35) {
+            colouredPixels += 1;
+          }
+          colourBuckets.add(Math.floor(red / 24) + ":" + Math.floor(green / 24) + ":" + Math.floor(blue / 24));
+        }
+        if (colouredPixels >= 100 && colourBuckets.size >= 5) {
+          return {
+            kind: "webgl-frame",
+            width: canvas.width,
+            height: canvas.height,
+            renderCalls: webglRenderer.info.render.calls,
+            colouredPixels,
+            colourBuckets: colourBuckets.size,
+          };
+        }
+        lastCanvasError = new Error("WebGL frame was mostly blank or monochrome (" + colouredPixels + " coloured samples, " + colourBuckets.size + " colour buckets).");
+      } catch (error) {
+        lastCanvasError = error;
+      }
     }
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
