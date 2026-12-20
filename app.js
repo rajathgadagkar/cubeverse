@@ -10,6 +10,12 @@ import {
   generateRandomMoveScramble,
   generateRandomCuboidScramble,
 } from "./cube-notation.js";
+import {
+  createAlgorithmTimeline,
+  getAlgorithmTimelineState,
+  seekAlgorithmTimeline,
+  stepAlgorithmTimeline,
+} from "./algorithm-trainer.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -164,6 +170,7 @@ const state = {
   inspectionPenaltyMs: 0,
   solutionApplied: false,
   pendingLessonAlgorithm: null,
+  trainer: { timeline: null, playing: false, timer: null, speedMs: 650, repeat: false },
 };
 
 let viewerModulePromise = null;
@@ -527,6 +534,8 @@ function updatePuzzleControls(ready) {
   $("apply-alg").disabled = !enabled;
   $("alg-input").disabled = !enabled;
   $("copy-scramble").disabled = !enabled || state.history.length === 0;
+  $("trainer-load").disabled = !enabled;
+  renderAlgorithmTrainer();
 }
 
 function showViewerError(puzzle, error, revision) {
@@ -1217,6 +1226,132 @@ function setAlgorithm(algorithm, options = {}) {
   }
 }
 
+
+function stopAlgorithmTrainerPlayback() {
+  if (state.trainer.timer !== null) clearTimeout(state.trainer.timer);
+  state.trainer.timer = null;
+  state.trainer.playing = false;
+}
+
+function describeTrainerMove(move, index, total) {
+  if (!move) return "Load an algorithm to begin guided practice.";
+  const match = /^(\d+)?([URFDLBMESxyzurfdlb])([wW]?)(2|')?$/.exec(move);
+  if (!match) return "Apply " + move + " and inspect how the selected puzzle responds.";
+  const depth = match[1] ? match[1] + "-layer " : "";
+  const wide = match[3] ? " wide turn" : " turn";
+  const direction = match[4] === "2" ? "half-turn" : match[4] === "'" ? "counter-clockwise" : "clockwise";
+  const face = match[2].toUpperCase();
+  const layer = depth + ("MESxyz".includes(face) ? "middle slice" : face + " face layer");
+  return "Step " + index + " of " + total + ": make a " + direction + " " + layer + wide + ". Notice which pieces travel together, then compare the silhouette with the previous step.";
+}
+
+function renderAlgorithmTrainer() {
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  const ready = Boolean(state.player || state.cubeRenderer) && currentPuzzle().status === "ready";
+  $("trainer-position").textContent = view.total ? view.index + " / " + view.total : "0 / 0";
+  $("trainer-progress-fill").style.width = view.percentage + "%";
+  $("trainer-current").textContent = view.currentMove || "—";
+  $("trainer-next").textContent = view.nextMove || (view.complete ? "Complete" : "—");
+  $("trainer-explanation").textContent = !view.total
+    ? "Load a move sequence to explore it one turn at a time."
+    : view.complete ? "Algorithm complete. Rewind, replay, or load another sequence."
+    : describeTrainerMove(view.nextMove, view.index + 1, view.total);
+  $("trainer-seek").max = String(Math.max(1, view.total));
+  $("trainer-seek").value = String(view.index);
+  $("trainer-seek").disabled = !view.total;
+  $("trainer-back").disabled = !ready || !view.total || view.index === 0;
+  $("trainer-next").disabled = !ready || !view.total || view.complete;
+  $("trainer-play").disabled = !ready || !view.total;
+  $("trainer-reset").disabled = !ready || !view.total;
+  $("trainer-play").textContent = state.trainer.playing ? "Pause" : view.complete ? "Replay" : "Play";
+  $("trainer-repeat").checked = state.trainer.repeat;
+  $("trainer-speed").value = String(state.trainer.speedMs);
+}
+
+function clearAlgorithmTrainer() {
+  stopAlgorithmTrainerPlayback();
+  state.trainer.timeline = null;
+  renderAlgorithmTrainer();
+}
+
+function applyAlgorithmTrainerPosition(index, { pause = true } = {}) {
+  if (!state.trainer.timeline || (!state.player && !state.cubeRenderer)) return;
+  if (pause) stopAlgorithmTrainerPlayback();
+  state.trainer.timeline = seekAlgorithmTimeline(state.trainer.timeline, index);
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  state.history = [...view.prefix];
+  state.solutionApplied = false;
+  if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(view.prefix);
+  else state.player.alg = view.prefix.join(" ");
+  updateHistory();
+  renderAlgorithmTrainer();
+}
+
+function stepAlgorithmTrainer(direction) {
+  if (!state.trainer.timeline) return;
+  const next = stepAlgorithmTimeline(state.trainer.timeline, direction);
+  applyAlgorithmTrainerPosition(next.index);
+}
+
+async function loadAlgorithmTrainer() {
+  const source = $("trainer-alg-input").value.trim();
+  if (!source) return toast("Enter an algorithm before loading the trainer.");
+  if (!state.player && !state.cubeRenderer) return toast("Load a puzzle model before starting the trainer.");
+  const revision = state.playerRevision;
+  try {
+    let tokens;
+    if (state.cubeRenderer) {
+      tokens = state.cubeRenderer.parseAlgorithm(source);
+    } else {
+      const module = await loadAlgModule();
+      if (revision !== state.playerRevision || !state.player) return;
+      const parsed = new module.Alg(source);
+      const expanded = typeof parsed.expand === "function" ? parsed.expand().toString() : parsed.toString();
+      tokens = expanded.trim().split(/\s+/).filter(Boolean);
+    }
+    if (revision !== state.playerRevision || (!state.player && !state.cubeRenderer)) return;
+    state.trainer.timeline = createAlgorithmTimeline(tokens);
+    stopAlgorithmTrainerPlayback();
+    applyAlgorithmTrainerPosition(0, { pause: false });
+    toast("Algorithm loaded. Step through each move or press Play.");
+  } catch (error) {
+    toast("Could not load this algorithm: " + (error.message || "check the puzzle notation."));
+  }
+}
+
+function algorithmTrainerTick() {
+  state.trainer.timer = null;
+  if (!state.trainer.playing || !state.trainer.timeline) return;
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  if (view.complete) {
+    if (state.trainer.repeat) {
+      applyAlgorithmTrainerPosition(0, { pause: false });
+    } else {
+      stopAlgorithmTrainerPlayback();
+      renderAlgorithmTrainer();
+      return;
+    }
+  } else {
+    applyAlgorithmTrainerPosition(view.index + 1, { pause: false });
+  }
+  if (state.trainer.playing) state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+}
+
+function toggleAlgorithmTrainerPlayback() {
+  if (!state.trainer.timeline || (!state.player && !state.cubeRenderer)) return;
+  if (state.trainer.playing) {
+    stopAlgorithmTrainerPlayback();
+    renderAlgorithmTrainer();
+    return;
+  }
+  if (getAlgorithmTimelineState(state.trainer.timeline).complete) {
+    applyAlgorithmTrainerPosition(0, { pause: false });
+  }
+  state.trainer.playing = true;
+  renderAlgorithmTrainer();
+  state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+}
+
 function updateHistory() {
   const algorithm = state.history.join(" ");
   const moves = state.cubeRenderer
@@ -1229,9 +1364,11 @@ function updateHistory() {
   $("move-log").textContent = algorithm || "Your moves will appear here.";
   $("history-count").textContent = moves;
   updatePuzzleControls(Boolean(state.player || state.cubeRenderer));
+  renderAlgorithmTrainer();
 }
 
 function applyMove(move) {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
