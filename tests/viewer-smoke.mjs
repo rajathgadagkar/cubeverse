@@ -100,8 +100,70 @@ try {
       await page.mouse.move(x + 20, y, { steps: 3 });
       await page.mouse.up();
       await page.waitForTimeout(210);
-      if (Number(await page.locator("#history-count").textContent()) > before) return true;
+      if (Number(await page.locator("#history-count").textContent()) > before) {
+        return page.locator("#viewer-host").evaluate((host) => {
+          const move = host.dataset.mouseLastGeneratedMove || "";
+          const face = move.replace(/^\\d+/, "").charAt(0).toUpperCase();
+          const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
+          return {
+            move,
+            axis: host.dataset.mouseLastSelectedAxis || "",
+            layer: host.dataset.mouseLastSelectedLayer || "",
+            alignment: host.dataset.mouseLastDragAlignment || "",
+            moveAxis,
+            pickedGrid: host.dataset.mouseLastPickedGrid || "",
+            pickedNormal: host.dataset.mouseLastPickedNormal || "",
+          };
+        });
+      }
       await page.locator("#reset-view").click();
+    }
+    return false;
+  };
+
+  const attemptTopLayerDrag = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const fractions = [
+      [0.38, 0.25], [0.45, 0.25], [0.52, 0.25], [0.60, 0.25],
+      [0.32, 0.32], [0.40, 0.32], [0.50, 0.32], [0.60, 0.32], [0.68, 0.32],
+      [0.35, 0.40], [0.45, 0.40], [0.55, 0.40], [0.65, 0.40],
+    ];
+    for (const [fx, fy] of fractions) {
+      await page.locator("#reset-btn").click();
+      await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 26, y, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(230);
+      const result = await page.locator("#viewer-host").evaluate((host) => {
+        const normal = (host.dataset.mouseLastPickedNormal || "").split(",").map(Number);
+        const grid = (host.dataset.mouseLastPickedGrid || "").split(",").map(Number);
+        const move = host.dataset.mouseLastGeneratedMove || "";
+        const face = move.replace(/^\\d+/, "").charAt(0).toUpperCase();
+        const moveAxis = { R:"x", L:"x", U:"y", D:"y", F:"z", B:"z", M:"x", E:"y", S:"z" }[face] || "";
+        return {
+          picked: host.dataset.mouseLastPointerPick === "picked",
+          normal,
+          grid,
+          move,
+          moveAxis,
+          selectedAxis: host.dataset.mouseLastSelectedAxis || "",
+          selectedLayer: host.dataset.mouseLastSelectedLayer || "",
+        };
+      });
+      const history = Number(await page.locator("#history-count").textContent());
+      if (result.picked && result.normal.length === 3 && result.normal[1] > 0.75) {
+        if (history > 0 && (result.moveAxis !== "y" || result.grid[1] !== 2)) {
+          throw new Error("A top-face sticker drag selected a different layer: " + JSON.stringify(result));
+        }
+        if (history > 0 && result.moveAxis === "y" && result.grid[1] === 2) return result;
+      }
     }
     return false;
   };
@@ -357,6 +419,39 @@ try {
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
   console.log("Interactive algorithm trainer load, forward/back, seek and timed playback passed.");
 
+  // The analysis lab compares notation cost and expands each token into a layer/direction description.
+  await page.locator("#analysis-compare").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#analysis-a-moves")?.textContent === "4" &&
+    document.querySelector("#analysis-b-qtm")?.textContent === "6"
+  );
+  const analysisSummary = await page.evaluate(() => ({
+    firstMoves: document.querySelector("#analysis-a-moves")?.textContent,
+    firstQtm: document.querySelector("#analysis-a-qtm")?.textContent,
+    secondQtm: document.querySelector("#analysis-b-qtm")?.textContent,
+    breakdown: document.querySelector("#analysis-a-breakdown")?.textContent,
+  }));
+  if (!analysisSummary.breakdown.includes("top outer layer") ||
+      analysisSummary.firstMoves !== "4" || analysisSummary.firstQtm !== "4" ||
+      analysisSummary.secondQtm !== "6") {
+    throw new Error("Algorithm analysis metrics or move descriptions are incorrect: " + JSON.stringify(analysisSummary));
+  }
+  await page.locator("#analysis-library").selectOption("R U R' U R U2 R'");
+  await page.waitForFunction(() => document.querySelector("#analysis-a-moves")?.textContent === "7");
+  await page.locator("#analysis-use-a").click();
+  await page.locator("#trainer-load").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 7");
+  await page.locator("#trainer-reset").click();
+  await page.locator("#analysis-alg-b").fill("R Q U");
+  await page.locator("#analysis-compare").click();
+  if (!(await page.locator("#analysis-feedback").textContent()).includes("Unsupported move token") ||
+      await page.locator("#analysis-results").isVisible()) {
+    throw new Error("Algorithm analysis should reject unsupported notation without showing stale results.");
+  }
+  await page.locator("#analysis-alg-b").fill("R U2 R' U2");
+  await page.locator("#analysis-compare").click();
+  console.log("Algorithm analysis comparison, library selection, trainer handoff and notation validation passed.");
+
 
   await page.waitForTimeout(500);
   const cube = await page.evaluate(() => {
@@ -394,6 +489,14 @@ try {
     throw new Error("The 3×3 cube is not visibly rendered: " + JSON.stringify(cube));
   }
   console.log("3×3 visible cube test passed:", JSON.stringify(cube));
+
+  const topLayerDrag = await attemptTopLayerDrag();
+  if (!topLayerDrag || topLayerDrag.moveAxis !== "y" || topLayerDrag.grid[1] !== 2) {
+    throw new Error("Top-face mouse drag must select the top layer, not a neighbouring slice: " + JSON.stringify(topLayerDrag));
+  }
+  await page.locator("#reset-btn").click();
+  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+  console.log("Top-face drag maps to the picked top layer:", JSON.stringify(topLayerDrag));
 
   await page.locator("#wide-face").selectOption("R");
   await page.locator("#wide-width").selectOption("2");
