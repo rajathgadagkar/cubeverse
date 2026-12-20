@@ -491,7 +491,7 @@ export class ShapeModRenderer {
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
       const total = Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY);
-      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+      if (this.dragState.mode === "idle" && total >= 6) {
         this.dragState.mode = "orbit";
       }
       if (this.dragState.mode === "pending-turn" && total >= 6) this.dragState.mode = "turn";

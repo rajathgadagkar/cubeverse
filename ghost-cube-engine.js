@@ -537,7 +537,7 @@ export class GhostCubeRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
-      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+      if (this.dragState.mode === "idle" && Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) >= 6) {
         this.dragState.mode = "orbit";
       }
       if (this.dragState.mode === "pending-turn") {
