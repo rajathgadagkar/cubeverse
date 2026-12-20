@@ -1020,6 +1020,7 @@ function renderMovePad(puzzle) {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
+  }
 
   if (state.player && puzzle.viewer) {
     const moveSets = {
