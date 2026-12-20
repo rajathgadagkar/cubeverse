@@ -1593,9 +1593,15 @@ function handleKeyboard(event) {
     timerAction();
     return;
   }
-  if (typing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (typing || event.repeat || event.ctrlKey || event.metaKey) return;
   const key = event.key.toUpperCase();
-  if (state.cubeRenderer && currentPuzzle().status === "ready" && "URFDLB".includes(key)) {
+  if (event.altKey && state.cubeRenderer && currentPuzzle().status === "ready" && "URFDLB".includes(key)) {
+    const depth = Number($("inner-depth")?.value || 2);
+    applyMove(String(depth) + key + (event.shiftKey ? "'" : ""));
+    event.preventDefault();
+    return;
+  }
+  if ((state.cubeRenderer || state.player) && currentPuzzle().status === "ready" && "URFDLBMES".includes(key)) {
     applyMove(event.shiftKey ? key + "'" : key);
   }
 }
