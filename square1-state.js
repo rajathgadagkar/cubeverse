@@ -179,7 +179,7 @@ export function invertSquare1Algorithm(algorithm) {
   const tokens = tokenizeSquare1Algorithm(algorithm);
   return [...tokens].reverse().map((token) => {
     if (token === "/") return "/";
-    const match = /^\((-?\d+),(-?\d+)\)$/.exec(token);
+    const match = /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/.exec(token);
     if (!match) throw new SyntaxError("Unsupported Square-1 move: " + token);
     return "(" + -Number(match[1]) + "," + -Number(match[2]) + ")";
   });
@@ -241,6 +241,7 @@ export function generateSquare1Scramble(slashCount = 18, random = Math.random, i
     const topTurns = legalTurnAmounts(state.top);
     const bottomTurns = legalTurnAmounts(state.bottom);
     const candidates = [];
+    const allCandidates = [];
 
     for (const top of topTurns) {
       for (const bottom of bottomTurns) {
@@ -249,14 +250,17 @@ export function generateSquare1Scramble(slashCount = 18, random = Math.random, i
           const turned = applySquare1Pair(state, top, bottom);
           if (!isSquare1SlashLegal(turned)) continue;
           const pair = "(" + top + "," + bottom + ")";
+          const candidate = { pair, state: applySquare1Slash(turned) };
+          allCandidates.push(candidate);
           if (previousPair && pair === "(" + -previousPair[0] + "," + -previousPair[1] + ")") continue;
-          candidates.push({ pair, state: applySquare1Slash(turned) });
+          candidates.push(candidate);
         } catch {
           // Keep only legal piece-boundary turns that admit a slash.
         }
       }
     }
 
+    if (!candidates.length && allCandidates.length) candidates.push(...allCandidates);
     if (!candidates.length) {
       throw new Error("No legal Square-1 turn-and-slash sequence was found from this state.");
     }
