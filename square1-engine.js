@@ -726,7 +726,7 @@ export class Square1Renderer {
         pick,
         starts: starts.starts,
         middleStart: starts.middleStart,
-        mode: orbit || !pick ? "orbit" : "pending-turn",
+        mode: orbit ? "orbit" : pick ? "pending-turn" : "idle",
       };
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
       this.host.dataset.mouseLastPickedKind = pick?.kind || "";
@@ -740,6 +740,9 @@ export class Square1Renderer {
       const dy = event.clientY - this.dragState.y;
       const totalX = event.clientX - this.dragState.startX;
       const totalY = event.clientY - this.dragState.startY;
+      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+        this.dragState.mode = "orbit";
+      }
       if (this.dragState.mode === "pending-turn" && Math.hypot(totalX, totalY) >= 6) {
         this.dragState.mode = "turn";
       }
@@ -753,6 +756,15 @@ export class Square1Renderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
+      this.dragState = null;
+      this.applyPointerPreview(drag, null, 0);
+      canvas.releasePointerCapture?.(event.pointerId);
+      delete this.host.dataset.mousePreviewMove;
+      this.host.dataset.mousePreviewProgress = "0";
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;

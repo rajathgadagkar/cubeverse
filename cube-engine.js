@@ -620,7 +620,7 @@ export class CubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
-        mode: orbit || !pick ? "orbit" : "pending-turn",
+        mode: orbit ? "orbit" : pick ? "pending-turn" : "idle",
       };
       canvas.setPointerCapture?.(event.pointerId);
       if (event.button === 2) event.preventDefault();
@@ -631,6 +631,9 @@ export class CubeRenderer {
       const dy = event.clientY - this.dragState.y;
       const totalX = event.clientX - this.dragState.startX;
       const totalY = event.clientY - this.dragState.startY;
+      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+        this.dragState.mode = "orbit";
+      }
       if (this.dragState.mode === "pending-turn" && Math.hypot(totalX, totalY) >= 6) {
         this.dragState.mode = "turn";
       }
@@ -644,6 +647,13 @@ export class CubeRenderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      this.pointerTurn = null;
+      this.updateInstances();
+      canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;

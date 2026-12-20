@@ -480,7 +480,7 @@ export class ShapeModRenderer {
         startY: event.clientY,
         pick,
         startTransforms: null,
-        mode: orbit || !pick ? "orbit" : "pending-turn",
+        mode: orbit ? "orbit" : pick ? "pending-turn" : "idle",
       };
       this.pointerTurn = null;
       canvas.setPointerCapture?.(event.pointerId);
@@ -491,6 +491,9 @@ export class ShapeModRenderer {
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
       const total = Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY);
+      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+        this.dragState.mode = "orbit";
+      }
       if (this.dragState.mode === "pending-turn" && total >= 6) this.dragState.mode = "turn";
       if (this.dragState.mode === "turn" && this.dragState.pick) {
         this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
@@ -502,6 +505,14 @@ export class ShapeModRenderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
+      this.dragState = null;
+      this.pointerPreview = null;
+      this.restorePointerPreview(drag);
+      canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;

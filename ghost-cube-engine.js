@@ -526,7 +526,7 @@ export class GhostCubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
-        mode: orbit || !pick ? "orbit" : "pending-turn",
+        mode: orbit ? "orbit" : pick ? "pending-turn" : "idle",
       };
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
       if (pick) this.host.dataset.mouseLastPickedLayer = String(pick.layer);
@@ -537,6 +537,9 @@ export class GhostCubeRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      if (this.dragState.mode === "idle" && Math.hypot(totalX, totalY) >= 6) {
+        this.dragState.mode = "orbit";
+      }
       if (this.dragState.mode === "pending-turn") {
         if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
         this.dragState.mode = "turn";
@@ -549,6 +552,12 @@ export class GhostCubeRenderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      canvas.releasePointerCapture?.(event.pointerId);
+      delete this.host.dataset.mouseLastGeneratedMove;
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -573,7 +582,7 @@ export class GhostCubeRenderer {
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
@@ -612,7 +621,7 @@ export class GhostCubeRenderer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     for (const piece of this.pieces) {
