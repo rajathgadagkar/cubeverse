@@ -202,6 +202,9 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 34, y, { steps: 4 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").getAttribute("data-mouse-preview-progress");
+      const previewMove = await page.locator("#viewer-host").getAttribute("data-mouse-preview-move");
       await page.mouse.up();
       await page.waitForTimeout(240);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
@@ -210,6 +213,8 @@ try {
         layer: host.dataset.mouseLastPickedLayer || "",
         move: host.dataset.mouseLastGeneratedMove || "",
       }));
+      result.previewProgress = Number(preview || 0);
+      result.previewMove = previewMove || "";
       if (Number(await page.locator("#history-count").textContent()) > 0) return result;
     }
     return false;
@@ -232,6 +237,9 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + 34, { steps: 4 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").getAttribute("data-mouse-preview-progress");
+      const previewMove = await page.locator("#viewer-host").getAttribute("data-mouse-preview-move");
       await page.mouse.up();
       await page.waitForTimeout(240);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
@@ -240,6 +248,8 @@ try {
         move: host.dataset.mouseLastGeneratedMove || "",
         equator: host.dataset.square1Equator || "",
       }));
+      result.previewProgress = Number(preview || 0);
+      result.previewMove = previewMove || "";
       if (Number(await page.locator("#history-count").textContent()) > 0) return result;
     }
     return false;
@@ -771,6 +781,25 @@ try {
     throw new Error("Mirror Cube drag-generated move could not be reversed.");
   }
   await page.locator("#reset-btn").click();
+  const reverseMirror = await (async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js"]').first();
+    const bounds = await canvas.boundingBox();
+    const x = bounds.x + bounds.width * mirrorDrag.fx;
+    const y = bounds.y + bounds.height * mirrorDrag.fy;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 20, y, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(240);
+    return page.locator("#viewer-host").getAttribute("data-mouse-last-generated-move");
+  })();
+  if (reverseMirror !== invertMoveToken(mirrorDrag.move)) {
+    throw new Error("Mirror Cube opposite drag did not produce the inverse move: " +
+      JSON.stringify({ forward: mirrorDrag.move, reverse: reverseMirror }));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForTimeout(240);
+  await page.locator("#reset-btn").click();
   console.log("Mirror Cube dimension, sticker coverage and mouse-turn tests passed:", JSON.stringify(mirrorFit));
 
   await page.locator("#wide-face").selectOption("R");
@@ -1064,7 +1093,8 @@ try {
 
   const square1Drag = await attemptSquare1LayerDrag();
   if (!square1Drag || !square1Drag.picked || !["top", "bottom"].includes(square1Drag.layer) ||
-      !/^\(([-+]?\d+),0\)$|^\(0,([-+]?\d+)\)$/.test(square1Drag.move)) {
+      !/^\(([-+]?\d+),0\)$|^\(0,([-+]?\d+)\)$/.test(square1Drag.move) ||
+      square1Drag.previewProgress < 0.2 || square1Drag.previewMove !== square1Drag.move) {
     throw new Error("Square-1 sticker drag must rotate the picked top or bottom wedge layer: " + JSON.stringify(square1Drag));
   }
   if (square1Drag.layer === "top" && !/^\((-?[1-6]),0\)$/.test(square1Drag.move)) {
@@ -1082,7 +1112,8 @@ try {
   }
   const square1SlashDrag = await attemptSquare1SlashDrag();
   if (!square1SlashDrag || !square1SlashDrag.picked ||
-      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/") {
+      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/" ||
+      square1SlashDrag.previewProgress < 0.2 || square1SlashDrag.previewMove !== "/") {
     throw new Error("Square-1 vertical equator drag did not generate the legal slash operation: " + JSON.stringify(square1SlashDrag));
   }
   await page.waitForFunction(
