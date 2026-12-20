@@ -22,8 +22,8 @@ function polygonGeometry(vertices, centroid, normal = null, offset = 0) {
 export class ShapeModRenderer {
   constructor(host, variant) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
-    if (!["axis", "windmill"].includes(variant)) {
-      throw new RangeError("The shape-mod engine supports Axis and Windmill Cube.");
+    if (!["axis", "windmill", "fisher"].includes(variant)) {
+      throw new RangeError("The shape-mod engine supports Axis, Windmill and Fisher Cube.");
     }
 
     this.host = host;
@@ -34,7 +34,7 @@ export class ShapeModRenderer {
     this.animationFrame = null;
     this.resizeObserver = null;
     this.dragState = null;
-    this.theta = Math.PI / 4 + (variant === "axis" ? 0.18 : 0.05);
+    this.theta = Math.PI / 4 + (variant === "axis" ? 0.18 : variant === "fisher" ? -0.12 : 0.05);
     this.phi = variant === "axis" ? 0.95 : 1.03;
     this.initialDistance = 7.5;
     this.distance = this.initialDistance;
@@ -70,7 +70,8 @@ export class ShapeModRenderer {
     canvas.dataset.puzzle = variant;
     canvas.setAttribute(
       "aria-label",
-      (variant === "axis" ? "Axis Cube" : "Windmill Cube") + " interactive shape-mod puzzle",
+      (variant === "axis" ? "Axis Cube" : variant === "fisher" ? "Fisher Cube" : "Windmill Cube") +
+        " interactive shape-mod puzzle",
     );
     canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
     host.replaceChildren(canvas);
@@ -335,7 +336,7 @@ export class ShapeModRenderer {
   }
 
   resetView() {
-    this.theta = Math.PI / 4 + (this.variant === "axis" ? 0.18 : 0.05);
+    this.theta = Math.PI / 4 + (this.variant === "axis" ? 0.18 : this.variant === "fisher" ? -0.12 : 0.05);
     this.phi = this.variant === "axis" ? 0.95 : 1.03;
     this.distance = this.initialDistance;
     this.updateCamera();
