@@ -348,6 +348,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
   console.log("Interactive algorithm trainer load, forward/back, seek and timed playback passed.");
 
+
   await page.waitForTimeout(500);
   const cube = await page.evaluate(() => {
     const host = document.querySelector("#viewer-host");
