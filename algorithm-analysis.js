@@ -1,4 +1,4 @@
-const MOVE_PATTERN = /^(\\d+)?([URFDLBMESxyzurfdlb])([wW]?)(2|')?$/;
+const MOVE_PATTERN = /^(\d+)?([URFDLBMESxyzurfdlb])([wW]?)(2|')?$/;
 const FACE_NAMES = {
   R: "right", L: "left", U: "top", D: "bottom", F: "front", B: "back",
 };
@@ -17,7 +17,7 @@ export function analyzeAlgorithm(input) {
   const source = String(input ?? "").trim();
   if (!source) throw new SyntaxError("Enter an algorithm to analyse.");
 
-  const tokens = source.split(/\\s+/);
+  const tokens = source.split(/\s+/);
   const breakdown = tokens.map((token, index) => {
     const match = MOVE_PATTERN.exec(token);
     if (!match) throw new SyntaxError("Unsupported move token: " + token);
