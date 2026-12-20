@@ -319,6 +319,14 @@ try {
   };
 
 
+
+
+  const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
+    null,
+    { timeout: 60_000 },
+  );
   await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true", null, { timeout: 60_000 });
   await page.locator("#trainer-alg-input").fill("R U R' U'");
   await page.locator("#trainer-load").click();
@@ -329,9 +337,9 @@ try {
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "2 / 4" && document.querySelector("#move-log")?.textContent?.includes("R U"));
   await page.locator("#trainer-back").click();
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "1 / 4");
-  await page.locator("#trainer-seek").fill("3");
+  await page.locator("#trainer-seek").evaluate((element) => { element.value = "3"; element.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "3 / 4");
-  await page.locator("#trainer-seek").fill("0");
+  await page.locator("#trainer-seek").evaluate((element) => { element.value = "0"; element.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.locator("#trainer-speed").selectOption("350");
   await page.locator("#trainer-play").click();
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "4 / 4", null, { timeout: 5_000 });
@@ -340,12 +348,6 @@ try {
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
   console.log("Interactive algorithm trainer load, forward/back, seek and timed playback passed.");
 
-  const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
-  await page.waitForFunction(
-    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
-    null,
-    { timeout: 60_000 },
-  );
   await page.waitForTimeout(500);
   const cube = await page.evaluate(() => {
     const host = document.querySelector("#viewer-host");
@@ -723,8 +725,7 @@ try {
     if (model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
-    if ((!model.canvases && model.screenshotLength < 1000) ||
-        model.screenshotLength < 1000 ||
+    if (model.screenshotLength < 2_000 ||
         !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
@@ -876,9 +877,7 @@ try {
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
-      babyFto.moves !== 0 || babyFto.algorithm !== "" ||
-      (babyFto.canvasCount < 1 && babyFto.screenshotLength < 1000) ||
-      babyFto.viewerControlPanel !== "none" || !babyFto.player ||
+      babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
       !babyFto.status?.includes("BABY FTO ENGINE READY")) {
     throw new Error("Baby FTO dedicated model did not initialise: " + JSON.stringify(babyFto));
