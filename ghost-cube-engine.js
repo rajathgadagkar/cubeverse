@@ -336,6 +336,10 @@ export class GhostCubeRenderer {
     return moves;
   }
 
+  reset() {
+    this.resetPieces();
+  }
+
   resetPieces() {
     this.moveQueue = [];
     this.activeTurn = null;
