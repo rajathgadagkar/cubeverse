@@ -137,7 +137,6 @@ try {
       const preview = await page.locator("#viewer-host").evaluate((host) => ({
         angle: Number(host.dataset.mousePreviewAngle || 0),
         token: host.dataset.mouseLastPreviewMove || "",
-        generated: host.dataset.mouseLastGeneratedMove || "",
         picked: host.dataset.mouseLastPointerPick || "",
         axis: host.dataset.mouseLastSelectedAxis || "",
         layer: host.dataset.mouseLastSelectedLayer || "",
@@ -149,14 +148,21 @@ try {
       }));
       await page.mouse.up();
       await page.waitForTimeout(210);
+      const committed = await page.locator("#viewer-host").evaluate((host) => ({
+        generated: host.dataset.mouseLastGeneratedMove || "",
+        axis: host.dataset.mouseLastSelectedAxis || "",
+        layer: host.dataset.mouseLastSelectedLayer || "",
+        alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+        dot: Number(host.dataset.mouseLastDragDot || 0),
+      }));
       const history = Number(await page.locator("#history-count").textContent());
-      attempts.push({ fx, fy, ...preview, after: history });
+      attempts.push({ fx, fy, ...preview, ...committed, after: history });
       if (history > before) {
         return {
-          move: preview.generated,
-          axis: preview.axis,
-          layer: preview.layer,
-          alignment: preview.alignment,
+          move: committed.generated,
+          axis: committed.axis,
+          layer: committed.layer,
+          alignment: committed.alignment,
           pickedGrid: preview.grid,
           pickedNormal: preview.normal,
           previewAngle: preview.angle,
