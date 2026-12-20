@@ -72,15 +72,16 @@ function addPosition(target, point, y) {
 }
 
 function makePieceGeometry(startUnit, size, initialLayer) {
-  const startAngle = SLOT_START_DEGREES + startUnit * 30;
-  const endAngle = startAngle + size * 30;
+  const sign = initialLayer === "top" ? 1 : -1;
+  const startAngle = sign * (SLOT_START_DEGREES + startUnit * 30);
+  const endAngle = sign * (SLOT_START_DEGREES + (startUnit + size) * 30);
   const centreAngle = (startAngle + endAngle) / 2;
   const segments = size * 6;
   const outer = [];
   const inner = [];
 
   for (let index = 0; index <= segments; index += 1) {
-    const angle = startAngle + (size * 30 * index) / segments;
+    const angle = startAngle + ((endAngle - startAngle) * index) / segments;
     outer.push(localPoint(anglePoint(angle, "square"), centreAngle));
     inner.push(localPoint(anglePoint(angle, INNER_RADIUS), centreAngle));
   }
@@ -187,7 +188,7 @@ function makePieceGeometry(startUnit, size, initialLayer) {
     ));
   }
 
-  group.userData.initialCentreAngle = centreAngle * (initialLayer === "top" ? 1 : -1);
+  group.userData.initialCentreAngle = centreAngle;
   group.userData.initialLayer = initialLayer;
   group.userData.pieceId = null;
   return group;
