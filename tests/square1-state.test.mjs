@@ -112,7 +112,7 @@ test("standard notation tokenises and validates tuple and slash moves", () => {
   assert.throws(() => parseSquare1Algorithm("(0,0) /"), /\(0,0\)/);
   assert.throws(() => parseSquare1Algorithm("(7,0) /"), /-5 through 6/);
   assert.throws(() => tokenizeSquare1Algorithm("(1,0) nonsense /"), /Invalid Square-1 notation/);
-  assert.throws(() => parseSquare1Algorithm("(1,0) / (2,0) /"), /split a piece|Slash is blocked/);
+  assert.throws(() => parseSquare1Algorithm("(1,0) / (2,1) /"), /split a piece|Slash is blocked/);
 });
 
 test("an algorithm followed by its inverse restores the exact piece and equator state", () => {
