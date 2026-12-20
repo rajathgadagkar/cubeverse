@@ -567,18 +567,48 @@ function loadCubeEngineModule() {
   return cubeEngineModulePromise;
 }
 
-async function waitForTwistyCanvas(player, revision) {
-  if (typeof player.experimentalCurrentCanvases !== "function") {
-    throw new Error("This cubing.js build does not expose its 3D canvas readiness API.");
+async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
+  if (!player || typeof player.getBoundingClientRect !== "function") {
+    throw new TypeError("A cubing.js player element is required for renderer readiness.");
   }
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    if (revision !== state.playerRevision) return null;
-    const canvases = await player.experimentalCurrentCanvases();
-    const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
-    if (rendered) return rendered;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+  const deadline = performance.now() + timeoutMs;
+  let lastCanvasError = null;
+  let lastScreenshotError = null;
+  let nextScreenshotAt = 0;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const rect = player.getBoundingClientRect();
+    const hasLayout = rect.width >= 200 && rect.height >= 180;
+    if (hasLayout && typeof player.experimentalCurrentCanvases === "function") {
+      try {
+        const canvases = await player.experimentalCurrentCanvases();
+        const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
+        if (rendered) return { kind: "canvas", width: rendered.width, height: rendered.height };
+      } catch (error) {
+        lastCanvasError = error;
+      }
+    }
+    // Canvas enumeration is experimental and is absent on some valid renderer paths.
+    // The documented screenshot API is the fallback that verifies actual rendered pixels.
+    if (hasLayout && typeof player.experimentalScreenshot === "function" && performance.now() >= nextScreenshotAt) {
+      nextScreenshotAt = performance.now() + 500;
+      try {
+        const screenshot = await player.experimentalScreenshot({ width: 480, height: 320 });
+        if (typeof screenshot === "string" && screenshot.startsWith("data:image/") && screenshot.length > 2_000) {
+          return { kind: "screenshot", width: Math.round(rect.width), height: Math.round(rect.height), screenshotLength: screenshot.length };
+        }
+      } catch (error) {
+        lastScreenshotError = error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error("The puzzle player was created but did not produce a visible 3D canvas.");
+  const details = [
+    "layout=" + Math.round(player.getBoundingClientRect().width) + "×" + Math.round(player.getBoundingClientRect().height),
+    lastCanvasError ? "canvas API: " + lastCanvasError.message : "canvas API: no visible canvas reported",
+    lastScreenshotError ? "screenshot API: " + lastScreenshotError.message : "screenshot API: no valid frame returned",
+  ].join("; ");
+  throw new Error("The " + timeoutMs + " ms renderer readiness check failed. " + details);
 }
 
 async function makePlayer(puzzle, revision) {
@@ -608,12 +638,13 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
-      const canvas = await waitForTwistyCanvas(renderer.player, revision);
+      const renderResult = await waitForTwistyRender(renderer.player, revision);
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
       }
-      if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
+      if (!renderResult) throw new Error("Baby FTO renderer was superseded before becoming visible.");
+      host.dataset.rendererOutputKind = renderResult.kind;
       renderer.player.controlPanel = "none";
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
@@ -796,18 +827,19 @@ async function makePlayer(puzzle, revision) {
       player.style.flex = "1 1 auto";
       host.replaceChildren(player);
       state.player = player;
-      const renderedCanvas = await waitForTwistyCanvas(player, revision);
+      const renderResult = await waitForTwistyRender(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
       }
-      if (!renderedCanvas) throw new Error("No 3D canvas was returned for " + puzzle.viewer + ".");
+      if (!renderResult) return;
       // Initialise the renderer with the default panel, then remove that panel.
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
+      host.dataset.rendererOutputKind = renderResult.kind;
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
