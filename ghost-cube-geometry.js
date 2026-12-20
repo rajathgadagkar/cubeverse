@@ -83,8 +83,12 @@ function buildCell(layer, layerAngle, xIndex, zIndex) {
     kind: "shell",
     face: plane.face,
   }));
-  planes.push({ normal: [0, 1, 0], offset: upperY, kind: "cut", face: null });
-  planes.push({ normal: [0, -1, 0], offset: -lowerY, kind: "cut", face: null });
+  if (upperY < 1.5 - EPSILON) {
+    planes.push({ normal: [0, 1, 0], offset: upperY, kind: "cut", face: null });
+  }
+  if (lowerY > -1.5 + EPSILON) {
+    planes.push({ normal: [0, -1, 0], offset: -lowerY, kind: "cut", face: null });
+  }
 
   const addGridPlanePair = (normal, index) => {
     const lower = GRID_BOUNDS[index];
