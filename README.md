@@ -21,7 +21,7 @@
 
 Cubeverse is a free, local-first twisty-puzzle studio. It brings interactive 3D puzzles, algorithm practice, scrambles, guided learning, and speedcubing sessions together in a responsive browser app.
 
-The project uses two 3D paths: a dedicated Three.js engine for NxN cubes, Mirror Cube previews, and cuboids; and cubing.js for supported polyhedral and specialist puzzles. The studio waits for a real 3D canvas before reporting a cubing.js model as ready. A model that cannot render is surfaced as an error rather than silently labelled ready.
+The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids, and custom convex-piece geometry for Axis and Windmill shape mods; cubing.js provides supported polyhedral and specialist puzzle models. The studio waits for a real 3D canvas before reporting a cubing.js model as ready. A model that cannot render is surfaced as an error rather than silently labelled ready.
 
 ## What works now
 
@@ -33,7 +33,7 @@ The project uses two 3D paths: a dedicated Three.js engine for NxN cubes, Mirror
 | **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
 | **Shape-shifting models** | Square-1 has a 2D learning view; its dedicated 3D geometry remains in development. |
 | **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, Clock, and Square-1 remain listed while dedicated/stable viewer support is developed. |
-| **Shape-mod previews** | Axis, Windmill, Fisher, and Ghost have orbitable 3D concept previews. Their exact cut geometry and move engines are not implemented yet. |
+| **Shape mods** | Axis and Windmill use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Fisher and Ghost remain visual previews. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
 Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas and screenshot output, not merely checking that a custom element exists. Puzzle IDs that do not render in the current CDN build are marked planned rather than ready. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
@@ -75,7 +75,7 @@ The notation parser rejects a quarter turn whenever rotating the cross-section w
 
 ## Shape-mod status
 
-Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill, Fisher, and Ghost are currently visual previews only. Their diagonal cuts, shape transformations, and puzzle-specific legal moves require dedicated geometry and state models; the previews are deliberately not presented as working solvers or move engines.
+Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis and Windmill now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Fisher and Ghost remain visual previews until their distinct cut geometry is implemented.
 
 ## Quick start
 
@@ -116,7 +116,7 @@ This is a practice timer, not an official competition timing device.
 ## Technology
 
 - **HTML/CSS and JavaScript ES modules**
-- **[Three.js 0.187.0](https://threejs.org/)** for NxN, Mirror Cube, and cuboid rendering.
+- **[Three.js 0.187.0](https://threejs.org/)** for NxN, Mirror Cube, cuboids, Axis Cube, and Windmill Cube geometry.
 - **[cubing.js](https://js.cubing.net/cubing/)** for supported polyhedral/specialist puzzle models, algorithms, and event scrambles.
 - **[GitHub Actions](https://github.com/features/actions)** for syntax, unit, and browser-rendering tests.
 - **[GitHub Pages](https://pages.github.com/)** for static hosting.
@@ -146,7 +146,8 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Mirror Cube model and tracked 3×3 moves.
 - [x] Three cuboid aspect ratios with legal-turn validation.
 - [x] Supported polyhedral puzzle models and canvas-readiness checks.
-- [ ] Verified shape-mod cut geometry and move engines.
+- [x] Axis Cube and Windmill Cube convex cut geometry and move engines.
+- [ ] Fisher Cube and Ghost Cube exact cut geometry and move engines.
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
