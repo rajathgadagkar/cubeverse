@@ -459,7 +459,7 @@ export class CubeRenderer {
       const owner = this.stickerPickInfo.get(faceKey)?.[hit.instanceId];
       if (owner) {
         this.host.dataset.mousePickResolution = "picked";
-        return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone() };
+        return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone(), point: hit.point.clone() };
       }
     }
     this.host.dataset.mousePickResolution = hits.length ? "unmapped-hit" : "no-hit";
@@ -480,7 +480,16 @@ export class CubeRenderer {
     const depth = side > 0 ? dimension - coordinate : coordinate + 1;
     if (this.isCuboid && depth !== 1) return null;
     const face = side > 0 ? ["R", "U", "F"][axis.index] : ["L", "D", "B"][axis.index];
-    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
+    this.camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    const turnAxis = axisVector(axis.index);
+    dragWorld.addScaledVector(turnAxis, -dragWorld.dot(turnAxis));
+    const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
+    const positiveTangent = turnAxis.cross(radial).normalize();
+    if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
+    const positiveRotation = dragWorld.dot(positiveTangent) > 0;
     const prime = positiveRotation === (side > 0);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
