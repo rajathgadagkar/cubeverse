@@ -68,6 +68,32 @@ try {
   if (await page.locator("#lesson-progress").textContent() !== "0 / 7") {
     throw new Error("Lesson completion leaked between puzzle-family tracks.");
   }
+  await page.locator("#lesson-list [data-lesson="0"] .lesson-num").click().catch(() => {});
+  await page.locator("#lesson-list [data-lesson="0"] button").click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 1 / 3" ||
+      !(await page.locator("#lesson-steps li.active").textContent()).includes("Locate a white edge")) {
+    throw new Error("Guided Academy did not highlight the first instruction.");
+  }
+  await page.locator("#lesson-step-next").click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 2 / 3" ||
+      !(await page.locator("#lesson-steps li.active").textContent()).includes("matching side centre")) {
+    throw new Error("Guided Academy Next step did not advance the active instruction.");
+  }
+  await page.locator("#lesson-step-back").click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 1 / 3") {
+    throw new Error("Guided Academy Previous step did not rewind the active instruction.");
+  }
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true");
+  await page.locator("#lesson-load-trainer").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 6", null, { timeout: 15_000 });
+  await page.locator("#trainer-next").click();
+  if (await page.locator("#trainer-position").textContent() !== "1 / 6") {
+    throw new Error("Academy lesson did not hand its sequence to the Algorithm Trainer.");
+  }
+  await page.locator("#trainer-back").click();
+  if (await page.locator("#trainer-position").textContent() !== "0 / 6") {
+    throw new Error("Algorithm Trainer did not rewind the Academy sequence.");
+  }
   await page.locator("#academy-track").selectOption("pyraminx");
   await page.locator("#lesson-list [data-lesson=\"0\"]").click();
   await page.locator("#lesson-practice").click();
