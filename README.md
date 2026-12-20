@@ -31,8 +31,8 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
 | **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
-| **Shape-shifting models** | Square-1 has a 2D learning view; its dedicated 3D geometry remains in development. |
-| **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, Clock, and Square-1 remain listed while dedicated/stable viewer support is developed. |
+| **Shape-shifting models** | Square-1 remains catalogued as planned until a reliable viewer is available. |
+| **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, and Clock remain listed while dedicated/stable viewer support is developed. |
 | **Shape mods** | Axis and Windmill use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Fisher and Ghost remain visual previews. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
