@@ -439,7 +439,10 @@ export class CubeRenderer {
   }
 
   pickSticker(clientX, clientY) {
-    if (this.activeTurn || this.moveQueue.length) return null;
+    if (this.activeTurn || this.moveQueue.length) {
+      this.host.dataset.mousePickResolution = "busy";
+      return null;
+    }
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     this.pointer.set(
@@ -450,11 +453,16 @@ export class CubeRenderer {
     this.scene.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects([...this.stickerMeshes.values()], false);
+    this.host.dataset.mouseRaycastHits = String(hits.length);
     for (const hit of hits) {
       const faceKey = this.stickerFaceByMesh.get(hit.object);
       const owner = this.stickerPickInfo.get(faceKey)?.[hit.instanceId];
-      if (owner) return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone() };
+      if (owner) {
+        this.host.dataset.mousePickResolution = "picked";
+        return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone() };
+      }
     }
+    this.host.dataset.mousePickResolution = hits.length ? "unmapped-hit" : "no-hit";
     return null;
   }
 
@@ -482,6 +490,7 @@ export class CubeRenderer {
     this.handlePointerDown = (event) => {
       if (event.button !== 0) return;
       const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -519,6 +528,7 @@ export class CubeRenderer {
           event.clientX - drag.startX,
           event.clientY - drag.startY,
         );
+        this.host.dataset.mouseLastGeneratedMove = token || "none";
         if (token) this.onMove(token);
       }
       canvas.releasePointerCapture?.(event.pointerId);
