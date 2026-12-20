@@ -68,3 +68,11 @@ test("cube algorithm replacement clears an unfinished pointer drag", async () =>
   const source = await read("cube-engine.js");
   assert.match(source, /setAlgorithm\(algorithm[\s\S]*?this\.pointerTurn = null;\s*this\.dragState = null;/);
 });
+
+test("Redi Cube restores pivot-parented pieces before reset or algorithm replacement", async () => {
+  const source = await read("redi-engine.js");
+  assert.match(source, /cancelActiveMove\(\)\s*\{[\s\S]*?pivot\.remove\(piece\)[\s\S]*?this\.root\.add\(piece\)[\s\S]*?this\.root\.remove\(pivot\)/);
+  assert.match(source, /setAlgorithm\(algorithm\)[\s\S]*?this\.cancelActiveMove\(\)/);
+  assert.match(source, /reset\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
+  assert.match(source, /dispose\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
+});
