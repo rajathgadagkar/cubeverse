@@ -614,6 +614,15 @@ async function makePlayer(puzzle, revision) {
         return;
       }
       if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
+      renderer.player.controlPanel = "none";
+      const canvasAfterControlsHidden = await waitForTwistyCanvas(renderer.player, revision);
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      if (!canvasAfterControlsHidden) throw new Error("Baby FTO canvas disappeared after hiding native controls.");
+      host.dataset.viewerControlPanel = "none";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
