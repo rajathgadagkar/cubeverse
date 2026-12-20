@@ -217,6 +217,21 @@ try {
     }
     await page.locator("#reset-btn").click();
     await page.waitForTimeout(80);
+    if (id === "axis") {
+      await page.locator("#scramble-btn").click();
+      await page.waitForFunction(
+        () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+          Number(document.querySelector("#history-count")?.textContent || 0) > 0,
+        null,
+        { timeout: 30_000 },
+      );
+      await page.locator("#solve-btn").click();
+      await page.waitForTimeout(250);
+      if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
+        throw new Error("Axis Cube scramble could not be reversed.");
+      }
+      await page.locator("#reset-btn").click();
+    }
     console.log("Shape-mod geometry and move-engine test passed:", JSON.stringify(model));
   }
 
