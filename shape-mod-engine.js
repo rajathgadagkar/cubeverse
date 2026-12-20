@@ -95,6 +95,7 @@ export class ShapeModRenderer {
     host.dataset.mouseTurnMode = "face-drag";
     host.dataset.engineVariant = variant;
     host.dataset.shapePieceCount = String(this.pieces.length);
+    host.dataset.shapePickableStickerCount = String(this.pickTargets.length);
     host.dataset.shapeGeometry = "convex-cut-partition";
     host.dataset.shapeVolume = String(this.basisData.totalVolume);
     host.dataset.renderer = "three.js-shape-mod";
@@ -157,6 +158,9 @@ export class ShapeModRenderer {
         const stickerGeometry = polygonGeometry(face.vertices, descriptor.centroid, face.normal, 0.014);
         const sticker = new THREE.Mesh(stickerGeometry, this.stickerMaterials.get(face.faceKey));
         sticker.renderOrder = 2;
+        sticker.userData.pieceIndex = this.pieces.length;
+        sticker.userData.faceNormal = [...face.normal];
+        this.pickTargets.push(sticker);
         group.add(sticker);
       }
 
@@ -448,6 +452,7 @@ export class ShapeModRenderer {
     delete this.host.dataset.rendererReady;
     delete this.host.dataset.engineVariant;
     delete this.host.dataset.shapePieceCount;
+    delete this.host.dataset.shapePickableStickerCount;
     delete this.host.dataset.shapeGeometry;
     delete this.host.dataset.shapeVolume;
     delete this.host.dataset.renderer;
