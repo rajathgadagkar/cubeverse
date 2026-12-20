@@ -80,8 +80,7 @@ try {
 
   const attemptMouseLayerTurn = async () => {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
-    const bounds = await canvas.boundingBox();
-    if (!bounds) return false;
+    await canvas.scrollIntoViewIfNeeded();
     const before = Number(await page.locator("#history-count").textContent());
     const fractions = [
       [0.25, 0.25], [0.5, 0.25], [0.75, 0.25],
@@ -91,6 +90,9 @@ try {
       [0.25, 0.75], [0.5, 0.75], [0.75, 0.75],
     ];
     for (const [fx, fy] of fractions) {
+      await canvas.scrollIntoViewIfNeeded();
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
       const x = bounds.x + bounds.width * fx;
       const y = bounds.y + bounds.height * fy;
       await page.mouse.move(x, y);
