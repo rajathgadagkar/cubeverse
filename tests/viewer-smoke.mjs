@@ -1061,10 +1061,23 @@ try {
     if (!shapeDrag || shapeDrag.axis !== shapeDrag.moveAxis || Number(shapeDrag.alignment) < 0.2) {
       throw new Error(id + " sticker drag did not follow the best-aligned mechanism layer: " + JSON.stringify(shapeDrag));
     }
+    const solveState = await page.locator("#viewer-host").evaluate((host) => ({
+      rendererReady: host.dataset.rendererReady || "",
+      puzzle: host.dataset.puzzleId || "",
+      engine: document.querySelector("#engine-tag")?.textContent || "",
+      historyCount: document.querySelector("#history-count")?.textContent || "",
+      solveDisabled: document.querySelector("#solve-btn")?.disabled ?? true,
+      resetDisabled: document.querySelector("#reset-btn")?.disabled ?? true,
+      moveLog: document.querySelector("#move-log")?.textContent || "",
+    }));
+    if (solveState.solveDisabled) {
+      throw new Error(id + " mouse turn updated the renderer but did not enable Solve: " +
+        JSON.stringify({ shapeDrag, solveState }));
+    }
     await page.locator("#solve-btn").click();
     await page.waitForTimeout(250);
     if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
-      throw new Error(id + " mouse turn could not be reversed.");
+      throw new Error(id + " mouse turn could not be reversed: " + JSON.stringify({ shapeDrag, solveState }));
     }
     await page.locator("#reset-btn").click();
     console.log("Shape-mod geometry, move-engine and mouse-turn test passed:", JSON.stringify(model));
