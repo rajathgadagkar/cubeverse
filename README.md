@@ -33,7 +33,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
 | **Shape-shifting models** | Square-1 remains catalogued as planned until a reliable viewer is available. |
 | **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, and Clock remain listed while dedicated/stable viewer support is developed. |
-| **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Ghost remains a visual preview. |
+| **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with three custom horizontal turn increments and alignment-gated side turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
 Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas and screenshot output, not merely checking that a custom element exists. Puzzle IDs that do not render in the current CDN build are marked planned rather than ready. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
@@ -75,7 +75,7 @@ The notation parser rejects a quarter turn whenever rotating the cross-section w
 
 ## Shape-mod status
 
-Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost remains a visual preview until its offset-layer geometry is implemented.
+Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost now has an experimental 27-piece offset-layer model. The prototype builds each piece as the convex intersection of a horizontal slice, two rotated in-layer grid cuts, and the cubic envelope. It starts with U45°, E30°, and D90° reference offsets; horizontal layer turns update those offsets, and ordinary R/L/F/B/M/S turns are only enabled when all three layers share an aligned orientation. This reproduces the distinctive setup/alignment mechanic as an explicit simulation, but it is not yet a certified replica of Meffert's exact proprietary cut profile.
 
 ## Quick start
 
@@ -147,7 +147,9 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Three cuboid aspect ratios with legal-turn validation.
 - [x] Supported polyhedral puzzle models and canvas-readiness checks.
 - [x] Axis Cube and Windmill Cube convex cut geometry and move engines.
-- [ ] Fisher Cube and Ghost Cube exact cut geometry and move engines.
+- [x] Fisher Cube convex cut geometry and move engine.
+- [x] Experimental Ghost Cube offset-layer geometry and alignment-gated move state.
+- [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
