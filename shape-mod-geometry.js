@@ -35,8 +35,8 @@ function normalize(vector) {
 }
 
 function basisFor(variant) {
-  if (variant === "windmill") {
-    const angle = 26.56505117707799 * Math.PI / 180;
+  if (variant === "windmill" || variant === "fisher") {
+    const angle = (variant === "fisher" ? 45 : 26.56505117707799) * Math.PI / 180;
     const cosine = Math.cos(angle);
     const sine = Math.sin(angle);
     return [
