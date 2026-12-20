@@ -4,7 +4,7 @@
 
 ### Twist. Learn. Master.
 
-**A browser-based twisty-puzzle studio: 3D cubes, polyhedral puzzles, shape-mod previews, cuboids, tutorials, scrambles, and a speed timer.**
+**A browser-based twisty-puzzle studio: 3D cubes, polyhedral puzzles, shape-shifting engines, shape mods, cuboids, tutorials, scrambles, and a speed timer.**
 
 [Launch Cubeverse](https://rajathgadagkar.github.io/cubeverse/) · [View source on GitHub](https://github.com/rajathgadagkar/cubeverse)
 
@@ -31,7 +31,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
 | **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
-| **Shape-shifting models** | Square-1 remains catalogued as planned until a reliable viewer is available. |
+| **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
 | **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, and Clock remain listed while dedicated/stable viewer support is developed. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with three custom horizontal turn increments and alignment-gated side turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
@@ -75,7 +75,7 @@ The notation parser rejects a quarter turn whenever rotating the cross-section w
 
 ## Shape-mod status
 
-Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost now has an experimental 27-piece offset-layer model. The prototype builds each piece as the convex intersection of a horizontal slice, two rotated in-layer grid cuts, and the cubic envelope. It starts with U45°, E30°, and D90° reference offsets; horizontal layer turns update those offsets, and ordinary R/L/F/B/M/S turns are only enabled when all three layers share an aligned orientation. This reproduces the distinctive setup/alignment mechanic as an explicit simulation, but it is not yet a certified replica of Meffert's exact proprietary cut profile.
+Square-1 uses a dedicated shape-shifting engine with sixteen individually tracked corner/edge pieces, piece-aware layer turns, slash legality, a toggling equator, generated scrambles and inverse-sequence playback. The renderer displays 12 angular sectors per layer and changes the outer profile as pieces move. Its cut-piece geometry is a visual sector-prism approximation rather than a dimensionally certified reproduction of a specific manufacturer's mould.\n\nMirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost now has an experimental 27-piece offset-layer model. The prototype builds each piece as the convex intersection of a horizontal slice, two rotated in-layer grid cuts, and the cubic envelope. It starts with U45°, E30°, and D90° reference offsets; horizontal layer turns update those offsets, and ordinary R/L/F/B/M/S turns are only enabled when all three layers share an aligned orientation. This reproduces the distinctive setup/alignment mechanic as an explicit simulation, but it is not yet a certified replica of Meffert's exact proprietary cut profile.
 
 ## Quick start
 
