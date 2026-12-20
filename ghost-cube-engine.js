@@ -285,19 +285,12 @@ export class GhostCubeRenderer {
 
   applyAlgorithm(algorithm, { animate = true } = {}) {
     const tokens = this.parseAlgorithm(algorithm);
-    const specs = [];
-    const angles = { ...this.layerAngles };
-    for (const token of tokens) {
-      const spec = this.parseMove(token, angles);
-      specs.push(spec);
-      if (spec.kind === "layer") angles[spec.layer] += spec.degrees;
-    }
-    this.moveQueue.push(...specs);
+    this.moveQueue.push(...tokens);
   }
 
   applyMove(token) {
-    const spec = this.parseMove(token);
-    this.moveQueue.push(spec);
+    this.parseMove(token);
+    this.moveQueue.push(String(token).trim());
     return true;
   }
 
@@ -367,20 +360,22 @@ export class GhostCubeRenderer {
     const source = Array.isArray(algorithm) ? algorithm.join(" ") : String(algorithm ?? "");
     const tokens = source.trim().split(/\\s+/).filter(Boolean);
     const angles = { ...this.initialOffsets };
-    const specs = [];
     for (const token of tokens) {
       const spec = this.parseMove(token, angles);
-      specs.push(spec);
       if (spec.kind === "layer") angles[spec.layer] += spec.degrees;
     }
     this.resetPieces();
-    for (const spec of specs) this.applyImmediate(spec);
+    for (const token of tokens) {
+      const spec = this.parseMove(token);
+      this.applyImmediate(spec);
+    }
     this.publishState();
   }
 
   startNextTurn() {
     if (this.activeTurn || !this.moveQueue.length) return;
-    const spec = this.moveQueue.shift();
+    const token = this.moveQueue.shift();
+    const spec = this.parseMove(token);
     this.activeTurn = {
       spec,
       starts: spec.affected.map((piece) => ({
