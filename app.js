@@ -290,7 +290,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     try {
       const algorithm = await player.experimentalGet.alg();
       const source = algorithm?.toString?.() || "";
-      const tokens = source.trim() ? source.trim().split(/\\s+/).filter(Boolean) : [];
+      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
       if (typeof onNativeAlgorithm === "function") {
         onNativeAlgorithm(tokens);
       } else if (state.player === player && tokens.join(" ") !== state.history.join(" ")) {
