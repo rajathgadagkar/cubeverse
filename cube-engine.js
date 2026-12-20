@@ -155,6 +155,7 @@ export class CubeRenderer {
     if (this.isMirror) {
       host.dataset.mirrorLayerWidths = this.layerWidths[0].join(",");
       host.dataset.mirrorLayerCentres = this.layerCenters[0].join(",");
+      host.dataset.mirrorStickerInset = "0.94";
     }
   }
 
@@ -630,6 +631,7 @@ export class CubeRenderer {
     delete this.host.dataset.engineVariant;
     delete this.host.dataset.mirrorLayerWidths;
     delete this.host.dataset.mirrorLayerCentres;
+    delete this.host.dataset.mirrorStickerInset;
     delete this.host.dataset.mouseLastPointerPick;
     delete this.host.dataset.mouseLastPickedGrid;
     delete this.host.dataset.mouseLastPickedNormal;
