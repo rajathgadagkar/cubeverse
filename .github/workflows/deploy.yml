@@ -24,6 +24,7 @@ jobs:
       - name: Validate JavaScript and timer rules
         run: |
           node --check app.js
+          node --check algorithm-trainer.js
           node --check session.js
           node --check cube-notation.js
           node --check cube-engine.js
@@ -40,13 +41,13 @@ jobs:
           node --check baby-fto-state.js
           node --check baby-fto-engine.js
           node --check tests/viewer-smoke.mjs
-          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs
+          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js dist/
+          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js algorithm-trainer.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
@@ -65,6 +66,7 @@ jobs:
           test -s dist/redi-engine.js
           test -s dist/baby-fto-state.js
           test -s dist/baby-fto-engine.js
+          test -s dist/algorithm-trainer.js
           grep -q 'src="./app.js"' dist/index.html
       - name: Install Playwright and Chromium
         run: |
