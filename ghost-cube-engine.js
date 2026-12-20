@@ -55,10 +55,13 @@ function polygonGeometry(vertices, centroid, normal = null, offset = 0) {
 }
 
 export class GhostCubeRenderer {
-  constructor(host, { onStateChange = null } = {}) {
+  constructor(host, { onStateChange = null, onMove = null } = {}) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
     this.host = host;
     this.onStateChange = typeof onStateChange === "function" ? onStateChange : () => {};
+    this.onMove = typeof onMove === "function" ? onMove : (move) => this.applyMove(move);
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
     this.geometryData = buildGhostCubeGeometry();
     this.initialOffsets = getGhostCubeInitialOffsets();
     this.layerAngles = { ...this.initialOffsets };
@@ -115,6 +118,7 @@ export class GhostCubeRenderer {
     this.animationFrame = requestAnimationFrame(this.renderFrame);
 
     host.dataset.rendererReady = "true";
+    host.dataset.mouseTurnMode = "face-drag";
     host.dataset.renderer = "three.js-ghost-cube";
     host.dataset.engineVariant = "ghost";
     host.dataset.ghostPieceCount = String(this.pieces.length);
@@ -174,6 +178,7 @@ export class GhostCubeRenderer {
         const stickerGeometry = polygonGeometry(face.vertices, descriptor.centroid, face.normal, 0.014);
         const sticker = new THREE.Mesh(stickerGeometry, this.stickerMaterial);
         sticker.renderOrder = 2;
+        sticker.userData.pieceIndex = this.pieces.length;
         group.add(sticker);
       }
 
@@ -454,26 +459,77 @@ export class GhostCubeRenderer {
     this.updateCamera();
   }
 
+  pickSticker(clientX, clientY) {
+    if (this.activeTurn || this.moveQueue.length) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const stickers = [];
+    this.root.traverse((child) => {
+      if (child.isMesh && Number.isInteger(child.userData.pieceIndex)) stickers.push(child);
+    });
+    const hit = this.raycaster.intersectObjects(stickers, false)[0];
+    if (!hit) return null;
+    const piece = this.pieces[hit.object.userData.pieceIndex];
+    return piece ? { pieceIndex: hit.object.userData.pieceIndex, layer: piece.layer } : null;
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 8 || Math.abs(deltaX) < Math.abs(deltaY) * 0.6) return null;
+    const layer = pick.layer === 2 ? "U45" : pick.layer === 1 ? "E30" : "D90";
+    return deltaX < 0 ? layer + "'" : layer;
+  }
+
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0) return;
-      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      this.dragState = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startX: event.clientX,
+        startY: event.clientY,
+        pick,
+        mode: pick ? "pending-turn" : "orbit",
+      };
       canvas.setPointerCapture?.(event.pointerId);
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      if (this.dragState.mode === "pending-turn") {
+        if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
+        this.dragState.mode = "turn";
+      }
+      if (this.dragState.mode === "orbit") {
+        this.theta -= dx * 0.008;
+        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.updateCamera();
+      }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      this.theta -= dx * 0.008;
-      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
-      this.updateCamera();
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
       this.dragState = null;
+      if (drag.mode === "turn" && drag.pick) {
+        const token = this.moveTokenFromDrag(
+          drag.pick,
+          event.clientX - drag.startX,
+          event.clientY - drag.startY,
+        );
+        if (token) this.onMove(token);
+      }
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -536,7 +592,7 @@ export class GhostCubeRenderer {
     for (const key of [
       "rendererReady", "renderer", "engineVariant", "ghostPieceCount",
       "ghostVolume", "ghostGeometry", "ghostAligned", "ghostOffsets",
-      "ghostLegalSideTurns",
+      "ghostLegalSideTurns", "mouseTurnMode",
     ]) delete this.host.dataset[key];
     this.moveQueue = [];
     this.activeTurn = null;
