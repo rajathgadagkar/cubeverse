@@ -65,7 +65,6 @@ export class BabyFTORenderer {
     this.player.alg = algorithm;
     this.host.dataset.babyFtoMoveCount = String(this.tokens.length);
     this.host.dataset.babyFtoAlgorithm = algorithm;
-    this.host.dataset.babyFtoSolved = String(this.tokens.length === 0);
     this.publishState();
   }
 
@@ -108,7 +107,6 @@ export class BabyFTORenderer {
       faceCentreCount: 8,
       moveCount: this.tokens.length,
       algorithm: [...this.tokens],
-      solved: this.tokens.length === 0,
     };
   }
 
@@ -129,7 +127,7 @@ export class BabyFTORenderer {
     for (const key of [
       "renderer", "engineVariant", "puzzleId", "rendererReady",
       "babyFtoPieceCount", "babyFtoCornerCount", "babyFtoFaceCentreCount",
-      "babyFtoMoveCount", "babyFtoAlgorithm", "babyFtoSolved",
+      "babyFtoMoveCount", "babyFtoAlgorithm",
     ]) delete this.host.dataset[key];
     this.tokens = [];
   }
