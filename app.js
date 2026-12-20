@@ -16,6 +16,7 @@ import {
   seekAlgorithmTimeline,
   stepAlgorithmTimeline,
 } from "./algorithm-trainer.js";
+import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -1508,6 +1509,69 @@ function toggleAlgorithmTrainerPlayback() {
   state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
 }
 
+function formatAlgorithmBreakdown(analysis) {
+  return analysis.breakdown.map((move) => {
+    const number = String(move.index).padStart(2, "0");
+    return number + "  " + move.token.padEnd(6, " ") + move.layer +
+      " · " + move.direction + " · " + move.kind;
+  }).join("\n");
+}
+
+function updateAnalysisMetrics(prefix, analysis) {
+  const values = {
+    moves: analysis.moveCount,
+    qtm: analysis.qtm,
+    layers: analysis.layerTurns,
+    rotations: analysis.rotations,
+    wide: analysis.wideTurns,
+    slices: analysis.sliceTurns,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const element = document.getElementById("analysis-" + prefix + "-" + key);
+    if (element) element.textContent = String(value);
+  }
+  const frequency = ["R", "U", "F", "L", "D", "B"]
+    .map((face) => face + " " + analysis.faceCounts[face])
+    .join("  ·  ");
+  document.getElementById("analysis-" + prefix + "-frequency").textContent = frequency;
+  document.getElementById("analysis-" + prefix + "-breakdown").textContent =
+    formatAlgorithmBreakdown(analysis);
+}
+
+function renderAlgorithmAnalysis() {
+  const firstInput = document.getElementById("analysis-alg-a").value;
+  const secondInput = document.getElementById("analysis-alg-b").value;
+  const feedback = document.getElementById("analysis-feedback");
+  try {
+    const comparison = compareAlgorithmAnalyses(firstInput, secondInput);
+    updateAnalysisMetrics("a", comparison.first);
+    updateAnalysisMetrics("b", comparison.second);
+    const delta = comparison.delta;
+    const differences = [
+      ["Move tokens", delta.moves],
+      ["Quarter-turn cost", delta.qtm],
+      ["Layer turns", delta.layerTurns],
+    ];
+    feedback.textContent = differences.map(([label, value]) =>
+      label + ": " + (value === 0 ? "equal" : "B " + (value > 0 ? "uses " + value + " more" : "uses " + Math.abs(value) + " fewer"))
+    ).join("  ·  ") + ". Counts are syntactic; this comparison does not claim the sequences are equivalent.";
+    feedback.classList.remove("error");
+    document.getElementById("analysis-results").hidden = false;
+  } catch (error) {
+    feedback.textContent = error.message || "Could not analyse these algorithms.";
+    feedback.classList.add("error");
+    document.getElementById("analysis-results").hidden = true;
+  }
+}
+
+function loadAnalysedAlgorithmInTrainer(which) {
+  const source = document.getElementById("analysis-alg-" + which).value.trim();
+  if (!source) return;
+  document.getElementById("trainer-alg-input").value = source;
+  document.getElementById("algorithm-trainer").scrollIntoView({ behavior: "smooth", block: "center" });
+  loadAlgorithmTrainer();
+}
+
 function updateHistory() {
   const algorithm = state.history.join(" ");
   const moves = state.cubeRenderer
@@ -2001,6 +2065,21 @@ function init() {
   $("trainer-example").addEventListener("change", (event) => {
     if (event.target.value) $("trainer-alg-input").value = event.target.value;
   });
+  $("analysis-compare").addEventListener("click", renderAlgorithmAnalysis);
+  $("analysis-alg-a").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") renderAlgorithmAnalysis();
+  });
+  $("analysis-alg-b").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") renderAlgorithmAnalysis();
+  });
+  $("analysis-library").addEventListener("change", (event) => {
+    if (event.target.value) {
+      $("analysis-alg-a").value = event.target.value;
+      renderAlgorithmAnalysis();
+    }
+  });
+  $("analysis-use-a").addEventListener("click", () => loadAnalysedAlgorithmInTrainer("a"));
+  $("analysis-use-b").addEventListener("click", () => loadAnalysedAlgorithmInTrainer("b"));
   $("copy-scramble").addEventListener("click", async () => {
     const text = state.history.join(" ");
     if (!text) return toast("Nothing to copy yet.");
@@ -2042,6 +2121,7 @@ function init() {
       if (section) section.scrollIntoView({ behavior: "smooth" });
     });
   });
+  renderAlgorithmAnalysis();
   window.addEventListener("keydown", handleKeyboard);
 }
 

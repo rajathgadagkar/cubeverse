@@ -2,9 +2,19 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.m
 import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
 import { buildShapeModGeometry } from "./shape-mod-geometry.js";
 
-function polygonGeometry(vertices, centroid, normal = null, offset = 0) {
+function polygonGeometry(vertices, centroid, normal = null, offset = 0, inset = 0.9) {
   const points = [];
-  const [first, ...rest] = vertices;
+  const faceCentre = vertices.reduce((sum, point) => [
+    sum[0] + point[0] / vertices.length,
+    sum[1] + point[1] / vertices.length,
+    sum[2] + point[2] / vertices.length,
+  ], [0, 0, 0]);
+  const insetVertices = vertices.map((point) => [
+    faceCentre[0] + (point[0] - faceCentre[0]) * inset,
+    faceCentre[1] + (point[1] - faceCentre[1]) * inset,
+    faceCentre[2] + (point[2] - faceCentre[2]) * inset,
+  ]);
+  const [first, ...rest] = insetVertices;
   for (let index = 0; index < rest.length - 1; index += 1) {
     for (const point of [first, rest[index], rest[index + 1]]) {
       const x = point[0] - centroid[0] + (normal ? normal[0] * offset : 0);
@@ -98,6 +108,12 @@ export class ShapeModRenderer {
     host.dataset.shapePickableStickerCount = String(this.pickTargets.length);
     host.dataset.shapeGeometry = "convex-cut-partition";
     host.dataset.shapeVolume = String(this.basisData.totalVolume);
+    const surfacePatchCounts = Object.fromEntries(["px", "nx", "py", "ny", "pz", "nz"].map((key) => [
+      key,
+      this.basisData.pieces.reduce((count, piece) => count + piece.faces.filter((face) => face.kind === "shell" && face.faceKey === key).length, 0),
+    ]));
+    host.dataset.shapeSurfacePatchCounts = JSON.stringify(surfacePatchCounts);
+    host.dataset.shapeStickerInset = "0.9";
     host.dataset.renderer = "three.js-shape-mod";
   }
 
@@ -333,29 +349,47 @@ export class ShapeModRenderer {
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
     if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
-    const axisMatch = this.basis
-      .map((axis, index) => ({ index, score: Math.abs(pick.normal.dot(axis)) }))
-      .sort((a, b) => b.score - a.score)[0];
-    if (!axisMatch || axisMatch.score < 0.35) return null;
     const piece = this.pieces[pick.pieceIndex];
     if (!piece) return null;
-    const coordinate = Math.round(piece.gridPosition.getComponent(axisMatch.index));
-    const gridIndex = coordinate + 1;
-    const side = pick.normal.dot(this.basis[axisMatch.index]) >= 0 ? 1 : -1;
-    const depth = side > 0 ? 3 - gridIndex : gridIndex + 1;
-    const face = side > 0 ? ["R", "U", "F"][axisMatch.index] : ["L", "D", "B"][axisMatch.index];
+
+    // On a rotated-cut shape mod, the visible sticker normal is not generally
+    // parallel to its internal turning axis. Select the legal layer whose
+    // rotational tangent best matches the user's actual screen-space drag.
     this.camera.updateMatrixWorld(true);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
     const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
-    const turnAxis = this.basis[axisMatch.index];
-    dragWorld.addScaledVector(turnAxis, -dragWorld.dot(turnAxis));
-    const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
-    const positiveTangent = turnAxis.clone().cross(radial).normalize();
-    if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
-    const positiveRotation = dragWorld.dot(positiveTangent) > 0;
+    const candidates = this.basis.map((axis, index) => {
+      const projectedDrag = dragWorld.clone().addScaledVector(axis, -dragWorld.dot(axis));
+      const radial = pick.point.clone().addScaledVector(axis, -pick.point.dot(axis));
+      const tangent = axis.clone().cross(radial);
+      if (projectedDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) {
+        return { index, alignment: 0, projectedDrag, tangent };
+      }
+      projectedDrag.normalize();
+      tangent.normalize();
+      return { index, alignment: Math.abs(projectedDrag.dot(tangent)), projectedDrag, tangent };
+    }).sort((a, b) => b.alignment - a.alignment);
+    const axisMatch = candidates[0];
+    if (!axisMatch || axisMatch.alignment < 0.2) return null;
+
+    const axisIndex = axisMatch.index;
+    const turnAxis = this.basis[axisIndex];
+    const coordinate = Math.round(piece.gridPosition.getComponent(axisIndex));
+    const side = coordinate === 0
+      ? (pick.normal.dot(turnAxis) >= 0 ? 1 : -1)
+      : Math.sign(coordinate);
+    const face = coordinate === 0
+      ? ["M", "E", "S"][axisIndex]
+      : side > 0 ? ["R", "U", "F"][axisIndex] : ["L", "D", "B"][axisIndex];
+    const depth = coordinate === 0 ? 2 : 1;
+    const positiveRotation = axisMatch.projectedDrag.dot(axisMatch.tangent) > 0;
     const prime = positiveRotation === (side > 0);
-    return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
+    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axisIndex];
+    this.host.dataset.mouseLastSelectedLayer = String(coordinate);
+    this.host.dataset.mouseLastDragAlignment = axisMatch.alignment.toFixed(3);
+    this.host.dataset.mouseLastDragDot = axisMatch.projectedDrag.dot(axisMatch.tangent).toFixed(4);
+    return (depth > 1 && face !== "M" && face !== "E" && face !== "S" ? String(depth) : "") + face + (prime ? "'" : "");
   }
 
   bindControls() {
@@ -363,6 +397,16 @@ export class ShapeModRenderer {
     this.handlePointerDown = (event) => {
       if (event.button !== 0) return;
       const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      if (pick) {
+        const pickedPiece = this.pieces[pick.pieceIndex];
+        this.host.dataset.mouseLastPickedGrid = pickedPiece?.gridPosition.toArray().map((value) => Math.round(value)).join(",") || "";
+        this.host.dataset.mouseLastPickedNormal = [pick.normal.x, pick.normal.y, pick.normal.z]
+          .map((value) => value.toFixed(3)).join(",");
+      } else {
+        delete this.host.dataset.mouseLastPickedGrid;
+        delete this.host.dataset.mouseLastPickedNormal;
+      }
+      this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -400,6 +444,7 @@ export class ShapeModRenderer {
           event.clientX - drag.startX,
           event.clientY - drag.startY,
         );
+        this.host.dataset.mouseLastGeneratedMove = token || "none";
         if (token) this.onMove(token);
       }
       canvas.releasePointerCapture?.(event.pointerId);
@@ -464,6 +509,15 @@ export class ShapeModRenderer {
     delete this.host.dataset.shapePickableStickerCount;
     delete this.host.dataset.shapeGeometry;
     delete this.host.dataset.shapeVolume;
+    delete this.host.dataset.shapeSurfacePatchCounts;
+    delete this.host.dataset.shapeStickerInset;
+    delete this.host.dataset.mouseLastSelectedAxis;
+    delete this.host.dataset.mouseLastSelectedLayer;
+    delete this.host.dataset.mouseLastDragAlignment;
+    delete this.host.dataset.mouseLastPickedGrid;
+    delete this.host.dataset.mouseLastPickedNormal;
+    delete this.host.dataset.mouseLastGeneratedMove;
+    delete this.host.dataset.mouseLastPointerPick;
     delete this.host.dataset.renderer;
     delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];

@@ -152,6 +152,10 @@ export class CubeRenderer {
       this.dimensions[0] * this.dimensions[2])
     );
     host.dataset.engineVariant = this.variant;
+    if (this.isMirror) {
+      host.dataset.mirrorLayerWidths = this.layerWidths[0].join(",");
+      host.dataset.mirrorLayerCentres = this.layerCenters[0].join(",");
+    }
   }
 
   createGeometry() {
@@ -159,7 +163,9 @@ export class CubeRenderer {
     const cubieColor = this.isMirror ? 0x29323a : 0x101820;
     const cubieRoughness = this.isMirror ? 0.25 : 0.68;
     const cubieMetalness = this.isMirror ? 0.68 : 0.04;
-    this.cubieGeometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+    // Use unit geometry: layerWidths already encode the intended physical cubie dimensions.
+    // Applying 0.94 here as well squashed every mirror piece and created the large gaps in the supplied screenshot.
+    this.cubieGeometry = new THREE.BoxGeometry(1, 1, 1);
     this.cubieMaterial = new THREE.MeshStandardMaterial({
       color: cubieColor,
       roughness: cubieRoughness,
@@ -489,8 +495,12 @@ export class CubeRenderer {
     const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
     const positiveTangent = turnAxis.cross(radial).normalize();
     if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
-    const positiveRotation = dragWorld.dot(positiveTangent) > 0;
+    const dragDot = dragWorld.dot(positiveTangent);
+    const positiveRotation = dragDot > 0;
     const prime = positiveRotation === (side > 0);
+    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axis.index];
+    this.host.dataset.mouseLastSelectedLayer = String(coordinate);
+    this.host.dataset.mouseLastDragDot = dragDot.toFixed(4);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
 
@@ -500,6 +510,15 @@ export class CubeRenderer {
       if (event.button !== 0) return;
       const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
+      if (pick) {
+        const pickedCubie = this.cubies[pick.cubieIndex];
+        this.host.dataset.mouseLastPickedGrid = pickedCubie?.grid.join(",") || "";
+        this.host.dataset.mouseLastPickedNormal = [pick.normal.x, pick.normal.y, pick.normal.z]
+          .map((value) => value.toFixed(3)).join(",");
+      } else {
+        delete this.host.dataset.mouseLastPickedGrid;
+        delete this.host.dataset.mouseLastPickedNormal;
+      }
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -601,6 +620,15 @@ export class CubeRenderer {
     delete this.host.dataset.cubieCount;
     delete this.host.dataset.stickerCount;
     delete this.host.dataset.engineVariant;
+    delete this.host.dataset.mirrorLayerWidths;
+    delete this.host.dataset.mirrorLayerCentres;
+    delete this.host.dataset.mouseLastPointerPick;
+    delete this.host.dataset.mouseLastPickedGrid;
+    delete this.host.dataset.mouseLastPickedNormal;
+    delete this.host.dataset.mouseLastSelectedAxis;
+    delete this.host.dataset.mouseLastSelectedLayer;
+    delete this.host.dataset.mouseLastDragDot;
+    delete this.host.dataset.mouseLastGeneratedMove;
     delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
