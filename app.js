@@ -540,6 +540,8 @@ function updatePuzzleControls(ready) {
 
 function showViewerError(puzzle, error, revision) {
   if (revision !== state.playerRevision) return;
+  try { state.cubeRenderer?.dispose(); } catch { /* Preserve the original renderer error. */ }
+  state.player?.remove();
   state.player = null;
   state.cubeRenderer = null;
   $("viewer-host").dataset.rendererReady = "false";
@@ -574,6 +576,32 @@ function loadCubeEngineModule() {
     });
   }
   return cubeEngineModulePromise;
+}
+
+async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs = 6_000) {
+  const webglRenderer = renderer?.renderer;
+  const canvas = webglRenderer?.domElement;
+  if (!webglRenderer || !canvas || typeof webglRenderer.getContext !== "function") {
+    throw new Error(puzzle.name + " did not provide a Three.js WebGL renderer.");
+  }
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision) return null;
+    const context = webglRenderer.getContext();
+    if (!context || context.isContextLost()) {
+      throw new Error(puzzle.name + " WebGL context is unavailable or was lost.");
+    }
+    if (canvas.width > 100 && canvas.height > 100 && Number(webglRenderer.info?.render?.calls || 0) > 0) {
+      return {
+        kind: "webgl-frame",
+        width: canvas.width,
+        height: canvas.height,
+        renderCalls: webglRenderer.info.render.calls,
+      };
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  throw new Error(puzzle.name + " created a canvas but did not complete a WebGL render frame within " + timeoutMs + " ms.");
 }
 
 async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
@@ -681,9 +709,16 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+yer = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● REDI CUBE ENGINE READY";
+      $("engine-tag").textContent = "● REDI CUBE ENGINE READY";"● REDI CUBE ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "8 CORNERS · 12 EDGES · 120° TURNS";
       $("family-tag").textContent = "CORNER-TURNING";
@@ -704,9 +739,16 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● CLOCK ENGINE READY";
+      $("engine-tag").textContent = "● CLOCK ENGINE READY";"● CLOCK ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "18 DIALS · 14 INDEPENDENT · TWO SIDES";
       $("family-tag").textContent = "CLOCK";
@@ -727,9 +769,16 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+ayer = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● SQUARE-1 ENGINE READY";
+      $("engine-tag").textContent = "● SQUARE-1 ENGINE READY";"● SQUARE-1 ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "12 SECTORS · CORNER 60° · EDGE 30°";
       $("family-tag").textContent = "SHAPE-SHIFTING";
@@ -751,9 +800,16 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+er = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";
+      $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";"● EXPERIMENTAL GHOST ENGINE";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "OFFSET LAYERS · U45 / E30 / D90";
       $("family-tag").textContent = "SHAPE MOD";
@@ -768,9 +824,15 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+ndererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
-      $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
+      $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";"● SHAPE-MOD ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = puzzle.id === "axis"
         ? "BODY-DIAGONAL GRID"
@@ -800,6 +862,12 @@ async function makePlayer(puzzle, revision) {
       }
       state.cubeRenderer = renderer;
       state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       const isPreview = puzzle.status === "preview";
       $("engine-tag").textContent = isPreview ? "● 3D PREVIEW" :
         puzzle.engine === "mirror" ? "● MIRROR ENGINE READY" :
@@ -909,6 +977,9 @@ function selectPuzzle(id) {
   delete $("viewer-host").dataset.rendererReady;
   delete $("viewer-host").dataset.renderer;
   delete $("viewer-host").dataset.puzzleId;
+  delete $("viewer-host").dataset.viewerControlPanel;
+  delete $("viewer-host").dataset.mouseTurnMode;
+  delete $("viewer-host").dataset.rendererOutputKind;
   renderCatalog();
   renderTimerStats();
   renderLessons();
