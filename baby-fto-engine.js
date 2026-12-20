@@ -32,8 +32,10 @@ export class BabyFTORenderer {
       hintFacelets: "none",
       backView: "top-right",
       background: "none",
-      controlPanel: "bottom-row",
+      controlPanel: "none",
       viewerLink: "none",
+      experimentalDragInput: "auto",
+      experimentalMovePressInput: "auto",
     });
 
     this.player.style.width = "100%";
