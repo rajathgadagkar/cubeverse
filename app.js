@@ -697,6 +697,7 @@ async function makePlayer(puzzle, revision) {
       const module = await loadGhostCubeEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.GhostCubeRenderer(host, {
+        onMove: applyMove,
         onStateChange: () => {
           if (revision === state.playerRevision && state.selected === puzzle.id) {
             renderMovePad(puzzle);
