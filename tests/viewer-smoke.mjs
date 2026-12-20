@@ -199,6 +199,42 @@ try {
   };
 
 
+  const waitForBabyFTORenderer = async () => {
+    await page.locator('[data-puzzle="babyfto"]').click();
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "cubing.js-baby-fto" &&
+          host.dataset.puzzleId === "baby_fto";
+      },
+      null,
+      { timeout: 60_000 },
+    );
+    await page.waitForTimeout(350);
+    return page.evaluate(async () => {
+      const host = document.querySelector("#viewer-host");
+      const player = host.querySelector("twisty-player");
+      const canvases = player && typeof player.experimentalCurrentCanvases === "function"
+        ? await player.experimentalCurrentCanvases()
+        : [];
+      return {
+        puzzleId: host.dataset.puzzleId,
+        pieceCount: Number(host.dataset.babyFtoPieceCount),
+        corners: Number(host.dataset.babyFtoCornerCount),
+        faceCentres: Number(host.dataset.babyFtoFaceCentreCount),
+        moves: Number(host.dataset.babyFtoMoveCount),
+        algorithm: host.dataset.babyFtoAlgorithm,
+        canvasCount: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100).length,
+        player: Boolean(player),
+        width: Math.round(player?.getBoundingClientRect().width ?? 0),
+        height: Math.round(player?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -674,7 +710,72 @@ try {
   await page.locator("#reset-btn").click();
   console.log("Redi Cube 8-corner/12-edge renderer, 120-degree turns, inverse moves and scramble tests passed:", JSON.stringify(redi));
 
-  const expectedPlanned = ["babyfto", "mastertetraminx", "loopover", "tri_quad", "melindas"];
+  // Baby FTO is the two-layer Skewb Diamond model, not the standard three-layer FTO.
+  const babyFto = await waitForBabyFTORenderer();
+  if (babyFto.puzzleId !== "baby_fto" || babyFto.pieceCount !== 14 ||
+      babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
+      babyFto.moves !== 0 || babyFto.algorithm !== "" ||
+      babyFto.canvasCount < 1 || !babyFto.player ||
+      babyFto.width < 200 || babyFto.height < 200 ||
+      !babyFto.status?.includes("BABY FTO ENGINE READY")) {
+    throw new Error("Baby FTO dedicated model did not initialise: " + JSON.stringify(babyFto));
+  }
+  for (const face of ["L", "R", "D", "B"]) {
+    if (!await page.locator('[data-move="' + face + '"]').count() ||
+        !await page.locator('[data-move="' + face + String.fromCharCode(39) + '"]').count()) {
+      throw new Error("Baby FTO face turn or inverse control is missing: " + face);
+    }
+  }
+
+  await page.locator('[data-move="L"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L" &&
+      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "1",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator('[data-move="L' + String.fromCharCode(39) + '"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L L'" &&
+      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "2",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L L' L L'" &&
+      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "4",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator("#reset-btn").click();
+  if (await page.locator("#viewer-host").getAttribute("data-baby-fto-move-count") !== "0") {
+    throw new Error("Baby FTO reset did not clear the tracked algorithm.");
+  }
+
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) >= 5 &&
+      Number(document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount || 0) >= 5,
+    null,
+    { timeout: 60_000 },
+  );
+  const babyScramble = await page.locator("#move-log").textContent();
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => Number(document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount || 0) >= 10 &&
+      (document.querySelector("#move-log")?.textContent || "").includes("Inverse:"),
+    null,
+    { timeout: 15_000 },
+  );
+  await page.locator("#reset-btn").click();
+  console.log("Baby FTO native Skewb Diamond model, 4 face axes, inverse playback and random-state scramble tests passed:", JSON.stringify({
+    ...babyFto,
+    scrambleLength: babyScramble.trim().split(/\s+/).length,
+  }));
+
+    const expectedPlanned = ["mastertetraminx", "loopover", "tri_quad", "melindas"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
