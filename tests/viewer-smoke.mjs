@@ -139,6 +139,36 @@ try {
   };
 
 
+  const waitForClockRenderer = async () => {
+    await page.locator('[data-puzzle="clock"]').click();
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "three.js-clock" &&
+          host.dataset.clockDialCount === "18";
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js-clock"]');
+      return {
+        dialCount: Number(host.dataset.clockDialCount),
+        independentDials: Number(host.dataset.clockIndependentDialCount),
+        side: host.dataset.clockSide,
+        solved: host.dataset.clockSolved === "true",
+        pins: host.dataset.clockPins,
+        dials: host.dataset.clockDials,
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -479,7 +509,86 @@ try {
   }
   console.log("cubing.js models not renderable by this CDN build:", JSON.stringify(unsupportedModels));
 
-  const expectedPlanned = ["clock", "babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
+  // Clock has 18 displayed dials, 14 independent positions and four linked pins.
+  const clock = await waitForClockRenderer();
+  if (clock.dialCount !== 18 || clock.independentDials !== 14 ||
+      clock.side !== "front" || !clock.solved || clock.pins !== "0000" ||
+      clock.dials !== "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" ||
+      clock.width < 200 || clock.height < 200 ||
+      !clock.status?.includes("CLOCK ENGINE READY")) {
+    throw new Error("Clock renderer did not initialise in its solved state: " + JSON.stringify(clock));
+  }
+  for (const preset of ["UR", "DR", "DL", "UL", "U", "R", "D", "L", "ALL"]) {
+    if (!await page.locator('[data-clock-preset="' + preset + '"]').count()) {
+      throw new Error("Clock WCA pin preset is missing: " + preset);
+    }
+  }
+  for (const amount of ["-6", "-1", "1", "6"]) {
+    if (!await page.locator('[data-clock-turn="' + amount + '"]').count()) {
+      throw new Error("Clock hour-turn control is missing: " + amount);
+    }
+  }
+  await page.locator('[data-clock-preset="UL"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.clockPins === "1000",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator('[data-clock-turn="2"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.clockDials ===
+      "2,2,0,2,2,0,0,0,0,0,0,10,0,0,0,0,0,0",
+    null,
+    { timeout: 5_000 },
+  );
+  if (await page.locator("#viewer-host").getAttribute("data-clock-solved") !== "false" ||
+      await page.locator("#viewer-host").getAttribute("data-clock-pins") !== "0000" ||
+      !(await page.locator("#move-log").textContent()).includes("UL2+")) {
+    throw new Error("Clock corner-wheel turn did not update the coupled front/back dials.");
+  }
+
+  const beforeFlip = await page.locator("#viewer-host").getAttribute("data-clock-dials");
+  await page.locator('[data-move="y2"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.clockSide === "back",
+    null,
+    { timeout: 5_000 },
+  );
+  if (await page.locator("#viewer-host").getAttribute("data-clock-dials") !== beforeFlip) {
+    throw new Error("Clock y2 changed dial positions instead of only flipping the viewed side.");
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.clockSolved === "true" &&
+      document.querySelector("#viewer-host")?.dataset.clockSide === "front",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator("#reset-btn").click();
+
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) > 0 &&
+      document.querySelector("#viewer-host")?.dataset.clockSolved === "false",
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.clockSolved === "true" &&
+      document.querySelector("#viewer-host")?.dataset.clockSide === "front",
+    null,
+    { timeout: 10_000 },
+  );
+  await page.locator("#reset-btn").click();
+  if (await page.locator("#viewer-host").getAttribute("data-clock-dials") !==
+      "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0") {
+    throw new Error("Clock reset did not restore all eighteen dial positions.");
+  }
+  console.log("Clock two-sided 18-dial engine, WCA pin/wheel controls, y2, scramble and inverse-solve tests passed:", JSON.stringify(clock));
+
+    const expectedPlanned = ["babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
