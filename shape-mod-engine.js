@@ -386,11 +386,15 @@ export class ShapeModRenderer {
       // The picked sticker disambiguates cut axes that look similar in screen
       // projection, especially on the diagonal Axis and Fisher frames.
       const normalAlignment = Math.abs(pick.normal.dot(axis));
-      const score = alignment * (0.25 + 0.75 * normalAlignment);
-      return { index, alignment, normalAlignment, score, signedDot };
-    }).filter((candidate) => candidate.alignment >= 0.2)
-      .sort((a, b) => b.score - a.score);
-    const axisMatch = candidates[0];
+      return { index, alignment, normalAlignment, signedDot };
+    }).filter((candidate) => candidate.alignment >= 0.2);
+    const strongestAlignment = Math.max(0, ...candidates.map((candidate) => candidate.alignment));
+    // Tangent alignment remains the primary signal. Use the picked sticker
+    // normal only to break near-ties, so a weakly aligned axis cannot win over
+    // the drag direction and then fail the turn-commit threshold.
+    const axisMatch = candidates
+      .filter((candidate) => candidate.alignment >= strongestAlignment - 0.015)
+      .sort((a, b) => b.normalAlignment - a.normalAlignment || b.alignment - a.alignment)[0];
     if (!axisMatch) return null;
 
     const axisIndex = axisMatch.index;
