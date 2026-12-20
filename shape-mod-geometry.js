@@ -55,10 +55,11 @@ function basisFor(variant) {
   throw new RangeError("Unsupported shape-mod geometry: " + variant);
 }
 
-function layerBounds() {
-  // Outer mechanism layers extend to the shell; the two cut planes define the
-  // middle slice. This partitions the whole shell even when the grid is tilted.
-  return [-Infinity, -0.5, 0.5, Infinity];
+function layerBounds(shellHalf) {
+  // Divide the mechanism frame into three equal bands. Scale the cut planes
+  // with the outer shell so non-default geometry sizes remain a true partition.
+  const third = shellHalf / 3;
+  return [-Infinity, -third, third, Infinity];
 }
 
 function intersectPlanes(first, second, third) {
@@ -186,7 +187,7 @@ export function buildShapeModGeometry(variant, shellHalf = 1.5) {
     throw new RangeError("The shell half-size must be a positive finite number.");
   }
   const basis = basisFor(variant);
-  const bounds = basis.map((axis) => layerBounds(axis, shellHalf));
+  const bounds = basis.map(() => layerBounds(shellHalf));
   const pieces = [];
 
   for (let x = 0; x < 3; x += 1) {

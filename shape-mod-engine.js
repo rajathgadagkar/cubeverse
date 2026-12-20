@@ -20,7 +20,7 @@ function polygonGeometry(vertices, centroid, normal = null, offset = 0) {
 }
 
 export class ShapeModRenderer {
-  constructor(host, variant) {
+  constructor(host, variant, options = {}) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
     if (!["axis", "windmill", "fisher"].includes(variant)) {
       throw new RangeError("The shape-mod engine supports Axis, Windmill and Fisher Cube.");
@@ -28,6 +28,10 @@ export class ShapeModRenderer {
 
     this.host = host;
     this.variant = variant;
+    this.onMove = typeof options.onMove === "function" ? options.onMove : (move) => this.applyMove(move);
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this.pickTargets = [];
     this.disposed = false;
     this.moveQueue = [];
     this.activeTurn = null;
@@ -88,8 +92,10 @@ export class ShapeModRenderer {
     this.animationFrame = requestAnimationFrame(this.renderFrame);
 
     host.dataset.rendererReady = "true";
+    host.dataset.mouseTurnMode = "face-drag";
     host.dataset.engineVariant = variant;
     host.dataset.shapePieceCount = String(this.pieces.length);
+    host.dataset.shapePickableStickerCount = String(this.pickTargets.length);
     host.dataset.shapeGeometry = "convex-cut-partition";
     host.dataset.shapeVolume = String(this.basisData.totalVolume);
     host.dataset.renderer = "three.js-shape-mod";
@@ -152,6 +158,9 @@ export class ShapeModRenderer {
         const stickerGeometry = polygonGeometry(face.vertices, descriptor.centroid, face.normal, 0.014);
         const sticker = new THREE.Mesh(stickerGeometry, this.stickerMaterials.get(face.faceKey));
         sticker.renderOrder = 2;
+        sticker.userData.pieceIndex = this.pieces.length;
+        sticker.userData.faceNormal = [...face.normal];
+        this.pickTargets.push(sticker);
         group.add(sticker);
       }
 
@@ -301,26 +310,89 @@ export class ShapeModRenderer {
     this.updateCamera();
   }
 
+  pickSticker(clientX, clientY) {
+    if (this.activeTurn || this.moveQueue.length) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.intersectObjects(this.pickTargets, false)[0];
+    if (!hit || !Number.isInteger(hit.object.userData.pieceIndex)) return null;
+    const piece = this.pieces[hit.object.userData.pieceIndex];
+    if (!piece) return null;
+    const normal = new THREE.Vector3(...hit.object.userData.faceNormal)
+      .applyQuaternion(piece.group.quaternion)
+      .normalize();
+    return { pieceIndex: hit.object.userData.pieceIndex, normal };
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
+    const axisMatch = this.basis
+      .map((axis, index) => ({ index, score: Math.abs(pick.normal.dot(axis)) }))
+      .sort((a, b) => b.score - a.score)[0];
+    if (!axisMatch || axisMatch.score < 0.35) return null;
+    const piece = this.pieces[pick.pieceIndex];
+    if (!piece) return null;
+    const coordinate = Math.round(piece.gridPosition.getComponent(axisMatch.index));
+    const gridIndex = coordinate + 1;
+    const side = pick.normal.dot(this.basis[axisMatch.index]) >= 0 ? 1 : -1;
+    const depth = side > 0 ? 3 - gridIndex : gridIndex + 1;
+    const face = side > 0 ? ["R", "U", "F"][axisMatch.index] : ["L", "D", "B"][axisMatch.index];
+    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
+    const prime = positiveRotation === (side > 0);
+    return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
+  }
+
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0) return;
-      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      this.dragState = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startX: event.clientX,
+        startY: event.clientY,
+        pick,
+        mode: pick ? "pending-turn" : "orbit",
+      };
       canvas.setPointerCapture?.(event.pointerId);
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      if (this.dragState.mode === "pending-turn") {
+        if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
+        this.dragState.mode = "turn";
+      }
+      if (this.dragState.mode === "orbit") {
+        this.theta -= dx * 0.008;
+        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.updateCamera();
+      }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      this.theta -= dx * 0.008;
-      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
-      this.updateCamera();
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
       this.dragState = null;
+      if (drag.mode === "turn" && drag.pick) {
+        const token = this.moveTokenFromDrag(
+          drag.pick,
+          event.clientX - drag.startX,
+          event.clientY - drag.startY,
+        );
+        if (token) this.onMove(token);
+      }
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -380,9 +452,11 @@ export class ShapeModRenderer {
     delete this.host.dataset.rendererReady;
     delete this.host.dataset.engineVariant;
     delete this.host.dataset.shapePieceCount;
+    delete this.host.dataset.shapePickableStickerCount;
     delete this.host.dataset.shapeGeometry;
     delete this.host.dataset.shapeVolume;
     delete this.host.dataset.renderer;
+    delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
   }

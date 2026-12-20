@@ -210,7 +210,7 @@ function saveProgress(patch) {
 
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
-  const matches = algorithm.match(/(?:\d+)?(?:[URFDLBMESxyzurfdlb])w?(?:2|')?/g);
+  const matches = algorithm.match(/(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
   return matches ? matches.length : 0;
 }
 
@@ -614,6 +614,9 @@ async function makePlayer(puzzle, revision) {
         return;
       }
       if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
+      renderer.player.controlPanel = "none";
+      host.dataset.viewerControlPanel = "none";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
@@ -697,6 +700,7 @@ async function makePlayer(puzzle, revision) {
       const module = await loadGhostCubeEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.GhostCubeRenderer(host, {
+        onMove: applyMove,
         onStateChange: () => {
           if (revision === state.playerRevision && state.selected === puzzle.id) {
             renderMovePad(puzzle);
@@ -719,7 +723,7 @@ async function makePlayer(puzzle, revision) {
     } else if (puzzle.engine === "shape-mod") {
       const module = await loadShapeModEngineModule();
       if (revision !== state.playerRevision) return;
-      const renderer = new module.ShapeModRenderer(host, puzzle.id);
+      const renderer = new module.ShapeModRenderer(host, puzzle.id, { onMove: applyMove });
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
@@ -741,14 +745,14 @@ async function makePlayer(puzzle, revision) {
       if (revision !== state.playerRevision) return;
       let renderer;
       if (puzzle.engine === "cuboid") {
-        renderer = new module.CuboidRenderer(host, puzzle.dimensions);
+        renderer = new module.CuboidRenderer(host, puzzle.dimensions, { onMove: applyMove });
       } else if (puzzle.engine === "mirror") {
-        renderer = new module.CubeRenderer(host, 3, { variant: "mirror" });
+        renderer = new module.CubeRenderer(host, 3, { variant: "mirror", onMove: applyMove });
       } else if (puzzle.engine === "shape-preview") {
-        renderer = new module.CubeRenderer(host, 3, { variant: puzzle.id, previewOnly: true });
+        renderer = new module.CubeRenderer(host, 3, { variant: puzzle.id, previewOnly: true, onMove: applyMove });
       } else {
         const size = Number.parseInt(puzzle.id, 10);
-        renderer = new module.CubeRenderer(host, size);
+        renderer = new module.CubeRenderer(host, size, { onMove: applyMove });
       }
       if (revision !== state.playerRevision) {
         renderer.dispose();
@@ -798,9 +802,15 @@ async function makePlayer(puzzle, revision) {
         return;
       }
       if (!renderedCanvas) throw new Error("No 3D canvas was returned for " + puzzle.viewer + ".");
+      // Initialise the renderer with the default panel, then remove that panel.
+      // Some cubing.js builds fail to create the WebGL viewport if "none" is
+      // supplied during construction, even though the live setter is supported.
+      player.controlPanel = "none";
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
       host.dataset.puzzleId = puzzle.viewer;
+      host.dataset.viewerControlPanel = "none";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
@@ -1017,24 +1027,119 @@ function renderMovePad(puzzle) {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
-  } else if (puzzle.status === "preview") {
+  }
+
+  if (state.player && puzzle.viewer) {
+    const moveSets = {
+      pyraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
+      megaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
+      kilominx: ["R++", "R--", "D++", "D--", "U", "U'"],
+      gigaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
+      skewb: ["R", "R'", "L", "L'", "U", "U'", "B", "B'"],
+      fto: ["U", "U'", "D", "D'", "L", "L'", "BR", "BR'", "F", "F'", "B", "B'", "R", "R'", "BL", "BL'"],
+    };
+    const moves = moveSets[puzzle.id];
+    if (moves) {
+      const note = puzzle.id === "pyraminx"
+        ? "Uppercase turns rotate puzzle faces; lowercase turns rotate the four tips."
+        : ["megaminx", "kilominx", "gigaminx"].includes(puzzle.id)
+          ? "R++ / R-- and D++ / D-- turn pentagonal layers; U / U' adjusts the top."
+          : puzzle.id === "fto"
+            ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
+            : "Four corner-turning axes · clockwise and inverse turns.";
+      $("move-grid").innerHTML =
+        '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
+        '<small>' + note + '</small></div>' +
+        '<div class="poly-move-buttons">' + moves.map((move) =>
+          '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+        ).join("") + '</div>';
+      $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+        button.addEventListener("click", () => applyMove(button.dataset.move));
+      });
+    } else {
+      $("move-grid").innerHTML =
+        '<div class="tag">Use the puzzle viewer drag controls or enter a valid algorithm above.</div>';
+    }
+    return;
+  }
+  if (puzzle.status === "preview") {
     $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
   }
+
   if (puzzle.category === "cube" || puzzle.engine === "mirror" || puzzle.engine === "shape-mod") {
     const size = puzzle.engine === "mirror" || puzzle.engine === "shape-mod" ? 3 : Number.parseInt(puzzle.id, 10);
-    const moves = [
-      "U", "U'", "U2", "D", "D'", "D2",
-      "R", "R'", "R2", "L", "L'", "L2",
-      "F", "F'", "F2", "B", "B'", "B2",
-    ];
-    if (size >= 3) moves.push("Rw", "Rw'", "Uw", "Uw'", "Fw", "Fw'");
-    if (size >= 5) moves.push("3Rw", "3Rw'", "3Uw", "3Uw'", "3Fw", "3Fw'");
-    if (size >= 8) moves.push("4Rw", "4Rw'", "4Uw", "4Uw'", "4Fw", "4Fw'");
-    if (size >= 3 && size % 2 === 1) moves.push("M", "M'", "E", "E'", "S", "S'");
-    $("move-grid").innerHTML = moves.map((move) =>
-      '<button class="move-key" data-move="' + move + '">' + move + '</button>'
-    ).join("");
+    const faces = ["U", "D", "R", "L", "F", "B"];
+    const outerMoves = faces.flatMap((face) => [face, face + "'", face + "2"]);
+    const variantNote = puzzle.engine === "mirror"
+      ? "MIRROR CUBE · Shape and dimensions identify pieces; notation follows a 3×3."
+      : puzzle.id === "axis"
+        ? "AXIS CUBE · 3×3 layers in a body-diagonal cut frame."
+        : puzzle.id === "windmill"
+          ? "WINDMILL CUBE · 3×3 turns through a 26.565° tilted grid."
+          : puzzle.id === "fisher"
+            ? "FISHER CUBE · 3×3 turns through a 45° rotated cut grid."
+            : puzzle.category === "cube"
+              ? size + "×" + size + "×" + size + " · Outer turns, arbitrary inner slices and wide turns."
+              : "3×3 SHAPE MOD · Outer, inner-slice and wide-layer turns.";
+    let html = '<div class="cube-move-status tag">' + variantNote +
+      '<small>Drag a sticker to turn its layer. Drag empty space or hold Shift while dragging to orbit. Scroll to zoom.</small></div>' +
+      '<div class="move-pad-section"><div class="move-pad-section-title">Outer face turns</div>' +
+      '<div class="cube-outer-moves">' + outerMoves.map((move) =>
+        '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+      ).join("") + '</div></div>';
+    if (size > 2) {
+      const faceOptions = faces.map((face) =>
+        '<option value="' + face + '">' + face + '</option>'
+      ).join("");
+      const layerOptions = Array.from({ length: size - 2 }, (_, index) => index + 2);
+      html += '<div class="move-pad-toolbox">' +
+        '<div class="move-pad-section-title">Inner slice · one layer only</div>' +
+        '<label>Face <select id="inner-face">' + faceOptions + '</select></label>' +
+        '<label>Depth <select id="inner-depth">' + layerOptions.map((depth) =>
+          '<option value="' + depth + '">' + depth + ' from face</option>'
+        ).join("") + '</select></label>' +
+        '<div class="move-pad-actions">' +
+        '<button class="btn small" data-layer-action="inner" data-turn="cw">Turn</button>' +
+        '<button class="btn small" data-layer-action="inner" data-turn="ccw">Inverse</button>' +
+        '<button class="btn small" data-layer-action="inner" data-turn="half">180°</button>' +
+        '</div>' +
+        '<div class="move-pad-section-title">Wide turn · selected layer plus all layers outward</div>' +
+        '<label>Face <select id="wide-face">' + faceOptions + '</select></label>' +
+        '<label>Width <select id="wide-width">' + layerOptions.map((width) =>
+          '<option value="' + width + '">' + width + ' layers</option>'
+        ).join("") + '</select></label>' +
+        '<div class="move-pad-actions">' +
+        '<button class="btn small" data-layer-action="wide" data-turn="cw">Turn</button>' +
+        '<button class="btn small" data-layer-action="wide" data-turn="ccw">Inverse</button>' +
+        '<button class="btn small" data-layer-action="wide" data-turn="half">180°</button>' +
+        '</div></div>';
+      if (size % 2 === 1) {
+        html += '<div class="move-pad-section"><div class="move-pad-section-title">Central slices</div><div class="cube-outer-moves">' +
+          ["M", "M'", "M2", "E", "E'", "E2", "S", "S'", "S2"].map((move) =>
+            '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+          ).join("") + '</div></div>';
+      }
+    } else {
+      html += '<div class="tag">2×2 has no internal slice layers.</div>';
+    }
+    $("move-grid").innerHTML = html;
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => applyMove(button.dataset.move));
+    });
+    $("move-grid").querySelectorAll("[data-layer-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const kind = button.dataset.layerAction;
+        const suffix = button.dataset.turn === "ccw" ? "'" : button.dataset.turn === "half" ? "2" : "";
+        const face = $(kind === "inner" ? "inner-face" : "wide-face").value;
+        const depth = Number($(kind === "inner" ? "inner-depth" : "wide-width").value);
+        const token = kind === "inner"
+          ? String(depth) + face + suffix
+          : String(depth) + face + "w" + suffix;
+        applyMove(token);
+      });
+    });
+    return;
   } else if (puzzle.engine === "cuboid") {
     const [x, y, z] = puzzle.dimensions;
     const moves = [];
@@ -1048,17 +1153,19 @@ function renderMovePad(puzzle) {
     addFace("D", x === z);
     addFace("F", x === y);
     addFace("B", x === y);
-    $("move-grid").innerHTML = moves.map((move) =>
-      '<button class="move-key" data-move="' + move + '">' + move + '</button>'
-    ).join("");
+    $("move-grid").innerHTML = '<div class="cuboid-move-status tag">' + puzzle.name +
+      '<small>Only turns that preserve the rectangular cross-section are enabled.</small></div>' +
+      '<div class="cube-outer-moves">' + moves.map((move) =>
+        '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+      ).join("") + '</div>';
   } else {
-    $("move-grid").innerHTML = '<div class="tag">Use the model controls for this puzzle. Custom notation and scramble support depend on the puzzle event.</div>';
+    $("move-grid").innerHTML = '<div class="tag">Use the puzzle-specific controls or enter a valid algorithm above.</div>';
     return;
   }
-
-  document.querySelectorAll("[data-move]").forEach((button) => {
+  $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
     button.addEventListener("click", () => applyMove(button.dataset.move));
   });
+
 }
 
 function setAlgorithm(algorithm, options = {}) {
@@ -1093,17 +1200,22 @@ function updateHistory() {
 }
 
 function applyMove(move) {
-  if (!state.cubeRenderer || currentPuzzle().status !== "ready") return;
+  const puzzle = currentPuzzle();
+  if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
-    state.cubeRenderer.applyMove(move);
+    if (state.cubeRenderer) {
+      state.cubeRenderer.applyMove(move);
+    } else {
+      state.player.alg = [...state.history, move].join(" ");
+    }
     state.history.push(move);
     state.solutionApplied = false;
     updateHistory();
-    if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
-    if (!(currentPuzzle().engine === "clock" && move === "y2")) state.sessionMoves += 1;
+    if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(puzzle.engine)) renderMovePad(puzzle);
+    if (!(puzzle.engine === "clock" && move === "y2")) state.sessionMoves += 1;
     renderProgress();
   } catch (error) {
-    toast("Move not supported for this cube: " + error.message);
+    toast("Move not supported for this puzzle: " + error.message);
   }
 }
 
@@ -1489,9 +1601,15 @@ function handleKeyboard(event) {
     timerAction();
     return;
   }
-  if (typing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (typing || event.repeat || event.ctrlKey || event.metaKey) return;
   const key = event.key.toUpperCase();
-  if (state.cubeRenderer && currentPuzzle().status === "ready" && "URFDLB".includes(key)) {
+  if (event.altKey && state.cubeRenderer && currentPuzzle().status === "ready" && "URFDLB".includes(key)) {
+    const depth = Number($("inner-depth")?.value || 2);
+    applyMove(String(depth) + key + (event.shiftKey ? "'" : ""));
+    event.preventDefault();
+    return;
+  }
+  if ((state.cubeRenderer || state.player) && currentPuzzle().status === "ready" && "URFDLBMES".includes(key)) {
     applyMove(event.shiftKey ? key + "'" : key);
   }
 }

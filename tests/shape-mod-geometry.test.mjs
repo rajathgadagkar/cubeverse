@@ -9,6 +9,18 @@ function cross(a, b) {
     a[0] * b[1] - a[1] * b[0],
   ];
 }
+function polygonArea(face) {
+  const vertices = face.vertices;
+  const normal = face.normal;
+  let areaVector = [0, 0, 0];
+  for (let index = 0; index < vertices.length; index += 1) {
+    const a = vertices[index];
+    const b = vertices[(index + 1) % vertices.length];
+    const product = cross(a, b);
+    areaVector = areaVector.map((value, axis) => value + product[axis]);
+  }
+  return Math.abs(areaVector[0] * normal[0] + areaVector[1] * normal[1] + areaVector[2] * normal[2]) / 2;
+}
 function dot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
@@ -73,4 +85,31 @@ test("Fisher Cube uses a 45-degree vertical turning frame", () => {
 test("unknown shape-mod variants and invalid shell dimensions are rejected", () => {
   assert.throws(() => buildShapeModGeometry("ghost"), /Unsupported shape-mod/);
   assert.throws(() => buildShapeModGeometry("axis", 0), /positive finite/);
+});
+
+
+test("shape-mod shell surfaces are completely tiled by coloured stickers", () => {
+  for (const variant of ["axis", "windmill", "fisher"]) {
+    const model = buildShapeModGeometry(variant);
+    for (const faceKey of ["px", "nx", "py", "ny", "pz", "nz"]) {
+      const area = model.pieces.flatMap((piece) => piece.faces)
+        .filter((face) => face.kind === "shell" && face.faceKey === faceKey)
+        .reduce((sum, face) => sum + polygonArea(face), 0);
+      assert.ok(Math.abs(area - 9) < 1e-5,
+        variant + " " + faceKey + " sticker coverage should be 9 square units; got " + area);
+    }
+  }
+});
+
+test("shape-mod geometry scales proportionally for non-default shell sizes", () => {
+  for (const variant of ["axis", "windmill", "fisher"]) {
+    const model = buildShapeModGeometry(variant, 2);
+    assert.ok(Math.abs(model.totalVolume - 64) < 1e-5,
+      variant + " pieces should fill a 4×4×4 shell");
+    for (const piece of model.pieces) {
+      for (const vertex of piece.vertices) {
+        assert.ok(vertex.every((coordinate) => Math.abs(coordinate) <= 2 + 1e-6));
+      }
+    }
+  }
 });

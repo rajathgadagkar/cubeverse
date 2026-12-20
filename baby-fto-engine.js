@@ -44,6 +44,8 @@ export class BabyFTORenderer {
     host.replaceChildren(this.player);
 
     host.dataset.renderer = "cubing.js-baby-fto";
+    host.dataset.viewerControlPanel = "none";
+    host.dataset.mouseTurnMode = "cubing.js-drag";
     host.dataset.engineVariant = "baby-fto";
     host.dataset.puzzleId = "baby_fto";
     host.dataset.babyFtoPieceCount = "14";
@@ -127,7 +129,7 @@ export class BabyFTORenderer {
     for (const key of [
       "renderer", "engineVariant", "puzzleId", "rendererReady",
       "babyFtoPieceCount", "babyFtoCornerCount", "babyFtoFaceCentreCount",
-      "babyFtoMoveCount", "babyFtoAlgorithm",
+      "babyFtoMoveCount", "babyFtoAlgorithm", "viewerControlPanel", "mouseTurnMode",
     ]) delete this.host.dataset[key];
     this.tokens = [];
   }

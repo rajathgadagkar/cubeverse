@@ -62,6 +62,10 @@ export class CubeRenderer {
     this.isCuboid = !(this.dimensions[0] === this.dimensions[1] &&
       this.dimensions[1] === this.dimensions[2]);
     this.variant = options.variant || "standard";
+    this.onMove = typeof options.onMove === "function" ? options.onMove : (move) => this.applyMove(move);
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this.stickerPickInfo = new Map();
     this.isMirror = this.variant === "mirror";
     this.previewOnly = Boolean(options.previewOnly);
     this.maxDimension = Math.max(...this.dimensions);
@@ -128,6 +132,7 @@ export class CubeRenderer {
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.createGeometry();
+    this.stickerFaceByMesh = new Map([...this.stickerMeshes.entries()].map(([key, mesh]) => [mesh, key]));
     this.createSolvedState();
     this.bindControls();
     this.resize();
@@ -137,6 +142,7 @@ export class CubeRenderer {
     this.animationFrame = requestAnimationFrame(this.renderFrame);
 
     host.dataset.rendererReady = "true";
+    host.dataset.mouseTurnMode = "face-drag";
     host.dataset.cubeSize = String(size);
     host.dataset.cubeDimensions = this.dimensions.join("x");
     host.dataset.cubieCount = String(this.dimensions.reduce((product, dimension) => product * dimension, 1));
@@ -246,6 +252,7 @@ export class CubeRenderer {
       ? new THREE.Quaternion().setFromAxisAngle(active.axisVector, active.angle)
       : null;
     const counts = new Map(FACE_DEFINITIONS.map((face) => [face.key, 0]));
+    const pickInfo = new Map(FACE_DEFINITIONS.map((face) => [face.key, []]));
 
     for (let index = 0; index < this.cubies.length; index += 1) {
       const cubie = this.cubies[index];
@@ -283,12 +290,14 @@ export class CubeRenderer {
         const stickerRotation = quaternion.clone().multiply(faceQuaternion(sticker.normal));
         matrix.compose(worldPosition, stickerRotation, stickerScale);
         const stickerIndex = counts.get(faceKey);
+        pickInfo.get(faceKey)[stickerIndex] = { cubieIndex: index, normal: worldNormal.clone() };
         mesh.setMatrixAt(stickerIndex, matrix);
         mesh.setColorAt(stickerIndex, new THREE.Color(sticker.color));
         counts.set(faceKey, stickerIndex + 1);
       }
     }
 
+    this.stickerPickInfo = pickInfo;
     this.cubieMesh.instanceMatrix.needsUpdate = true;
     for (const face of FACE_DEFINITIONS) {
       const mesh = this.stickerMeshes.get(face.key);
@@ -429,26 +438,99 @@ export class CubeRenderer {
     this.updateCamera();
   }
 
+  pickSticker(clientX, clientY) {
+    if (this.activeTurn || this.moveQueue.length) {
+      this.host.dataset.mousePickResolution = "busy";
+      return null;
+    }
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects([...this.stickerMeshes.values()], false);
+    this.host.dataset.mouseRaycastHits = String(hits.length);
+    for (const hit of hits) {
+      const faceKey = this.stickerFaceByMesh.get(hit.object);
+      const owner = this.stickerPickInfo.get(faceKey)?.[hit.instanceId];
+      if (owner) {
+        this.host.dataset.mousePickResolution = "picked";
+        return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone() };
+      }
+    }
+    this.host.dataset.mousePickResolution = hits.length ? "unmapped-hit" : "no-hit";
+    return null;
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
+    const axis = [0, 1, 2]
+      .map((index) => ({ index, score: Math.abs(pick.normal.getComponent(index)) }))
+      .sort((a, b) => b.score - a.score)[0];
+    if (!axis || axis.score < 0.7) return null;
+    const cubie = this.cubies[pick.cubieIndex];
+    if (!cubie) return null;
+    const dimension = this.dimensions[axis.index];
+    const coordinate = cubie.grid[axis.index];
+    const side = pick.normal.getComponent(axis.index) >= 0 ? 1 : -1;
+    const depth = side > 0 ? dimension - coordinate : coordinate + 1;
+    if (this.isCuboid && depth !== 1) return null;
+    const face = side > 0 ? ["R", "U", "F"][axis.index] : ["L", "D", "B"][axis.index];
+    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
+    const prime = positiveRotation === (side > 0);
+    return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
+  }
+
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0) return;
-      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
+      this.dragState = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startX: event.clientX,
+        startY: event.clientY,
+        pick,
+        mode: pick ? "pending-turn" : "orbit",
+      };
       canvas.setPointerCapture?.(event.pointerId);
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      if (this.dragState.mode === "pending-turn") {
+        if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
+        this.dragState.mode = "turn";
+      }
+      if (this.dragState.mode === "orbit") {
+        this.theta -= dx * 0.008;
+        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.updateCamera();
+      }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      this.theta -= dx * 0.008;
-      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
-      this.updateCamera();
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
       this.dragState = null;
+      if (drag.mode === "turn" && drag.pick) {
+        const token = this.moveTokenFromDrag(
+          drag.pick,
+          event.clientX - drag.startX,
+          event.clientY - drag.startY,
+        );
+        this.host.dataset.mouseLastGeneratedMove = token || "none";
+        if (token) this.onMove(token);
+      }
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -510,16 +592,17 @@ export class CubeRenderer {
     delete this.host.dataset.cubieCount;
     delete this.host.dataset.stickerCount;
     delete this.host.dataset.engineVariant;
+    delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
   }
 }
 
 export class CuboidRenderer extends CubeRenderer {
-  constructor(host, dimensions) {
+  constructor(host, dimensions, options = {}) {
     if (!Array.isArray(dimensions) || dimensions.length !== 3) {
       throw new TypeError("Cuboid dimensions must be [x, y, z].");
     }
-    super(host, Math.max(...dimensions), { dimensions, variant: "cuboid" });
+    super(host, Math.max(...dimensions), { ...options, dimensions, variant: "cuboid" });
   }
 }
