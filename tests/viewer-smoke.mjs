@@ -230,6 +230,41 @@ try {
     return false;
   };
 
+  const attemptPolyhedralStickerDrag = async () => {
+    await page.locator("#interaction-turn").click();
+    const player = page.locator("#viewer-host twisty-player");
+    await player.scrollIntoViewIfNeeded();
+    const bounds = await player.boundingBox();
+    if (!bounds) return false;
+    const points = [
+      [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
+      [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
+    ];
+    const takeScreenshot = async () => player.evaluate(async (element) => {
+      if (typeof element.experimentalScreenshot !== "function") return "";
+      try {
+        return await element.experimentalScreenshot({ width: 360, height: 240 });
+      } catch {
+        return "";
+      }
+    });
+    for (const [fx, fy] of points) {
+      const before = await takeScreenshot();
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 26, y + 3, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      const after = await takeScreenshot();
+      if (before && after && before !== after) {
+        return { changed: true, x: Math.round(fx * 100), y: Math.round(fy * 100) };
+      }
+    }
+    return false;
+  };
+
   const verifyOrbitMode = async (canvasLocator) => {
     await page.locator("#interaction-orbit").click();
     const before = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
@@ -898,13 +933,13 @@ try {
 
   const square1Drag = await attemptSquare1LayerDrag();
   if (!square1Drag || !square1Drag.picked || !["top", "bottom"].includes(square1Drag.layer) ||
-      !/^\\(([-+]?\\d+),0\\)$|^\\(0,([-+]?\\d+)\\)$/.test(square1Drag.move)) {
+      !/^\(([-+]?\d+),0\)$|^\(0,([-+]?\d+)\)$/.test(square1Drag.move)) {
     throw new Error("Square-1 sticker drag must rotate the picked top or bottom wedge layer: " + JSON.stringify(square1Drag));
   }
-  if (square1Drag.layer === "top" && !/^\\((-?[1-6]),0\\)$/.test(square1Drag.move)) {
+  if (square1Drag.layer === "top" && !/^\((-?[1-6]),0\)$/.test(square1Drag.move)) {
     throw new Error("Square-1 top wedge did not generate a top-layer rotation: " + JSON.stringify(square1Drag));
   }
-  if (square1Drag.layer === "bottom" && !/^\\(0,(-?[1-6])\\)$/.test(square1Drag.move)) {
+  if (square1Drag.layer === "bottom" && !/^\(0,(-?[1-6])\)$/.test(square1Drag.move)) {
     throw new Error("Square-1 bottom wedge did not generate a bottom-layer rotation: " + JSON.stringify(square1Drag));
   }
   await page.locator("#solve-btn").click();
@@ -1007,6 +1042,10 @@ try {
     if (model.screenshotLength < 2_000 ||
         !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
+    }
+    const nativeDrag = await attemptPolyhedralStickerDrag();
+    if (!nativeDrag) {
+      throw new Error(id + " native Turn mode did not visibly respond to a sticker drag.");
     }
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
