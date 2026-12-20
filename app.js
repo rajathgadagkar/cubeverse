@@ -33,7 +33,7 @@ const puzzles = [
   { id: "square1", name: "Square-1", subtitle: "A shape-shifting 12-sector puzzle with piece-aware layer turns and a legal 180° slash operation.", family: "Shape-shifting", category: "shape", glyph: "◩", engine: "square1", event: "sq1", status: "ready" },
   { id: "clock", name: "Clock", subtitle: "A two-sided 18-dial puzzle with four linked pins, corner wheels and WCA notation.", family: "Other", category: "other", glyph: "◷", engine: "clock", event: "clock", status: "ready" },
   { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
-  { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron; this CDN build does not yet render it reliably.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "planned" },
+  { id: "babyfto", name: "Baby FTO", subtitle: "The two-layer Face-Turning Octahedron (Skewb Diamond): six corner pieces, eight triangular face centres and four 120° turn axes.", family: "Polyhedral", category: "poly", glyph: "⬡", engine: "baby-fto", event: "baby_fto", status: "ready" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
   { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle; reliable rendering is in development.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "planned" },
@@ -93,6 +93,7 @@ let ghostCubeEngineModulePromise = null;
 let square1EngineModulePromise = null;
 let clockEngineModulePromise = null;
 let rediEngineModulePromise = null;
+let babyFTOEngineModulePromise = null;
 let algModulePromise = null;
 let scrambleModulePromise = null;
 let toastTimer = null;
@@ -298,6 +299,21 @@ function loadShapeModEngineModule() {
   return shapeModEngineModulePromise;
 }
 
+function loadBabyFTOEngineModule() {
+  if (!babyFTOEngineModulePromise) {
+    babyFTOEngineModulePromise = import("./baby-fto-engine.js").then((module) => {
+      if (typeof module.BabyFTORenderer !== "function") {
+        throw new Error("The Baby FTO module did not expose BabyFTORenderer.");
+      }
+      return module;
+    }).catch((error) => {
+      babyFTOEngineModulePromise = null;
+      throw error;
+    });
+  }
+  return babyFTOEngineModulePromise;
+}
+
 function loadRediEngineModule() {
   if (!rediEngineModulePromise) {
     rediEngineModulePromise = import("./redi-engine.js").then((module) => {
@@ -435,7 +451,41 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.engine === "redi") {
+    if (puzzle.engine === "baby-fto") {
+      const [module, viewerModule] = await Promise.all([
+        loadBabyFTOEngineModule(),
+        loadViewerModule(),
+      ]);
+      if (revision !== state.playerRevision) return;
+      const renderer = new module.BabyFTORenderer(host, {
+        TwistyPlayer: viewerModule.TwistyPlayer,
+        onStateChange: () => {
+          if (revision === state.playerRevision && state.selected === puzzle.id) {
+            renderMovePad(puzzle);
+          }
+        },
+      });
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      const canvas = await waitForTwistyCanvas(renderer.player, revision);
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
+      host.dataset.rendererReady = "true";
+      state.cubeRenderer = renderer;
+      state.player = null;
+      $("engine-tag").textContent = "● BABY FTO ENGINE READY";
+      $("engine-tag").classList.add("live");
+      $("viewer-puzzle-code").textContent = "2 LAYERS · 6 CORNERS · 8 FACE CENTRES";
+      $("family-tag").textContent = "OCTAHEDRAL";
+      renderMovePad(puzzle);
+      updatePuzzleControls(true);
+      updateHistory();
+    } else if (puzzle.engine === "redi") {
       const module = await loadRediEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.RediCubeRenderer(host, {
@@ -682,6 +732,27 @@ function selectPuzzle(id) {
 }
 
 function renderMovePad(puzzle) {
+  if (puzzle.engine === "baby-fto") {
+    const renderer = state.cubeRenderer;
+    const status = renderer?.getStatus?.() || { moveCount: 0 };
+    const axes = ["L", "R", "D", "B"];
+    $("move-grid").innerHTML =
+      '<div class="baby-fto-move-status tag">' +
+      'TWO-LAYER FTO · SKEWB DIAMOND' +
+      '<small>6 corner pieces · 8 triangular face centres · ' +
+      status.moveCount + ' tracked turns · clockwise is viewed from the turned face</small></div>' +
+      '<div class="baby-fto-moves">' +
+      axes.map((face) =>
+        '<div class="baby-fto-face-control"><span>' + face + '</span>' +
+        '<button class="move-key" data-move="' + face + '">' + face + '</button>' +
+        '<button class="move-key" data-move="' + face + '\u0027">' + face + '\u0027</button></div>'
+      ).join("") +
+      '</div>';
+    document.querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => applyMove(button.dataset.move));
+    });
+    return;
+  }
   if (puzzle.engine === "redi") {
     const renderer = state.cubeRenderer;
     const status = renderer?.getStatus?.() || {
@@ -888,7 +959,7 @@ function applyMove(move) {
     state.history.push(move);
     state.solutionApplied = false;
     updateHistory();
-    if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+    if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
     if (!(currentPuzzle().engine === "clock" && move === "y2")) state.sessionMoves += 1;
     renderProgress();
   } catch (error) {
@@ -1008,7 +1079,7 @@ async function solve() {
       updateHistory();
       $("scramble-text").textContent = "Solution applied: " + inverse.join(" ");
       $("move-log").textContent = "Original: " + source + "\nInverse: " + inverse.join(" ");
-      if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+      if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       toast("The tracked cube moves have been reversed.");
       return;
     }
@@ -1036,7 +1107,7 @@ function resetCube() {
   else setAlgorithm("");
   $("alg-input").value = "";
   updateHistory();
-  if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
   toast("Puzzle state reset.");
 }
 
@@ -1047,7 +1118,7 @@ function undo() {
   if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(state.history);
   else setAlgorithm(state.history.join(" "));
   updateHistory();
-  if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
 }
 
 async function applyCustom() {
@@ -1072,7 +1143,7 @@ async function applyCustom() {
         ? tokens.filter((token) => token !== "y2").length
         : tokens.length;
       updateHistory();
-      if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+      if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       renderProgress();
       $("alg-input").value = "";
     } catch (error) {
