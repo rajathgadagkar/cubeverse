@@ -1856,13 +1856,13 @@ function updateHistory() {
   renderAlgorithmTrainer();
 }
 
-function applyMove(move) {
+function applyMove(move, options = {}) {
   if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
     if (state.cubeRenderer) {
-      state.cubeRenderer.applyMove(move);
+      if (!options.rendererHandled) state.cubeRenderer.applyMove(move);
       if (puzzle.engine === "baby-fto") {
         // BabyFTORenderer publishes its full algorithm synchronously while
         // applyMove runs. Reuse that canonical state instead of appending the
