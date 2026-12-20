@@ -12,16 +12,22 @@ try {
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.addInitScript(() => {
     window.__cubeversePointerDebug = [];
-    document.addEventListener("pointerdown", (event) => {
-      window.__cubeversePointerDebug.push({
-        tag: event.target?.tagName || null,
-        id: event.target?.id || null,
-        className: typeof event.target?.className === "string" ? event.target.className : "",
-        engine: event.target?.dataset?.engine || null,
-        x: event.clientX,
-        y: event.clientY,
-      });
-    }, true);
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+      document.addEventListener(type, (event) => {
+        const path = event.composedPath?.() || [];
+        if (!path.some((node) => node?.tagName?.toLowerCase() === "twisty-player")) return;
+        window.__cubeversePointerDebug.push({
+          type,
+          tag: event.target?.tagName || null,
+          id: event.target?.id || null,
+          engine: event.target?.dataset?.engine || null,
+          button: event.button,
+          x: event.clientX,
+          y: event.clientY,
+          path: path.slice(0, 7).map((node) => node?.tagName?.toLowerCase?.() || node?.nodeName || ""),
+        });
+      }, true);
+    }
   });
   page.on("response", (response) => {
     const path = new URL(response.url()).pathname;
@@ -266,23 +272,38 @@ try {
     await player.scrollIntoViewIfNeeded();
     const bounds = await player.boundingBox();
     if (!bounds) return false;
+    const vantageBounds = await player.evaluate(async (element) => {
+      try {
+        const vantages = Array.from(await element.experimentalCurrentVantages());
+        return vantages.map((vantage) => {
+          const rect = vantage.getBoundingClientRect();
+          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        });
+      } catch {
+        return [];
+      }
+    });
+    const targetBounds = vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
     const points = [
       [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
       [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
+      [0.30, 0.32], [0.70, 0.32], [0.30, 0.68], [0.70, 0.68],
     ];
     const readAlgorithm = async () => player.evaluate(async (element) =>
       (await element.experimentalGet.alg()).toString()
     );
+    const attempts = [];
     for (const [fx, fy] of points) {
       const before = await readAlgorithm();
-      const x = bounds.x + bounds.width * fx;
-      const y = bounds.y + bounds.height * fy;
+      const x = targetBounds.x + targetBounds.width * fx;
+      const y = targetBounds.y + targetBounds.height * fy;
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 26, y + 3, { steps: 4 });
       await page.mouse.up();
       await page.waitForTimeout(350);
       const after = await readAlgorithm();
+      attempts.push({ x: Math.round(x), y: Math.round(y), before, after });
       if (after !== before) {
         return {
           changed: true,
@@ -290,10 +311,19 @@ try {
           after,
           x: Math.round(fx * 100),
           y: Math.round(fy * 100),
+          targetBounds,
+          vantageBounds,
         };
       }
     }
-    return false;
+    return {
+      changed: false,
+      playerBounds: bounds,
+      targetBounds,
+      vantageBounds,
+      attempts,
+      pointerEvents: await page.evaluate(() => window.__cubeversePointerDebug?.slice(-30) || []),
+    };
   };
 
   const attemptRediCornerClick = async () => {
@@ -1111,8 +1141,8 @@ try {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
     const nativeDrag = await attemptPolyhedralStickerDrag();
-    if (!nativeDrag) {
-      throw new Error(id + " native Turn mode did not visibly respond to a sticker drag.");
+    if (!nativeDrag || !nativeDrag.changed) {
+      throw new Error(id + " native Turn mode did not register a move on sticker drag: " + JSON.stringify(nativeDrag));
     }
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
