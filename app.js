@@ -368,6 +368,22 @@ function attachTwistyPlayerMouseOrbit(player, host) {
   player.addEventListener("pointerup", onPointerUp, true);
   player.addEventListener("pointercancel", onPointerUp, true);
   player.addEventListener("contextmenu", onContextMenu);
+  // cubing.js native raycast turns update its own Alg prop. Mirror those
+  // pointer-generated moves into Cubeverse history so Undo / Solve / trainer
+  // state stay in sync with the visible puzzle.
+  const algorithmProp = player.experimentalModel?.alg;
+  if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
+    algorithmProp.addFreshListener((algorithm) => {
+      if (state.player !== player) return;
+      const source = algorithm?.toString?.() || "";
+      const tokens = source.trim() ? source.trim().split(/\\s+/).filter(Boolean) : [];
+      if (tokens.join(" ") === state.history.join(" ")) return;
+      state.history = tokens;
+      state.solutionApplied = false;
+      updateHistory();
+    });
+  }
+
   player._cubeverseDisposeInteraction = () => {
     player.removeEventListener("pointerdown", onPointerDown, true);
     player.removeEventListener("pointermove", onPointerMove, true);
@@ -940,8 +956,16 @@ async function makePlayer(puzzle, revision) {
       if (revision !== state.playerRevision) return;
       const renderer = new module.BabyFTORenderer(host, {
         TwistyPlayer: viewerModule.TwistyPlayer,
-        onStateChange: () => {
+        onStateChange: (status) => {
           if (revision === state.playerRevision && state.selected === puzzle.id) {
+            if (Array.isArray(status?.algorithm)) {
+              const tokens = [...status.algorithm];
+              if (tokens.join(" ") !== state.history.join(" ")) {
+                state.history = tokens;
+                state.solutionApplied = false;
+                updateHistory();
+              }
+            }
             renderMovePad(puzzle);
           }
         },
@@ -1853,6 +1877,8 @@ async function scramble() {
         tokens = state.cubeRenderer.generateScramble(18);
       } else if (puzzle.engine === "ghost") {
         tokens = state.cubeRenderer.generateScramble(24);
+      } else if (puzzle.engine === "baby-fto") {
+        tokens = state.cubeRenderer.generateScramble(12);
       } else if (puzzle.engine === "cuboid") {
         tokens = generateRandomCuboidScramble(puzzle.dimensions);
       } else if (puzzle.event) {
