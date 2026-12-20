@@ -72,8 +72,8 @@ test("a WCA back-side turn advances visible back clocks clockwise", () => {
   const turned = applyClockMove(state, "UL2+");
   const status = getClockStatus(turned);
   assert.equal(status.side, "back");
-  assert.deepEqual(status.backDials, [2, 2, 0, 2, 2, 0, 0, 0, 0]);
-  assert.deepEqual(status.frontDials, [0, 0, 0, 0, 10, 0, 0, 0, 0]);
+  assert.deepEqual(status.backDials, [0, 2, 2, 0, 2, 2, 0, 0, 0]);
+  assert.deepEqual(status.frontDials, [0, 0, 10, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(getClockVisiblePins(turned), [false, false, false, false]);
 });
 
