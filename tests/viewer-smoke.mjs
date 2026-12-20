@@ -169,6 +169,36 @@ try {
   };
 
 
+  const waitForRediRenderer = async () => {
+    await page.locator('[data-puzzle="redicube"]').click();
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "three.js-redi" &&
+          host.dataset.rediCornerCount === "8";
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js-redi"]');
+      return {
+        corners: Number(host.dataset.rediCornerCount),
+        edges: Number(host.dataset.rediEdgeCount),
+        centres: Number(host.dataset.rediCentreCount),
+        solved: host.dataset.rediSolved === "true",
+        cornerOrientations: host.dataset.rediCorners,
+        edgePermutation: host.dataset.rediEdges,
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -588,7 +618,62 @@ try {
   }
   console.log("Clock two-sided 18-dial engine, WCA pin/wheel controls, y2, scramble and inverse-solve tests passed:", JSON.stringify(clock));
 
-    const expectedPlanned = ["babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
+    // Redi Cube has eight fixed corner pieces and twelve movable edge pieces.
+  const redi = await waitForRediRenderer();
+  if (redi.corners !== 8 || redi.edges !== 12 || redi.centres !== 0 ||
+      !redi.solved || redi.cornerOrientations !== "0,0,0,0,0,0,0,0" ||
+      redi.edgePermutation !== "0,1,2,3,4,5,6,7,8,9,10,11" ||
+      redi.width < 200 || redi.height < 200 ||
+      !redi.status?.includes("REDI CUBE ENGINE READY")) {
+    throw new Error("Redi Cube renderer did not initialise in solved state: " + JSON.stringify(redi));
+  }
+  for (const corner of ["URF", "URB", "ULB", "ULF", "DRF", "DRB", "DLB", "DLF"]) {
+    if (!await page.locator('[data-move="' + corner + '"]').count() ||
+        !await page.locator('[data-move="' + corner + "'\\u0027" + '"]').count()) {
+      throw new Error("Redi corner or inverse control is missing: " + corner);
+    }
+  }
+
+  await page.locator('[data-move="URF"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rediCorners === "1,0,0,0,0,0,0,0",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rediSolved === "false" &&
+      document.querySelector("#viewer-host")?.dataset.rediSolvedEdges === "9",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator('[data-move="URF' + "'\\u0027" + '"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rediSolved === "true" &&
+      document.querySelector("#viewer-host")?.dataset.rediCorners === "0,0,0,0,0,0,0,0",
+    null,
+    { timeout: 5_000 },
+  );
+
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) === 25 &&
+      document.querySelector("#viewer-host")?.dataset.rediSolved === "false",
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rediSolved === "true" &&
+      document.querySelector("#viewer-host")?.dataset.rediCorners === "0,0,0,0,0,0,0,0" &&
+      document.querySelector("#viewer-host")?.dataset.rediEdges === "0,1,2,3,4,5,6,7,8,9,10,11",
+    null,
+    { timeout: 10_000 },
+  );
+  await page.locator("#reset-btn").click();
+  console.log("Redi Cube 8-corner/12-edge renderer, 120-degree turns, inverse moves and scramble tests passed:", JSON.stringify(redi));
+
+    const expectedPlanned = ["babyfto", "mastertetraminx", "loopover", "tri_quad", "melindas"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
