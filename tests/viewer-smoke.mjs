@@ -103,7 +103,7 @@ try {
       if (Number(await page.locator("#history-count").textContent()) > before) {
         return page.locator("#viewer-host").evaluate((host) => {
           const move = host.dataset.mouseLastGeneratedMove || "";
-          const face = move.replace(/^\\d+/, "").charAt(0).toUpperCase();
+          const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
           const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
           return {
             move,
@@ -145,7 +145,7 @@ try {
         const normal = (host.dataset.mouseLastPickedNormal || "").split(",").map(Number);
         const grid = (host.dataset.mouseLastPickedGrid || "").split(",").map(Number);
         const move = host.dataset.mouseLastGeneratedMove || "";
-        const face = move.replace(/^\\d+/, "").charAt(0).toUpperCase();
+        const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
         const moveAxis = { R:"x", L:"x", U:"y", D:"y", F:"z", B:"z", M:"x", E:"y", S:"z" }[face] || "";
         return {
           picked: host.dataset.mouseLastPointerPick === "picked",
