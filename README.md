@@ -32,7 +32,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
 | **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
 | **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
-| **Other planned models** | Redi Cube, Loopover, Tri-Quad, Melinda's 4D projection, and Clock remain listed while dedicated/stable viewer support is developed. |
+| **Clock** | Dedicated two-sided 18-dial model with 14 independent positions, four coupled pins, corner-wheel mechanics, WCA notation, scrambles, inverse solving and a 3D renderer. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with three custom horizontal turn increments and alignment-gated side turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
@@ -41,11 +41,15 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 ## Features
 
 - **Interactive 3D studio:** orbit, zoom, and reset the view.
-- **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences.
-- **Scramble generation:** event-based random-state scrambles for supported WCA events; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences, including WCA Clock notation.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Clock where the connected scramble library supports it; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
+
+## Clock engine
+
+Clock is a two-sided puzzle with nine visible dials on each face, four pins and four corner wheels. The engine stores the coupled front/back dial state, maps the visible pin layout across a y2 flip, and applies the 14-independent-dial wheel mechanism. WCA notation supports the nine pin presets (UR, DR, DL, UL, U, R, D, L, ALL), signed 0–6 hour turns, and y2. The 3D renderer shows both dial faces, hands, pins and corner wheels; controls expose pin presets and wheel-turn increments. Generated local Clock scrambles use valid two-sided WCA notation and are labelled practice scrambles when the installed scramble library does not provide an official random-state scramble.
 
 ## NxN cube engine
 
