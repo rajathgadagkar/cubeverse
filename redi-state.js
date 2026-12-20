@@ -211,7 +211,7 @@ export function tokenizeRediAlgorithm(algorithm) {
   return tokens;
 }
 
-function parseRediMove(token) {
+export function describeRediMove(token) {
   const text = String(token).trim().toUpperCase();
   const match = MOVE_RE.exec(text);
   let cornerSource;
@@ -238,7 +238,7 @@ function parseRediMove(token) {
 }
 
 export function applyRediMove(state, token) {
-  const move = parseRediMove(token);
+  const move = describeRediMove(token);
   return applyRediCornerTurn(state, move.cornerIndex, move.amount);
 }
 
@@ -247,7 +247,7 @@ export function parseRediAlgorithm(algorithm, initialState = null) {
   let state = initialState ? cloneRediState(initialState) : createSolvedRediState();
   const normalised = [];
   for (const token of tokens) {
-    const move = parseRediMove(token);
+    const move = describeRediMove(token);
     state = applyRediCornerTurn(state, move.cornerIndex, move.amount);
     normalised.push(move.token);
   }
@@ -261,7 +261,7 @@ export function applyRediAlgorithm(initialState, algorithm) {
 }
 
 export function invertRediMove(token) {
-  const move = parseRediMove(token);
+  const move = describeRediMove(token);
   return move.corner + (move.amount === 1 ? "'" : "");
 }
 
