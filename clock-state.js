@@ -114,6 +114,10 @@ export function createSolvedClockState() {
   };
 }
 
+export function validateClockState(state) {
+  return assertClockState(state);
+}
+
 export function cloneClockState(state) {
   assertClockState(state);
   return {
@@ -191,10 +195,8 @@ export function turnClockWheel(state, physicalWheel, physicalDelta) {
   if (!Number.isInteger(physicalDelta) || physicalDelta < -6 || physicalDelta > 6) {
     throw new RangeError("Clock wheel turns must be integers from -6 through 6.");
   }
-  if (physicalDelta === 0) {
-    throw new RangeError("A Clock wheel turn must be non-zero.");
-  }
   const affected = getClockAffectedDials(state, physicalWheel);
+  if (physicalDelta === 0) return { state: cloneClockState(state), affected };
   const next = cloneClockState(state);
   const frontMask = dialMaskForFace(state.pins, physicalWheel);
   const backMask = dialMaskForFace(state.pins.map((value) => !value), physicalWheel);
