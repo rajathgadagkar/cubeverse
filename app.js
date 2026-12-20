@@ -873,7 +873,9 @@ async function makePlayer(puzzle, revision) {
 function selectPuzzle(id) {
   const puzzle = puzzles.find((candidate) => candidate.id === id);
   if (!puzzle) return;
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   state.selected = id;
+  $("trainer-alg-input").value = "";
   if (id !== "3x") state.pendingLessonAlgorithm = null;
   state.playerRevision += 1;
   const revision = state.playerRevision;
@@ -1389,6 +1391,7 @@ function applyMove(move) {
 }
 
 async function scramble() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
@@ -1482,6 +1485,7 @@ async function scramble() {
 }
 
 async function solve() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   if ((!state.player && !state.cubeRenderer) || state.history.length === 0 || state.solutionApplied) {
     toast("Scramble or apply a move first.");
     return;
@@ -1522,6 +1526,7 @@ async function solve() {
 }
 
 function resetCube() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   state.history = [];
   state.solutionApplied = false;
   if (state.cubeRenderer) state.cubeRenderer.reset();
@@ -1533,6 +1538,7 @@ function resetCube() {
 }
 
 function undo() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   if (!state.history.length || (!state.player && !state.cubeRenderer)) return;
   state.history.pop();
   state.solutionApplied = false;
@@ -1543,6 +1549,7 @@ function undo() {
 }
 
 async function applyCustom() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const text = $("alg-input").value.trim();
   if (!text || (!state.player && !state.cubeRenderer)) return;
   const revision = state.playerRevision;
@@ -1816,6 +1823,29 @@ function init() {
   $("apply-alg").addEventListener("click", applyCustom);
   $("alg-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") applyCustom();
+  });
+  $("trainer-load").addEventListener("click", loadAlgorithmTrainer);
+  $("trainer-alg-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") loadAlgorithmTrainer();
+  });
+  $("trainer-back").addEventListener("click", () => stepAlgorithmTrainer(-1));
+  $("trainer-next").addEventListener("click", () => stepAlgorithmTrainer(1));
+  $("trainer-play").addEventListener("click", toggleAlgorithmTrainerPlayback);
+  $("trainer-reset").addEventListener("click", () => applyAlgorithmTrainerPosition(0));
+  $("trainer-seek").addEventListener("input", (event) => applyAlgorithmTrainerPosition(Number(event.target.value)));
+  $("trainer-speed").addEventListener("change", (event) => {
+    state.trainer.speedMs = Number(event.target.value);
+    if (state.trainer.playing) {
+      if (state.trainer.timer !== null) clearTimeout(state.trainer.timer);
+      state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+    }
+  });
+  $("trainer-repeat").addEventListener("change", (event) => {
+    state.trainer.repeat = event.target.checked;
+    renderAlgorithmTrainer();
+  });
+  $("trainer-example").addEventListener("change", (event) => {
+    if (event.target.value) $("trainer-alg-input").value = event.target.value;
   });
   $("copy-scramble").addEventListener("click", async () => {
     const text = state.history.join(" ");
