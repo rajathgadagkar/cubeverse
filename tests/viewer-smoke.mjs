@@ -1378,14 +1378,16 @@ try {
   await page.locator('[data-move="L"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L" &&
-      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "1",
+      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "1" &&
+      document.querySelector("#history-count")?.textContent === "1",
     null,
     { timeout: 5_000 },
   );
   await page.locator('[data-move="L' + String.fromCharCode(39) + '"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L L'" &&
-      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "2",
+      document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "2" &&
+      document.querySelector("#history-count")?.textContent === "2",
     null,
     { timeout: 5_000 },
   );
