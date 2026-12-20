@@ -109,6 +109,36 @@ try {
   };
 
 
+  const waitForSquare1Renderer = async () => {
+    await page.locator('[data-puzzle="square1"]').click();
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "three.js-square1";
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js-square1"]');
+      return {
+        pieceCount: Number(host.dataset.square1PieceCount),
+        geometry: host.dataset.square1Geometry,
+        slashLegal: host.dataset.square1SlashLegal === "true",
+        cubeShape: host.dataset.square1CubeShape === "true",
+        equator: host.dataset.square1Equator,
+        topPieces: Number(host.dataset.square1TopPieces),
+        bottomPieces: Number(host.dataset.square1BottomPieces),
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -323,6 +353,69 @@ try {
   }
   console.log("Ghost Cube experimental geometry, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify(ghost));
 
+    // Square-1: sixteen sector pieces, legal 30-degree turns and a gated slash.
+  const square1 = await waitForSquare1Renderer();
+  if (square1.pieceCount !== 16 || square1.geometry !== "30-degree-sector-prisms" ||
+      !square1.slashLegal || !square1.cubeShape || square1.equator !== "square" ||
+      square1.topPieces !== 8 || square1.bottomPieces !== 8 ||
+      square1.width < 200 || square1.height < 200 ||
+      !square1.status?.includes("SQUARE-1 ENGINE READY")) {
+    throw new Error("Square-1 renderer did not initialise in solved shape: " + JSON.stringify(square1));
+  }
+  for (const move of ["(1,0)", "(0,-1)", "/"]) {
+    if (!await page.locator('[data-move="' + move + '"]').count()) {
+      throw new Error("Square-1 move control missing: " + move);
+    }
+  }
+  await page.locator('[data-move="(1,0)"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#move-log")?.textContent?.includes("(1,0)"),
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.square1SlashLegal === "true",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator('[data-move="/"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.square1Equator === "flipped",
+    null,
+    { timeout: 5_000 },
+  );
+  if (await page.locator("#viewer-host").getAttribute("data-square1-cube-shape") !== "false") {
+    throw new Error("Square-1 slash did not change the equator/shape state.");
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.square1CubeShape === "true" &&
+      document.querySelector("#viewer-host")?.dataset.square1Equator === "square",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator("#reset-btn").click();
+
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) === 36,
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.square1CubeShape === "true" &&
+      document.querySelector("#viewer-host")?.dataset.square1Equator === "square",
+    null,
+    { timeout: 10_000 },
+  );
+  await page.locator("#reset-btn").click();
+  if (await page.locator("#viewer-host").getAttribute("data-square1-slash-legal") !== "true") {
+    throw new Error("Square-1 reset failed to restore the solved slash alignment.");
+  }
+  console.log("Square-1 16-piece renderer, layer turn, slash, scramble and inverse-solve tests passed:", JSON.stringify(square1));
+
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingModels = [
     ["pyraminx", "3D"], ["megaminx", "3D"], ["skewb", "3D"],
@@ -386,7 +479,7 @@ try {
   }
   console.log("cubing.js models not renderable by this CDN build:", JSON.stringify(unsupportedModels));
 
-  const expectedPlanned = ["square1", "clock", "babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
+  const expectedPlanned = ["clock", "babyfto", "mastertetraminx", "redicube", "loopover", "tri_quad", "melindas"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
