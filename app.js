@@ -578,6 +578,10 @@ function renderMovePad(puzzle) {
       '<div class="ghost-move-status tag">' + statusText +
       '<small>U ' + status.offsets.U + '° · E ' + status.offsets.E + '° · D ' + status.offsets.D + '°</small></div>' +
       moves.map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
+    document.querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => applyMove(button.dataset.move));
+    });
+    return;
   } else if (puzzle.status === "preview") {
     $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
@@ -667,7 +671,8 @@ function applyMove(move) {
 async function scramble() {
   const puzzle = currentPuzzle();
   const scrambleSupported = puzzle.category === "cube" ||
-    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || Boolean(puzzle.event);
+    puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
+    puzzle.engine === "ghost" || Boolean(puzzle.event);
   if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
