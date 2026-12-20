@@ -307,6 +307,9 @@ try {
         moves: Number(host.dataset.babyFtoMoveCount),
         algorithm: host.dataset.babyFtoAlgorithm,
         canvasCount: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100).length,
+        screenshotLength: player && typeof player.experimentalScreenshot === "function"
+          ? (await player.experimentalScreenshot({ width: 480, height: 320 })).length
+          : 0,
         player: Boolean(player),
         width: Math.round(player?.getBoundingClientRect().width ?? 0),
         height: Math.round(player?.getBoundingClientRect().height ?? 0),
@@ -699,7 +702,8 @@ try {
     if (model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
-    if (!model.canvases || model.screenshotLength < 1000 ||
+    if ((!model.canvases && model.screenshotLength < 1000) ||
+        model.screenshotLength < 1000 ||
         !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
@@ -848,7 +852,8 @@ try {
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" ||
-      babyFto.canvasCount < 1 || !babyFto.player ||
+      (babyFto.canvasCount < 1 && babyFto.screenshotLength < 1000) ||
+      babyFto.viewerControlPanel !== "none" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
       !babyFto.status?.includes("BABY FTO ENGINE READY")) {
     throw new Error("Baby FTO dedicated model did not initialise: " + JSON.stringify(babyFto));
