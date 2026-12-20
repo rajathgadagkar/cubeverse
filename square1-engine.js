@@ -495,7 +495,13 @@ export class Square1Renderer {
   startNextTurn() {
     if (this.activeTurn || !this.moveQueue.length) return;
     const token = this.moveQueue.shift();
-    const nextState = applySquare1Move(this.state, token);
+    let nextState;
+    try {
+      nextState = applySquare1Move(this.state, token);
+    } catch {
+      this.applyPointerPreview(drag, null, 0);
+      return null;
+    }
     const targets = this.targetTransforms(nextState);
     this.activeTurn = {
       token,
@@ -602,15 +608,34 @@ export class Square1Renderer {
     if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
     const tangentialDistance = dragWorld.dot(tangent);
     if (Math.abs(tangentialDistance) < 12) return null;
-    const steps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
+    const requestedSteps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
     const worldSign = Math.sign(tangentialDistance);
     const notationSign = pick.layer === "top" ? worldSign : -worldSign;
+    const layerPrefix = pick.layer === "top"
+      ? (amount) => "(" + amount + ",0)"
+      : (amount) => "(0," + amount + ")";
+    // A Square-1 layer can only stop at complete piece boundaries. Select the
+    // nearest legal boundary for the picked layer instead of emitting a move
+    // that splits a corner/edge piece.
+    const legalAmounts = [];
+    for (let amount = -5; amount <= 6; amount += 1) {
+      if (!amount || Math.sign(amount) !== notationSign) continue;
+      try {
+        applySquare1Move(this.state, layerPrefix(amount));
+        legalAmounts.push(amount);
+      } catch {
+        // Not a piece boundary in the current layer ordering.
+      }
+    }
+    if (!legalAmounts.length) return null;
+    const chosen = legalAmounts.sort((a, b) =>
+      Math.abs(Math.abs(a) - requestedSteps) - Math.abs(Math.abs(b) - requestedSteps)
+    )[0];
     this.host.dataset.mouseLastDragAction = pick.layer + "-layer";
     this.host.dataset.mouseLastPickedLayer = pick.layer;
-    this.host.dataset.mouseLastDragSteps = String(steps);
-    return pick.layer === "top"
-      ? "(" + notationSign * steps + ",0)"
-      : "(0," + notationSign * steps + ")";
+    this.host.dataset.mouseLastDragSteps = String(Math.abs(chosen));
+    this.host.dataset.mouseLastRequestedSteps = String(requestedSteps);
+    return layerPrefix(chosen);
   }
 
   capturePointerTransforms() {
