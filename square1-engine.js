@@ -495,13 +495,7 @@ export class Square1Renderer {
   startNextTurn() {
     if (this.activeTurn || !this.moveQueue.length) return;
     const token = this.moveQueue.shift();
-    let nextState;
-    try {
-      nextState = applySquare1Move(this.state, token);
-    } catch {
-      this.applyPointerPreview(drag, null, 0);
-      return null;
-    }
+    const nextState = applySquare1Move(this.state, token);
     const targets = this.targetTransforms(nextState);
     this.activeTurn = {
       token,
@@ -662,7 +656,13 @@ export class Square1Renderer {
       this.host.dataset.mousePreviewMove = "";
       return null;
     }
-    const nextState = applySquare1Move(this.state, token);
+    let nextState;
+    try {
+      nextState = applySquare1Move(this.state, token);
+    } catch {
+      this.applyPointerPreview(drag, null, 0);
+      return null;
+    }
     const targets = this.targetTransforms(nextState);
     const boundedProgress = Math.max(0, Math.min(1, progress));
     for (const start of drag.starts) {
