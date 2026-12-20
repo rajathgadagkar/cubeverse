@@ -408,6 +408,8 @@ export class Square1Renderer {
   }
 
   setAlgorithm(algorithm) {
+    this.dragState = null;
+    this.pointerPreview = null;
     const tokens = tokenizeSquare1Algorithm(algorithm);
     let next = createSolvedSquare1State();
     for (const token of tokens) next = applySquare1Move(next, token);
@@ -419,6 +421,8 @@ export class Square1Renderer {
   }
 
   reset() {
+    this.dragState = null;
+    this.pointerPreview = null;
     this.state = createSolvedSquare1State();
     this.moveQueue = [];
     this.activeTurn = null;
