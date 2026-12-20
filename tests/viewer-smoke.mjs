@@ -272,18 +272,30 @@ try {
     await player.scrollIntoViewIfNeeded();
     const bounds = await player.boundingBox();
     if (!bounds) return false;
-    const vantageBounds = await player.evaluate(async (element) => {
-      try {
-        const vantages = Array.from(await element.experimentalCurrentVantages());
-        return vantages.map((vantage) => {
-          const rect = vantage.getBoundingClientRect();
-          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-        });
-      } catch {
-        return [];
-      }
+    const playerDiagnostics = await player.evaluate(async (element) => {
+      const vantages = Array.from(await element.experimentalCurrentVantages());
+      const vantageBounds = vantages.map((vantage) => {
+        const rect = vantage.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      });
+      const canvases = typeof element.experimentalCurrentCanvases === "function"
+        ? await element.experimentalCurrentCanvases()
+        : [];
+      const canvasBounds = canvases.map((canvas) => {
+        const rect = canvas.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, pixels: [canvas.width, canvas.height] };
+      });
+      return {
+        vantageBounds,
+        canvasBounds,
+        movePressInput: await element.experimentalModel.twistySceneModel.movePressInput.get(),
+        dragInput: await element.experimentalModel.twistySceneModel.dragInput.get(),
+      };
     });
-    const targetBounds = vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
+    const vantageBounds = playerDiagnostics.vantageBounds;
+    const canvasBounds = playerDiagnostics.canvasBounds;
+    const targetBounds = canvasBounds.find((rect) => rect.width > 200 && rect.height > 100) ||
+      vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
     const points = [
       [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
       [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
@@ -294,6 +306,23 @@ try {
     );
     const attempts = [];
     for (const [fx, fy] of points) {
+      const beforeClick = await readAlgorithm();
+      const clickX = targetBounds.x + targetBounds.width * fx;
+      const clickY = targetBounds.y + targetBounds.height * fy;
+      await page.mouse.click(clickX, clickY);
+      await page.waitForTimeout(250);
+      const afterClick = await readAlgorithm();
+      if (afterClick !== beforeClick) {
+        return {
+          changed: true,
+          gesture: "click",
+          before: beforeClick,
+          after: afterClick,
+          x: Math.round(fx * 100),
+          y: Math.round(fy * 100),
+          playerDiagnostics,
+        };
+      }
       const before = await readAlgorithm();
       const x = targetBounds.x + targetBounds.width * fx;
       const y = targetBounds.y + targetBounds.height * fy;
@@ -320,7 +349,9 @@ try {
       changed: false,
       playerBounds: bounds,
       targetBounds,
+      playerDiagnostics,
       vantageBounds,
+      canvasBounds,
       attempts,
       pointerEvents: await page.evaluate(() => window.__cubeversePointerDebug?.slice(-30) || []),
     };
