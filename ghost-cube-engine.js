@@ -302,7 +302,7 @@ export class GhostCubeRenderer {
     if (!Number.isInteger(length) || length < 8 || length > 80) {
       throw new RangeError("Ghost Cube scramble length must be between 8 and 80 moves.");
     }
-    const angles = { ...this.layerAngles };
+    const angles = { ...this.initialOffsets };
     const moves = [];
     const layerMoves = ["U45", "U45'", "E30", "E30'", "E60", "E60'", "D90", "D90'"];
     const sideMoves = ["R", "R'", "R2", "L", "L'", "L2", "F", "F'", "F2", "B", "B'", "B2", "M", "M'", "S", "S'"];
@@ -358,7 +358,7 @@ export class GhostCubeRenderer {
 
   setAlgorithm(algorithm) {
     const source = Array.isArray(algorithm) ? algorithm.join(" ") : String(algorithm ?? "");
-    const tokens = source.trim().split(/\\s+/).filter(Boolean);
+    const tokens = source.trim().split(/\s+/).filter(Boolean);
     const angles = { ...this.initialOffsets };
     for (const token of tokens) {
       const spec = this.parseMove(token, angles);
