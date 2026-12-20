@@ -283,6 +283,13 @@ try {
       } catch {
         screenshotLength = 0;
       }
+      if (screenshotLength < 1000 && valid[0]) {
+        try {
+          screenshotLength = valid[0].toDataURL("image/png").length;
+        } catch {
+          screenshotLength = 0;
+        }
+      }
       return {
         puzzle: host.dataset.puzzleId,
         canvases: valid.length,
