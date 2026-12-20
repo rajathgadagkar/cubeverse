@@ -23,6 +23,43 @@ try {
   if (!response || !response.ok()) throw new Error("Cubeverse did not return a successful HTTP response.");
 
   await page.waitForFunction(() => document.querySelectorAll(".puzzle-item").length > 0);
+  // Puzzle-family academy: preserve track-specific lessons and progress.
+  await page.locator("#academy-track").selectOption("babyfto");
+  await page.waitForFunction(() =>
+    document.querySelector("#academy-title")?.textContent === "Baby FTO / Skewb Diamond" &&
+    document.querySelectorAll("#lesson-list [data-lesson]").length === 4
+  );
+  if (!await page.locator("#academy-puzzle").textContent().then((value) => value.includes("BABY FTO"))) {
+    throw new Error("Baby FTO academy track label was not updated.");
+  }
+  await page.locator("#lesson-list [data-lesson=\"2\"]").click();
+  if (!(await page.locator("#lesson-name").textContent()).includes("inverse")) {
+    throw new Error("Baby FTO lesson selection did not update the lesson panel.");
+  }
+  await page.locator("#lesson-complete").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#lesson-complete")?.disabled === true &&
+    document.querySelector("#lesson-progress")?.textContent === "1 / 4"
+  );
+  await page.locator("#academy-track").selectOption("3x");
+  await page.waitForFunction(() =>
+    document.querySelector("#academy-title")?.textContent === "3×3 Beginner academy" &&
+    document.querySelectorAll("#lesson-list [data-lesson]").length === 7
+  );
+  if (await page.locator("#lesson-progress").textContent() !== "0 / 7") {
+    throw new Error("Lesson completion leaked between puzzle-family tracks.");
+  }
+  await page.locator("#academy-track").selectOption("pyraminx");
+  await page.locator("#lesson-list [data-lesson=\"0\"]").click();
+  await page.locator("#lesson-practice").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#puzzle-title")?.textContent === "Pyraminx"
+  );
+  await page.waitForFunction(() =>
+    document.querySelector("#viewer-host")?.dataset.rendererReady === "true"
+  );
+  await page.locator("#academy-track").selectOption("3x");
+
   const duplicateIds = await page.evaluate(() => {
     const ids = [...document.querySelectorAll(".puzzle-item")].map((button) => button.dataset.puzzle);
     return ids.filter((id, index) => ids.indexOf(id) !== index);
