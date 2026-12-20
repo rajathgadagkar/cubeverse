@@ -324,9 +324,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
 
   const applyPlayerInputMode = () => {
     const turnMode = state.interactionMode === "turn";
-    // DragInputProp enables the canvas DragTracker. In Turn mode we suppress
-    // its pointermove events below so pointerup becomes a "basic" press at the
-    // release point (cubing.js then raycasts the correct puzzle move).
+    // Turn mode leaves cubing.js's native drag tracker enabled; it receives the
+    // complete pointer path to resolve the selected face, layer and direction.
     player.experimentalDragInput = turnMode ? "auto" : "none";
     player.experimentalMovePressInput = turnMode ? "basic" : "none";
   };
@@ -347,9 +346,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       player.setPointerCapture?.(event.pointerId);
       return;
     }
-    // Let pointerdown reach the cubing.js canvas so its DragTracker can capture
-    // the pointer. We will stop only pointermove, making the eventual pointerup
-    // resolve to a puzzle press at the point where the user released.
+    // Keep pointerdown, pointermove and pointerup available to cubing.js. This
+    // capture-phase handler only records the gesture for later history sync.
     turnPointer = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
     orbitDrag = null;
   };

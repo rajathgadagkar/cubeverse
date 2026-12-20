@@ -388,9 +388,10 @@ export class ShapeModRenderer {
       const normalAlignment = Math.abs(pick.normal.dot(axis));
       const score = alignment * (0.25 + 0.75 * normalAlignment);
       return { index, alignment, normalAlignment, score, signedDot };
-    }).sort((a, b) => b.score - a.score);
+    }).filter((candidate) => candidate.alignment >= 0.2)
+      .sort((a, b) => b.score - a.score);
     const axisMatch = candidates[0];
-    if (!axisMatch || axisMatch.alignment < 0.2) return null;
+    if (!axisMatch) return null;
 
     const axisIndex = axisMatch.index;
     const coordinate = Math.round(piece.gridPosition.getComponent(axisIndex));
