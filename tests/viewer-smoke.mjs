@@ -1096,14 +1096,13 @@ try {
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
         screenshotLength,
-        dragInput: player?.experimentalDragInput ?? null,
         status: document.querySelector("#engine-tag")?.textContent ?? null,
       };
     });
     if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
         model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" ||
-        model.dragInput !== "auto" || model.movePadButtons < 2) {
+        model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||
@@ -1117,8 +1116,10 @@ try {
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
     }
-    const playerDragInput = await page.locator("#viewer-host twisty-player").evaluate((player) => player.experimentalDragInput);
-    if (playerDragInput !== "auto") throw new Error(id + " did not restore native drag-to-turn input after Orbit mode.");
+    const restoredNativeDrag = await attemptPolyhedralStickerDrag();
+    if (!restoredNativeDrag) {
+      throw new Error(id + " did not restore native sticker turning after Orbit mode was exited.");
+    }
     console.log("cubing.js " + expectedVisualization + " Turn/Orbit input test passed:", JSON.stringify(model));
   }
   if (unsupportedModels.length) {
