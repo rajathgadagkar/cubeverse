@@ -628,8 +628,9 @@ try {
     throw new Error("Redi Cube renderer did not initialise in solved state: " + JSON.stringify(redi));
   }
   for (const corner of ["URF", "URB", "ULB", "ULF", "DRF", "DRB", "DLB", "DLF"]) {
+    const inverseMove = corner + String.fromCharCode(39);
     if (!await page.locator('[data-move="' + corner + '"]').count() ||
-        !await page.locator('[data-move="' + corner + "'\\u0027" + '"]').count()) {
+        !await page.locator('[data-move="' + inverseMove + '"]').count()) {
       throw new Error("Redi corner or inverse control is missing: " + corner);
     }
   }
@@ -646,7 +647,7 @@ try {
     null,
     { timeout: 5_000 },
   );
-  await page.locator('[data-move="URF' + "'\\u0027" + '"]').click();
+  await page.locator('[data-move="URF' + String.fromCharCode(39) + '"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rediSolved === "true" &&
       document.querySelector("#viewer-host")?.dataset.rediCorners === "0,0,0,0,0,0,0,0",
@@ -673,7 +674,7 @@ try {
   await page.locator("#reset-btn").click();
   console.log("Redi Cube 8-corner/12-edge renderer, 120-degree turns, inverse moves and scramble tests passed:", JSON.stringify(redi));
 
-    const expectedPlanned = ["babyfto", "mastertetraminx", "loopover", "tri_quad", "melindas"];
+  const expectedPlanned = ["babyfto", "mastertetraminx", "loopover", "tri_quad", "melindas"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
