@@ -189,10 +189,11 @@ export function isSquare1CubeShape(state) {
   if (state.equatorFlipped) return false;
   const alternating = (layer) => {
     if (layer.length !== 8 || getSquare1LayerUnits(layer) !== 12) return false;
-    return layer.every((piece, index) => {
-      const expectedCorner = index % 2 === 0;
-      return expectedCorner ? CORNER_PIECES.has(piece) : EDGE_PIECES.has(piece);
-    });
+    if (layer.filter((piece) => CORNER_PIECES.has(piece)).length !== 4) return false;
+    if (layer.filter((piece) => EDGE_PIECES.has(piece)).length !== 4) return false;
+    return layer.every((piece, index) =>
+      CORNER_PIECES.has(piece) !== CORNER_PIECES.has(layer[(index + 1) % layer.length])
+    );
   };
   return alternating(state.top) && alternating(state.bottom);
 }
