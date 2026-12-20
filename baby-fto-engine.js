@@ -41,6 +41,12 @@ export class BabyFTORenderer {
     this.player.style.minHeight = "100%";
     this.player.style.display = "block";
     this.player.style.flex = "1 1 auto";
+    if (this.player.contentWrapper?.style) {
+      this.player.contentWrapper.style.width = "100%";
+      this.player.contentWrapper.style.height = "100%";
+      this.player.contentWrapper.style.minWidth = "0";
+      this.player.contentWrapper.style.minHeight = "0";
+    }
     host.replaceChildren(this.player);
 
     host.dataset.renderer = "cubing.js-baby-fto";
