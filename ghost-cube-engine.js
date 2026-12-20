@@ -364,7 +364,8 @@ export class GhostCubeRenderer {
   }
 
   setAlgorithm(algorithm) {
-    const tokens = this.parseAlgorithm(algorithm);
+    const source = Array.isArray(algorithm) ? algorithm.join(" ") : String(algorithm ?? "");
+    const tokens = source.trim().split(/\\s+/).filter(Boolean);
     const angles = { ...this.initialOffsets };
     const specs = [];
     for (const token of tokens) {
