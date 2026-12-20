@@ -42,8 +42,8 @@ const puzzles = [
   { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle; a reliable 3D viewer is in development.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "planned" },
   { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle projection; a dedicated renderer is in development.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "planned" },
   { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
-  { id: "axis", name: "Axis Cube", subtitle: "A 3×3 shape-mod preview; legal move geometry is in development.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-preview", status: "preview" },
-  { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 shape-mod preview; diagonal cut geometry is in development.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-preview", status: "preview" },
+  { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
+  { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
   { id: "fisher", name: "Fisher Cube", subtitle: "A rotated-cut 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-preview", status: "preview" },
   { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✧", engine: "shape-preview", status: "preview" },
   { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [2, 2, 3], status: "ready" },
@@ -88,6 +88,7 @@ const state = {
 
 let viewerModulePromise = null;
 let cubeEngineModulePromise = null;
+let shapeModEngineModulePromise = null;
 let algModulePromise = null;
 let scrambleModulePromise = null;
 let toastTimer = null;
@@ -278,6 +279,21 @@ function loadScrambleModule() {
   return scrambleModulePromise;
 }
 
+function loadShapeModEngineModule() {
+  if (!shapeModEngineModulePromise) {
+    shapeModEngineModulePromise = import("./shape-mod-engine.js").then((module) => {
+      if (typeof module.ShapeModRenderer !== "function") {
+        throw new Error("The shape-mod renderer module did not expose ShapeModRenderer.");
+      }
+      return module;
+    }).catch((error) => {
+      shapeModEngineModulePromise = null;
+      throw error;
+    });
+  }
+  return shapeModEngineModulePromise;
+}
+
 function updatePuzzleControls(ready) {
   const puzzle = currentPuzzle();
   const hasEngine = Boolean(state.player || state.cubeRenderer);
@@ -353,7 +369,24 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.category === "cube" || puzzle.engine === "mirror" ||
+    if (puzzle.engine === "shape-mod") {
+      const module = await loadShapeModEngineModule();
+      if (revision !== state.playerRevision) return;
+      const renderer = new module.ShapeModRenderer(host, puzzle.id);
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
+      $("engine-tag").classList.add("live");
+      $("viewer-puzzle-code").textContent = puzzle.id === "axis" ? "BODY-DIAGONAL GRID" : "26.565° GRID";
+      $("family-tag").textContent = "SHAPE MOD";
+      renderMovePad(puzzle);
+      updatePuzzleControls(true);
+      updateHistory();
+    } else if (puzzle.category === "cube" || puzzle.engine === "mirror" ||
         puzzle.engine === "shape-preview" || puzzle.engine === "cuboid") {
       const module = await loadCubeEngineModule();
       if (revision !== state.playerRevision) return;
@@ -493,8 +526,8 @@ function renderMovePad(puzzle) {
     $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
   }
-  if (puzzle.category === "cube" || puzzle.engine === "mirror") {
-    const size = puzzle.engine === "mirror" ? 3 : Number.parseInt(puzzle.id, 10);
+  if (puzzle.category === "cube" || puzzle.engine === "mirror" || puzzle.engine === "shape-mod") {
+    const size = puzzle.engine === "mirror" || puzzle.engine === "shape-mod" ? 3 : Number.parseInt(puzzle.id, 10);
     const moves = [
       "U", "U'", "U2", "D", "D'", "D2",
       "R", "R'", "R2", "L", "L'", "L2",
