@@ -342,10 +342,16 @@ try {
   }
   console.log("3×3 visible cube test passed:", JSON.stringify(cube));
 
-  await page.locator('[data-move="Rw"]').click();
-  await page.waitForTimeout(250);
+  await page.locator("#wide-face").selectOption("R");
+  await page.locator("#wide-width").selectOption("2");
+  await page.locator('[data-layer-action="wide"][data-turn="cw"]').click();
+  await page.waitForFunction(
+    () => (document.querySelector("#move-log")?.textContent || "").includes("2Rw"),
+    null,
+    { timeout: 5_000 },
+  );
   const wideTurn = await page.locator("#move-log").textContent();
-  if (!wideTurn?.includes("Rw")) throw new Error("The 3×3 wide move did not enter move history.");
+  if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
   if (!await attemptMouseLayerTurn()) {
     throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn.");
   }
