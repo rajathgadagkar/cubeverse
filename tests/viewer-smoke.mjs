@@ -68,8 +68,7 @@ try {
   if (await page.locator("#lesson-progress").textContent() !== "0 / 7") {
     throw new Error("Lesson completion leaked between puzzle-family tracks.");
   }
-  await page.locator("#lesson-list [data-lesson="0"] .lesson-num").click().catch(() => {});
-  await page.locator("#lesson-list [data-lesson="0"] button").click();
+  await page.locator('[data-lesson="0"]').click();
   if (await page.locator("#lesson-step-count").textContent() !== "STEP 1 / 3" ||
       !(await page.locator("#lesson-steps li.active").textContent()).includes("Locate a white edge")) {
     throw new Error("Guided Academy did not highlight the first instruction.");
