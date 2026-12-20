@@ -151,10 +151,11 @@ function edgePosition(state, pieceId) {
 }
 
 export class RediCubeRenderer {
-  constructor(host, { onStateChange = null } = {}) {
+  constructor(host, { onStateChange = null, onMove = null } = {}) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
     this.host = host;
     this.onStateChange = typeof onStateChange === "function" ? onStateChange : () => {};
+    this.onMove = typeof onMove === "function" ? onMove : (move) => this.applyMove(move);
     this.initialState = createSolvedRediState();
     this.state = createSolvedRediState();
     this.moveQueue = [];
@@ -444,13 +445,18 @@ export class RediCubeRenderer {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const intersections = this.raycaster.intersectObjects(this.cornerMeshes, true);
     if (!intersections.length) return false;
     let object = intersections[0].object;
     while (object && object.userData.cornerIndex === undefined) object = object.parent;
     if (!object) return false;
-    this.applyMove(object.userData.cornerLabel);
+    const token = object.userData.cornerLabel;
+    this.host.dataset.mouseLastPointerPick = "picked";
+    this.host.dataset.mouseLastCornerMove = token;
+    this.onMove(token);
     return true;
   }
 
