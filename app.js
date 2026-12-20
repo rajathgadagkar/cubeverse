@@ -210,7 +210,7 @@ function saveProgress(patch) {
 
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
-  const matches = algorithm.match(/(?:\d+)?(?:[URFDLBMESxyzurfdlb])w?(?:2|')?/g);
+  const matches = algorithm.match(/(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
   return matches ? matches.length : 0;
 }
 
@@ -719,7 +719,7 @@ async function makePlayer(puzzle, revision) {
     } else if (puzzle.engine === "shape-mod") {
       const module = await loadShapeModEngineModule();
       if (revision !== state.playerRevision) return;
-      const renderer = new module.ShapeModRenderer(host, puzzle.id);
+      const renderer = new module.ShapeModRenderer(host, puzzle.id, { onMove: applyMove });
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
@@ -741,14 +741,14 @@ async function makePlayer(puzzle, revision) {
       if (revision !== state.playerRevision) return;
       let renderer;
       if (puzzle.engine === "cuboid") {
-        renderer = new module.CuboidRenderer(host, puzzle.dimensions);
+        renderer = new module.CuboidRenderer(host, puzzle.dimensions, { onMove: applyMove });
       } else if (puzzle.engine === "mirror") {
-        renderer = new module.CubeRenderer(host, 3, { variant: "mirror" });
+        renderer = new module.CubeRenderer(host, 3, { variant: "mirror", onMove: applyMove });
       } else if (puzzle.engine === "shape-preview") {
-        renderer = new module.CubeRenderer(host, 3, { variant: puzzle.id, previewOnly: true });
+        renderer = new module.CubeRenderer(host, 3, { variant: puzzle.id, previewOnly: true, onMove: applyMove });
       } else {
         const size = Number.parseInt(puzzle.id, 10);
-        renderer = new module.CubeRenderer(host, size);
+        renderer = new module.CubeRenderer(host, size, { onMove: applyMove });
       }
       if (revision !== state.playerRevision) {
         renderer.dispose();
@@ -782,8 +782,10 @@ async function makePlayer(puzzle, revision) {
         hintFacelets: "none",
         backView: "top-right",
         background: "none",
-        controlPanel: "bottom-row",
+        controlPanel: "none",
         viewerLink: "none",
+        experimentalDragInput: "auto",
+        experimentalMovePressInput: "auto",
       });
       player.style.width = "100%";
       player.style.height = "100%";
@@ -1093,17 +1095,22 @@ function updateHistory() {
 }
 
 function applyMove(move) {
-  if (!state.cubeRenderer || currentPuzzle().status !== "ready") return;
+  const puzzle = currentPuzzle();
+  if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
-    state.cubeRenderer.applyMove(move);
+    if (state.cubeRenderer) {
+      state.cubeRenderer.applyMove(move);
+    } else {
+      state.player.alg = [...state.history, move].join(" ");
+    }
     state.history.push(move);
     state.solutionApplied = false;
     updateHistory();
-    if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
-    if (!(currentPuzzle().engine === "clock" && move === "y2")) state.sessionMoves += 1;
+    if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(puzzle.engine)) renderMovePad(puzzle);
+    if (!(puzzle.engine === "clock" && move === "y2")) state.sessionMoves += 1;
     renderProgress();
   } catch (error) {
-    toast("Move not supported for this cube: " + error.message);
+    toast("Move not supported for this puzzle: " + error.message);
   }
 }
 
