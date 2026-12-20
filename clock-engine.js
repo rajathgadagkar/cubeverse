@@ -133,6 +133,7 @@ function makeDial(id, initialValue, back = false) {
     color: back ? 0xf2eee2 : 0xfffdf4,
     roughness: 0.76,
     metalness: 0.01,
+    side: THREE.DoubleSide,
   });
   const face = new THREE.Mesh(new THREE.CircleGeometry(DIAL_RADIUS, 64), faceMaterial);
   face.position.z = 0.028;
@@ -465,6 +466,8 @@ export class ClockRenderer {
     this.host.dataset.clockSide = status.side;
     this.host.dataset.clockSolved = String(status.solved);
     this.host.dataset.clockPins = status.pins.map((value) => value ? "1" : "0").join("");
+    this.host.dataset.clockDials = this.state.dials.join(",");
+    this.host.dataset.clockVisibleDials = status.visibleDials.join(",");
     this.host.dataset.clockSelectedPreset = status.selectedPreset || "";
   }
 
@@ -639,7 +642,7 @@ export class ClockRenderer {
     for (const key of [
       "rendererReady", "renderer", "engineVariant", "clockDialCount",
       "clockIndependentDialCount", "clockSide", "clockSolved", "clockPins",
-      "clockSelectedPreset",
+      "clockDials", "clockVisibleDials", "clockSelectedPreset",
     ]) delete this.host.dataset[key];
     this.moveQueue = [];
     this.activeMove = null;
