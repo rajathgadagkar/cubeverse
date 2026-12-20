@@ -273,11 +273,35 @@ function setInteractionMode(mode) {
   renderInteractionCoach();
 }
 
-function attachTwistyPlayerMouseOrbit(player, host) {
+function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   let orbitDrag = null;
   let turnPointer = null;
   let longitude = 35;
   let latitude = 32;
+
+  const syncNativeAlgorithm = async () => {
+    // cubing.js completes its press/raycast asynchronously after pointerup.
+    // Read back its canonical Alg after two frames so mouse turns can enter
+    // Cubeverse history and remain undoable/solvable.
+    await new Promise((resolve) => requestAnimationFrame(() =>
+      requestAnimationFrame(resolve)
+    ));
+    if (!player.isConnected) return;
+    try {
+      const algorithm = await player.experimentalGet.alg();
+      const source = algorithm?.toString?.() || "";
+      const tokens = source.trim() ? source.trim().split(/\\s+/).filter(Boolean) : [];
+      if (typeof onNativeAlgorithm === "function") {
+        onNativeAlgorithm(tokens);
+      } else if (state.player === player && tokens.join(" ") !== state.history.join(" ")) {
+        state.history = tokens;
+        state.solutionApplied = false;
+        updateHistory();
+      }
+    } catch (error) {
+      host.dataset.nativeMoveSyncError = error?.message || "Unable to read native algorithm.";
+    }
+  };
 
   const applyPlayerInputMode = () => {
     const turnMode = state.interactionMode === "turn";
@@ -359,6 +383,7 @@ function attachTwistyPlayerMouseOrbit(player, host) {
       // Deliberately allow pointerup to reach cubing.js. Since its DragTracker
       // did not receive pointermove, it interprets this as a press at the drop
       // position and applies the nearest legal face/sector move.
+      void syncNativeAlgorithm();
     }
   };
 
@@ -985,7 +1010,15 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       renderer.player.controlPanel = "none";
-      attachTwistyPlayerMouseOrbit(renderer.player, host);
+      attachTwistyPlayerMouseOrbit(
+        renderer.player,
+        host,
+        (tokens) => {
+          if (revision === state.playerRevision && state.selected === puzzle.id) {
+            renderer.setAlgorithm(tokens);
+          }
+        },
+      );
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
       host.dataset.rendererReady = "true";
