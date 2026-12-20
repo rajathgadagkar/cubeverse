@@ -44,7 +44,7 @@ const puzzles = [
   { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
   { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
-  { id: "fisher", name: "Fisher Cube", subtitle: "A rotated-cut 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-preview", status: "preview" },
+  { id: "fisher", name: "Fisher Cube", subtitle: "A 3×3 shape mod with a 45° rotated internal cut grid.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✧", engine: "shape-preview", status: "preview" },
   { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [2, 2, 3], status: "ready" },
   { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
@@ -381,7 +381,9 @@ async function makePlayer(puzzle, revision) {
       state.player = null;
       $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
       $("engine-tag").classList.add("live");
-      $("viewer-puzzle-code").textContent = puzzle.id === "axis" ? "BODY-DIAGONAL GRID" : "26.565° GRID";
+      $("viewer-puzzle-code").textContent = puzzle.id === "axis"
+        ? "BODY-DIAGONAL GRID"
+        : puzzle.id === "fisher" ? "45° CUT GRID" : "26.565° GRID";
       $("family-tag").textContent = "SHAPE MOD";
       renderMovePad(puzzle);
       updatePuzzleControls(true);
