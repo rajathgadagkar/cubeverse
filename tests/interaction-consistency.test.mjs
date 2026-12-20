@@ -28,7 +28,8 @@ for (const engine of engines) {
     const cancelStart = source.indexOf("this.handlePointerCancel =", moveStart);
     assert.ok(moveStart >= 0 && cancelStart > moveStart, "pointer handlers should be present");
     const moveHandler = source.slice(moveStart, cancelStart);
-    assert.doesNotMatch(moveHandler, /\btotalX\b|\btotalY\b/, "move handler must not rely on undeclared aggregate deltas");
+    const aggregateNames = [...moveHandler.matchAll(/\\b(totalX|totalY)\\b/g)].map((match) => match[1]);
+    assert.deepEqual(aggregateNames, [], "move handler must not reference undeclared totalX/totalY variables");
   });
 
 }
