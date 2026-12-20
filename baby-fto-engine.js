@@ -34,8 +34,6 @@ export class BabyFTORenderer {
       background: "none",
       controlPanel: "none",
       viewerLink: "none",
-      experimentalDragInput: "auto",
-      experimentalMovePressInput: "auto",
     });
 
     this.player.style.width = "100%";
