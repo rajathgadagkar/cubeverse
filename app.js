@@ -1359,7 +1359,7 @@ function renderAlgorithmTrainer() {
   $("trainer-position").textContent = view.total ? view.index + " / " + view.total : "0 / 0";
   $("trainer-progress-fill").style.width = view.percentage + "%";
   $("trainer-current").textContent = view.currentMove || "—";
-  $("trainer-next").textContent = view.nextMove || (view.complete ? "Complete" : "—");
+  $("trainer-next-move").textContent = view.nextMove || (view.complete ? "Complete" : "—");
   $("trainer-explanation").textContent = !view.total
     ? "Load a move sequence to explore it one turn at a time."
     : view.complete ? "Algorithm complete. Rewind, replay, or load another sequence."
