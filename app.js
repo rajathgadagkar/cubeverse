@@ -221,6 +221,12 @@ function interactionCoachCopy(puzzle, mode) {
   if (mode === "orbit") {
     return "Orbit mode is active. Drag anywhere on the puzzle to rotate the camera; use the wheel or trackpad to zoom. Switch back to Turn pieces when you want to manipulate the puzzle.";
   }
+  if (puzzle.engine === "clock") {
+    return "Clock turns are made with the dial, pin-preset and hour-turn controls below the viewer. Use Orbit view or Shift-drag to rotate the physical model; a canvas drag in Turn mode will not accidentally move the camera.";
+  }
+  if (puzzle.engine === "redi") {
+    return "Redi Cube uses corner clicks for its 120° twists. Click a corner in Turn pieces mode; choose Orbit view or Shift-drag to rotate the model without accidentally twisting it.";
+  }
   if (puzzle.engine === "square1") {
     return "Turn pieces mode: drag a top or bottom wedge tangentially around the circle to rotate that layer. Drag the middle equator vertically to perform / when the slash is legal. Hold Shift or choose Orbit to rotate the camera.";
   }
