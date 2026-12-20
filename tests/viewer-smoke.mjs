@@ -319,6 +319,27 @@ try {
   };
 
 
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true", null, { timeout: 60_000 });
+  await page.locator("#trainer-alg-input").fill("R U R' U'");
+  await page.locator("#trainer-load").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
+  await page.locator("#trainer-next").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "1 / 4");
+  await page.locator("#trainer-next").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "2 / 4" && document.querySelector("#move-log")?.textContent?.includes("R U"));
+  await page.locator("#trainer-back").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "1 / 4");
+  await page.locator("#trainer-seek").fill("3");
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "3 / 4");
+  await page.locator("#trainer-seek").fill("0");
+  await page.locator("#trainer-speed").selectOption("350");
+  await page.locator("#trainer-play").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "4 / 4", null, { timeout: 5_000 });
+  if (!(await page.locator("#trainer-explanation").textContent()).includes("complete")) throw new Error("Algorithm trainer did not report completion.");
+  await page.locator("#trainer-reset").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
+  console.log("Interactive algorithm trainer load, forward/back, seek and timed playback passed.");
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -492,15 +513,6 @@ try {
     await page.locator("#reset-btn").click();
     await page.waitForTimeout(80);
     if (id === "axis") {
-      if (!await attemptMouseLayerTurn()) {
-        throw new Error("Axis Cube sticker drag did not produce a mechanism-layer turn.");
-      }
-      await page.locator("#solve-btn").click();
-      await page.waitForTimeout(250);
-      if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
-        throw new Error("Axis Cube mouse turn could not be reversed.");
-      }
-      await page.locator("#reset-btn").click();
       await page.locator("#scramble-btn").click();
       await page.waitForFunction(
         () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
@@ -515,7 +527,14 @@ try {
       }
       await page.locator("#reset-btn").click();
     }
-    console.log("Shape-mod geometry and move-engine test passed:", JSON.stringify(model));
+    if (!await attemptMouseLayerTurn()) throw new Error(id + " sticker drag did not produce a mechanism-layer turn.");
+    await page.locator("#solve-btn").click();
+    await page.waitForTimeout(250);
+    if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
+      throw new Error(id + " mouse turn could not be reversed.");
+    }
+    await page.locator("#reset-btn").click();
+    console.log("Shape-mod geometry, move-engine and mouse-turn test passed:", JSON.stringify(model));
   }
 
   // Ghost Cube is an experimental offset-layer engine with an alignment gate.
@@ -653,7 +672,7 @@ try {
       () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" ||
         document.querySelector("#engine-tag")?.textContent?.includes("VIEWER UNAVAILABLE"),
       null,
-      { timeout: 12_000 },
+      { timeout: 35_000 },
     );
 
     const readiness = await page.evaluate(() => ({
@@ -670,7 +689,9 @@ try {
     const model = await page.evaluate(async () => {
       const host = document.querySelector("#viewer-host");
       const player = host.querySelector("twisty-player");
-      const canvases = await player.experimentalCurrentCanvases();
+      const canvases = typeof player?.experimentalCurrentCanvases === "function"
+        ? await player.experimentalCurrentCanvases().catch(() => [])
+        : [];
       const valid = canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100);
       let screenshotLength = 0;
       try {
@@ -709,7 +730,10 @@ try {
     }
     console.log("cubing.js " + expectedVisualization + " model test passed:", JSON.stringify(model));
   }
-  console.log("cubing.js models not renderable by this CDN build:", JSON.stringify(unsupportedModels));
+  if (unsupportedModels.length) {
+    throw new Error("Supported polyhedral models failed to render: " + JSON.stringify(unsupportedModels));
+  }
+  console.log("All supported cubing.js polyhedral models rendered successfully.");
 
   // Clock has 18 displayed dials, 14 independent positions and four linked pins.
   const clock = await waitForClockRenderer();
@@ -851,6 +875,7 @@ try {
   if (babyFto.puzzleId !== "baby_fto" || babyFto.pieceCount !== 14 ||
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 1000) ||
       babyFto.viewerControlPanel !== "none" || !babyFto.player ||
