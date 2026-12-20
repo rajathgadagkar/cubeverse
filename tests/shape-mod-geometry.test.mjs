@@ -97,6 +97,10 @@ test("shape-mod shell surfaces are completely tiled by coloured stickers", () =>
         .reduce((sum, face) => sum + polygonArea(face), 0);
       assert.ok(Math.abs(area - 9) < 1e-5,
         variant + " " + faceKey + " sticker coverage should be 9 square units; got " + area);
+      const patches = model.pieces.flatMap((piece) => piece.faces)
+        .filter((face) => face.kind === "shell" && face.faceKey === faceKey).length;
+      assert.ok(patches > 1,
+        variant + " " + faceKey + " must be visibly split into separate piece stickers.");
     }
   }
 });
