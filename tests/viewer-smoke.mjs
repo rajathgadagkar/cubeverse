@@ -191,7 +191,7 @@ try {
   }
 
   // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
-  for (const id of ["axis", "windmill"]) {
+  for (const id of ["axis", "windmill", "fisher"]) {
     const model = await waitForShapeMod(id);
     if (model.pieceCount < 24 || model.pieceCount > 27 ||
         Math.abs(model.volume - 27) > 1e-5 ||
@@ -235,17 +235,13 @@ try {
     console.log("Shape-mod geometry and move-engine test passed:", JSON.stringify(model));
   }
 
-  // Fisher and Ghost remain clearly labelled concept previews.
-  for (const id of ["fisher", "ghost"]) {
-    const preview = await waitForLocalRenderer(id);
-    if (preview.variant !== id || !preview.status?.includes("3D PREVIEW")) {
-      throw new Error("Unfinished shape-mod preview was incorrectly marked interactive: " + JSON.stringify(preview));
-    }
-    if (!await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
-      throw new Error("Preview-only model exposed move controls: " + id);
-    }
+  // Ghost remains a clearly labelled concept preview.
+  const ghostPreview = await waitForLocalRenderer("ghost");
+  if (ghostPreview.variant !== "ghost" || !ghostPreview.status?.includes("3D PREVIEW") ||
+      !await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
+    throw new Error("Ghost Cube was incorrectly marked as an interactive engine.");
   }
-  console.log("Fisher/Ghost preview labels verified.");
+  console.log("Ghost preview label verified.");
 
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingModels = [
