@@ -785,8 +785,6 @@ async function makePlayer(puzzle, revision) {
         background: "none",
         controlPanel: "none",
         viewerLink: "none",
-        experimentalDragInput: "auto",
-        experimentalMovePressInput: "auto",
       });
       player.style.width = "100%";
       player.style.height = "100%";
