@@ -153,6 +153,8 @@ try {
         pieceCount: Number(host.dataset.shapePieceCount),
         volume: Number(host.dataset.shapeVolume),
         geometry: host.dataset.shapeGeometry,
+        stickerInset: Number(host.dataset.shapeStickerInset),
+        surfacePatchCounts: JSON.parse(host.dataset.shapeSurfacePatchCounts || "{}"),
         width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
         height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
         status: document.querySelector("#engine-tag")?.textContent ?? null,
@@ -461,6 +463,21 @@ try {
     null,
     { timeout: 30_000 },
   );
+  const mirrorGeometry = await page.evaluate(() => {
+    const host = document.querySelector("#viewer-host");
+    const widths = (host.dataset.mirrorLayerWidths || "").split(",").map(Number);
+    const centres = (host.dataset.mirrorLayerCentres || "").split(",").map(Number);
+    return {
+      widths, centres,
+      gaps: widths.slice(0, -1).map((width, index) =>
+        centres[index + 1] - centres[index] - (width + widths[index + 1]) / 2
+      ),
+    };
+  });
+  if (mirrorGeometry.widths.join(",") !== "0.68,1.22,0.68" ||
+      mirrorGeometry.gaps.some((gap) => gap < 0 || gap > 0.05)) {
+    throw new Error("Mirror Cube physical piece widths should meet with narrow, consistent seams: " + JSON.stringify(mirrorGeometry));
+  }
   await page.locator('[data-move="R"]').click();
   await page.waitForTimeout(220);
   if (!(await page.locator("#move-log").textContent()).includes("R")) {
@@ -500,7 +517,8 @@ try {
   for (const id of ["axis", "windmill", "fisher"]) {
     const model = await waitForShapeMod(id);
     if (model.rendererOutputKind !== "webgl-frame" || model.mouseTurnMode !== "face-drag" || model.pickableStickers < 1 || model.pieceCount < 24 || model.pieceCount > 27 ||
-        Math.abs(model.volume - 27) > 1e-5 ||
+        Math.abs(model.volume - 27) > 1e-5 || model.stickerInset !== 0.9 ||
+        Object.values(model.surfacePatchCounts).length !== 6 || Object.values(model.surfacePatchCounts).some((count) => count < 2) ||
         model.geometry !== "convex-cut-partition" ||
         model.width < 200 || model.height < 200 ||
         !model.status?.includes("SHAPE-MOD ENGINE READY")) {
@@ -538,7 +556,10 @@ try {
       }
       await page.locator("#reset-btn").click();
     }
-    if (!await attemptMouseLayerTurn()) throw new Error(id + " sticker drag did not produce a mechanism-layer turn.");
+    const shapeDrag = await attemptMouseLayerTurn();
+    if (!shapeDrag || shapeDrag.axis !== shapeDrag.moveAxis || Number(shapeDrag.alignment) < 0.2) {
+      throw new Error(id + " sticker drag did not follow the best-aligned mechanism layer: " + JSON.stringify(shapeDrag));
+    }
     await page.locator("#solve-btn").click();
     await page.waitForTimeout(250);
     if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
