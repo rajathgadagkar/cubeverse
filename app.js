@@ -997,6 +997,8 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
       host.dataset.rendererOutputKind = renderResult.kind;
+      host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
+      host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
