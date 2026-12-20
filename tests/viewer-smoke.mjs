@@ -117,6 +117,7 @@ try {
       const canvas = host.querySelector('canvas[data-engine="three.js"]');
       return {
         renderer: host.dataset.renderer,
+        rendererOutputKind: host.dataset.rendererOutputKind,
         variant: host.dataset.engineVariant,
         puzzle: canvas?.dataset.puzzle,
         dimensions: host.dataset.cubeDimensions,
@@ -146,6 +147,7 @@ try {
       const canvas = host.querySelector('canvas[data-engine="three.js-shape-mod"]');
       return {
         variant: host.dataset.engineVariant,
+        rendererOutputKind: host.dataset.rendererOutputKind,
         mouseTurnMode: host.dataset.mouseTurnMode,
         pickableStickers: Number(host.dataset.shapePickableStickerCount),
         pieceCount: Number(host.dataset.shapePieceCount),
@@ -299,6 +301,7 @@ try {
         : [];
       return {
         puzzleId: host.dataset.puzzleId,
+        rendererOutputKind: host.dataset.rendererOutputKind,
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
         pieceCount: Number(host.dataset.babyFtoPieceCount),
@@ -327,7 +330,6 @@ try {
     null,
     { timeout: 60_000 },
   );
-  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true", null, { timeout: 60_000 });
   await page.locator("#trainer-alg-input").fill("R U R' U'");
   await page.locator("#trainer-load").click();
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
@@ -378,7 +380,7 @@ try {
       status: document.querySelector("#engine-tag")?.textContent ?? null,
     };
   });
-  if (cube.puzzle !== "3x3x3" || cube.cubies !== 27 || cube.stickers !== 54 ||
+  if (cube.rendererOutputKind !== "webgl-frame" || cube.puzzle !== "3x3x3" || cube.cubies !== 27 || cube.stickers !== 54 ||
       cube.width < 200 || cube.height < 200 || cube.saturatedPixels < 100 || cube.colorBuckets < 5 ||
       !cube.status?.includes("NXN ENGINE READY")) {
     throw new Error("The 3×3 cube is not visibly rendered: " + JSON.stringify(cube));
@@ -491,7 +493,7 @@ try {
   // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
   for (const id of ["axis", "windmill", "fisher"]) {
     const model = await waitForShapeMod(id);
-    if (model.mouseTurnMode !== "face-drag" || model.pickableStickers < 1 || model.pieceCount < 24 || model.pieceCount > 27 ||
+    if (model.rendererOutputKind !== "webgl-frame" || model.mouseTurnMode !== "face-drag" || model.pickableStickers < 1 || model.pieceCount < 24 || model.pieceCount > 27 ||
         Math.abs(model.volume - 27) > 1e-5 ||
         model.geometry !== "convex-cut-partition" ||
         model.width < 200 || model.height < 200 ||
@@ -714,6 +716,7 @@ try {
       }
       return {
         puzzle: host.dataset.puzzleId,
+        rendererOutputKind: host.dataset.rendererOutputKind,
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
@@ -723,7 +726,7 @@ try {
         status: document.querySelector("#engine-tag")?.textContent ?? null,
       };
     });
-    if (model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
+    if (!["canvas", "screenshot"].includes(model.rendererOutputKind) || model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||
@@ -876,7 +879,7 @@ try {
   const babyFto = await waitForBabyFTORenderer();
   if (babyFto.puzzleId !== "baby_fto" || babyFto.pieceCount !== 14 ||
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
-      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) || babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
