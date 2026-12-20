@@ -66,7 +66,7 @@ test("Square-1 layer turns rotate only across complete piece boundaries", () => 
 
 test("layer turns are transactional and preserve all sixteen piece identities", () => {
   const state = createSolvedSquare1State();
-  assert.throws(() => applySquare1Pair(state, 1, 2), /split a piece/);
+  assert.throws(() => applySquare1Pair(state, 2, 0), /split a piece/);
   assert.deepEqual(state, createSolvedSquare1State());
   const turned = applySquare1Pair(state, 1, 0);
   assert.deepEqual(turned.top, ["4", "A", "1", "B", "2", "C", "3", "D"]);
