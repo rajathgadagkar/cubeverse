@@ -495,8 +495,12 @@ export class CubeRenderer {
     const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
     const positiveTangent = turnAxis.cross(radial).normalize();
     if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
-    const positiveRotation = dragWorld.dot(positiveTangent) > 0;
+    const dragDot = dragWorld.dot(positiveTangent);
+    const positiveRotation = dragDot > 0;
     const prime = positiveRotation === (side > 0);
+    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axis.index];
+    this.host.dataset.mouseLastSelectedLayer = String(coordinate);
+    this.host.dataset.mouseLastDragDot = dragDot.toFixed(4);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
 
@@ -616,6 +620,15 @@ export class CubeRenderer {
     delete this.host.dataset.cubieCount;
     delete this.host.dataset.stickerCount;
     delete this.host.dataset.engineVariant;
+    delete this.host.dataset.mirrorLayerWidths;
+    delete this.host.dataset.mirrorLayerCentres;
+    delete this.host.dataset.mouseLastPointerPick;
+    delete this.host.dataset.mouseLastPickedGrid;
+    delete this.host.dataset.mouseLastPickedNormal;
+    delete this.host.dataset.mouseLastSelectedAxis;
+    delete this.host.dataset.mouseLastSelectedLayer;
+    delete this.host.dataset.mouseLastDragDot;
+    delete this.host.dataset.mouseLastGeneratedMove;
     delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
