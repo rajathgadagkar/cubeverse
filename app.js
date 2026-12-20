@@ -805,7 +805,11 @@ function setAlgorithm(algorithm, options = {}) {
 
 function updateHistory() {
   const algorithm = state.history.join(" ");
-  const moves = state.cubeRenderer ? state.history.length : countMoves(algorithm);
+  const moves = state.cubeRenderer
+    ? currentPuzzle().engine === "clock"
+      ? state.history.filter((token) => token !== "y2").length
+      : state.history.length
+    : countMoves(algorithm);
   $("scramble-text").textContent = algorithm || "No moves yet. Choose Scramble or add a move.";
   $("move-count").textContent = moves + (moves === 1 ? " MOVE" : " MOVES");
   $("move-log").textContent = algorithm || "Your moves will appear here.";
@@ -819,9 +823,9 @@ function applyMove(move) {
     state.cubeRenderer.applyMove(move);
     state.history.push(move);
     state.solutionApplied = false;
-    state.sessionMoves += 1;
     updateHistory();
     if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+    if (!(currentPuzzle().engine === "clock" && move === "y2")) state.sessionMoves += 1;
     renderProgress();
   } catch (error) {
     toast("Move not supported for this cube: " + error.message);
@@ -832,7 +836,8 @@ async function scramble() {
   const puzzle = currentPuzzle();
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
-    puzzle.engine === "ghost" || puzzle.engine === "square1" || Boolean(puzzle.event);
+    puzzle.engine === "ghost" || puzzle.engine === "square1" ||
+    puzzle.engine === "clock" || Boolean(puzzle.event);
   if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
@@ -871,8 +876,11 @@ async function scramble() {
       state.history = tokens;
       state.solutionApplied = false;
       state.cubeRenderer.setAlgorithm(tokens);
-      state.sessionMoves += tokens.length;
+      state.sessionMoves += puzzle.engine === "clock"
+        ? tokens.filter((token) => token !== "y2").length
+        : tokens.length;
       updateHistory();
+      if (puzzle.engine === "clock") renderMovePad(puzzle);
       renderProgress();
       toast(puzzle.engine === "clock"
         ? usedOfficialClockScramble
@@ -992,8 +1000,11 @@ async function applyCustom() {
         }
       }
       state.solutionApplied = false;
-      state.sessionMoves += tokens.length;
+      state.sessionMoves += currentPuzzle().engine === "clock"
+        ? tokens.filter((token) => token !== "y2").length
+        : tokens.length;
       updateHistory();
+      if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       renderProgress();
       $("alg-input").value = "";
     } catch (error) {
