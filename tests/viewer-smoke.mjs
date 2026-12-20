@@ -169,7 +169,28 @@ try {
     { id: "cuboid334", dimensions: "3x3x4", cubies: 36, stickers: 66, quarter: "F", forbidden: "R" },
   ];
   for (const expected of cuboidCases) {
-    const cuboid = await waitForLocalRe  // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
+    const cuboid = await waitForLocalRenderer(expected.id);
+    if (cuboid.dimensions !== expected.dimensions ||
+        cuboid.cubies !== expected.cubies ||
+        cuboid.stickers !== expected.stickers ||
+        cuboid.width < 200 || cuboid.height < 200) {
+      throw new Error("Cuboid geometry is incorrect: " + JSON.stringify({ expected, cuboid }));
+    }
+    if (!(await page.locator('[data-move="' + expected.quarter + '"]').count())) {
+      throw new Error("Expected legal quarter-turn button is missing for " + expected.id);
+    }
+    if (await page.locator('[data-move="' + expected.forbidden + '"]').count()) {
+      throw new Error("An illegal cuboid quarter turn was exposed for " + expected.id);
+    }
+    await page.locator('[data-move="' + expected.forbidden + '2"]').click();
+    await page.waitForTimeout(220);
+    if (!(await page.locator("#move-log").textContent()).includes(expected.forbidden + "2")) {
+      throw new Error("Cuboid half-turn did not update move history for " + expected.id);
+    }
+    console.log("Cuboid model and legal-turn test passed:", JSON.stringify(cuboid));
+  }
+
+  // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
   for (const id of ["axis", "windmill"]) {
     const model = await waitForShapeMod(id);
     if (model.pieceCount < 24 || model.pieceCount > 27 ||
@@ -210,27 +231,6 @@ try {
     }
   }
   console.log("Fisher/Ghost preview labels verified.");
- + expected.id);
-    }
-    await page.locator('[data-move="' + expected.forbidden + '2"]').click();
-    await page.waitForTimeout(220);
-    if (!(await page.locator("#move-log").textContent()).includes(expected.forbidden + "2")) {
-      throw new Error("Cuboid half-turn did not update move history for " + expected.id);
-    }
-    console.log("Cuboid model and legal-turn test passed:", JSON.stringify(cuboid));
-  }
-
-  // Shape-mod concept previews must render, but must not pretend to have move engines.
-  for (const id of ["axis", "windmill", "fisher", "ghost"]) {
-    const preview = await waitForLocalRenderer(id);
-    if (preview.variant !== id || !preview.status?.includes("3D PREVIEW")) {
-      throw new Error("Shape-mod preview did not initialise accurately: " + JSON.stringify(preview));
-    }
-    if (!await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
-      throw new Error("Shape preview was incorrectly presented as an interactive move engine: " + id);
-    }
-  }
-  console.log("Shape-mod preview tests passed.");
 
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingModels = [
