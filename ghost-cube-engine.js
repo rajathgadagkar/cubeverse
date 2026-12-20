@@ -1,6 +1,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
 import { parseCubeMove } from "./cube-notation.js";
 import { buildGhostCubeGeometry, getGhostCubeInitialOffsets } from "./ghost-cube-geometry.js";
+import { resolveCubeLayerDragToken } from "./turn-input.js";
 
 const FACE_TURN_RE = /^([RLFBMS])([2']?)$/;
 const LAYER_TURN_RE = /^(U45|E30|E60|D90)([']?)$/;
