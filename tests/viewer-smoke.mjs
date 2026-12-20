@@ -371,6 +371,7 @@ try {
     }
     return {
       puzzle: canvas.dataset.puzzle,
+      rendererOutputKind: host.dataset.rendererOutputKind,
       cubies: Number(host.dataset.cubieCount),
       stickers: Number(host.dataset.stickerCount),
       width: Math.round(canvas.getBoundingClientRect().width),
