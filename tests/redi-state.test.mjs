@@ -119,8 +119,8 @@ test("corner labels, numeric aliases and 120/240 degree suffixes are parsed", ()
     ["DRB", "ULF", "URF'"],
   );
   assert.throws(() => parseRediAlgorithm("URF3"), /Redi corner notation/);
-  assert.throws(() => parseRediAlgorithm("UR"), /one vertical/);
-  assert.throws(() => parseRediAlgorithm("XYZ"), /one vertical/);
+  assert.throws(() => parseRediAlgorithm("UR"), /Redi corner notation/);
+  assert.throws(() => parseRediAlgorithm("XYZ"), /Redi corner notation/);
 });
 
 test("an algorithm followed by its inverse restores the exact Redi state", () => {
