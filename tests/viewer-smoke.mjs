@@ -167,6 +167,87 @@ try {
     }
     return false;
   };
+  const attemptSquare1LayerDrag = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js-square1"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const fractions = [
+      [0.30, 0.30], [0.40, 0.30], [0.50, 0.30], [0.60, 0.30], [0.70, 0.30],
+      [0.28, 0.42], [0.38, 0.42], [0.50, 0.42], [0.62, 0.42], [0.72, 0.42],
+      [0.30, 0.58], [0.40, 0.58], [0.50, 0.58], [0.60, 0.58], [0.70, 0.58],
+    ];
+    for (const [fx, fy] of fractions) {
+      await page.locator("#reset-btn").click();
+      await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 34, y, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(240);
+      const result = await page.locator("#viewer-host").evaluate((host) => ({
+        picked: host.dataset.mouseLastPointerPick === "picked",
+        kind: host.dataset.mouseLastPickedKind || "",
+        layer: host.dataset.mouseLastPickedLayer || "",
+        move: host.dataset.mouseLastGeneratedMove || "",
+      }));
+      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+    }
+    return false;
+  };
+
+  const attemptGhostLayerDrag = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js-ghost-cube"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const fractions = [
+      [0.25, 0.25], [0.40, 0.25], [0.55, 0.25], [0.70, 0.25],
+      [0.25, 0.40], [0.40, 0.40], [0.55, 0.40], [0.70, 0.40],
+      [0.25, 0.55], [0.40, 0.55], [0.55, 0.55], [0.70, 0.55],
+      [0.25, 0.70], [0.40, 0.70], [0.55, 0.70], [0.70, 0.70],
+    ];
+    for (const [fx, fy] of fractions) {
+      await page.locator("#reset-btn").click();
+      await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 32, y + 4, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(240);
+      const result = await page.locator("#viewer-host").evaluate((host) => ({
+        picked: host.dataset.mouseLastPointerPick === "picked",
+        layer: Number(host.dataset.mouseLastPickedLayer),
+        move: host.dataset.mouseLastGeneratedMove || "",
+        alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+      }));
+      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+    }
+    return false;
+  };
+
+  const verifyOrbitMode = async (canvasLocator) => {
+    await page.locator("#interaction-orbit").click();
+    const before = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const bounds = await canvasLocator.boundingBox();
+    if (!bounds) return false;
+    const x = bounds.x + bounds.width * 0.5;
+    const y = bounds.y + bounds.height * 0.5;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 24, y + 18, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const after = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const mode = await page.locator("#viewer-host").getAttribute("data-interaction-mode");
+    await page.locator("#interaction-turn").click();
+    return after > before && mode === "orbit";
+  };
+
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
@@ -417,7 +498,13 @@ try {
   if (!(await page.locator("#trainer-explanation").textContent()).includes("complete")) throw new Error("Algorithm trainer did not report completion.");
   await page.locator("#trainer-reset").click();
   await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 4");
-  console.log("Interactive algorithm trainer load, forward/back, seek and timed playback passed.");
+  if (!await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js"]').first())) {
+    throw new Error("3×3 Orbit mode did not rotate the camera independently of puzzle turns.");
+  }
+  if (await page.locator("#interaction-coach-status").textContent() !== "TURN PIECES") {
+    throw new Error("Interaction Coach did not return to Turn pieces mode.");
+  }
+  console.log("Interactive algorithm trainer and explicit Turn/Orbit mouse modes passed.");
 
   // The analysis lab compares notation cost and expands each token into a layer/direction description.
   await page.locator("#analysis-compare").click();
@@ -497,6 +584,30 @@ try {
   await page.locator("#reset-btn").click();
   await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
   console.log("Top-face drag maps to the picked top layer:", JSON.stringify(topLayerDrag));
+
+  // Mirror Cube keeps its variable physical layer widths but uses a near-full sticker inset.
+  await page.locator('[data-puzzle="mirror"]').click();
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
+    document.querySelector("#viewer-host")?.dataset.engineVariant === "mirror");
+  const mirrorFit = await page.locator("#viewer-host").evaluate((host) => ({
+    inset: Number(host.dataset.mirrorStickerInset),
+    widths: (host.dataset.mirrorLayerWidths || "").split(",").map(Number),
+    centres: (host.dataset.mirrorLayerCentres || "").split(",").map(Number),
+  }));
+  if (mirrorFit.inset !== 0.94 || mirrorFit.widths.join(",") !== "0.68,1.22,0.68" ||
+      mirrorFit.centres.join(",") !== "-0.97,0,0.97") {
+    throw new Error("Mirror Cube piece dimensions or sticker coverage are incorrect: " + JSON.stringify(mirrorFit));
+  }
+  if (!await attemptMouseLayerTurn()) {
+    throw new Error("Mirror Cube mouse drag did not turn the selected metallic layer.");
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForTimeout(250);
+  if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
+    throw new Error("Mirror Cube drag-generated move could not be reversed.");
+  }
+  await page.locator("#reset-btn").click();
+  console.log("Mirror Cube dimension, sticker coverage and mouse-turn tests passed:", JSON.stringify(mirrorFit));
 
   await page.locator("#wide-face").selectOption("R");
   await page.locator("#wide-width").selectOption("2");
@@ -674,6 +785,16 @@ try {
 
   // Ghost Cube is an experimental offset-layer engine with an alignment gate.
   const ghost = await waitForGhostRenderer();
+  const ghostDrag = await attemptGhostLayerDrag();
+  if (!ghostDrag || !ghostDrag.picked ||
+      !["U45", "E30", "D90"].includes(ghostDrag.move.replace(/'/g, "")) ||
+      Number.isNaN(ghostDrag.layer) ||
+      (ghostDrag.layer === 2 && !ghostDrag.move.startsWith("U45")) ||
+      (ghostDrag.layer === 1 && !ghostDrag.move.startsWith("E30")) ||
+      (ghostDrag.layer === 0 && !ghostDrag.move.startsWith("D90"))) {
+    throw new Error("Ghost Cube drag must follow the picked offset layer and its rotational tangent: " + JSON.stringify(ghostDrag));
+  }
+  await page.locator("#reset-btn").click();
   if (ghost.mouseTurnMode !== "face-drag" || ghost.pieceCount !== 27 || Math.abs(ghost.volume - 27) > 1e-5 ||
       ghost.geometry !== "offset-layer-convex-clipping" || ghost.aligned ||
       ghost.offsets !== "U:45,E:30,D:90" || ghost.width < 200 || ghost.height < 200 ||
@@ -730,7 +851,7 @@ try {
   if (await page.locator("#viewer-host").getAttribute("data-ghost-offsets") !== "U:45,E:30,D:90") {
     throw new Error("Ghost Cube reset did not restore its initial offset state.");
   }
-  console.log("Ghost Cube experimental geometry, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify(ghost));
+  console.log("Ghost Cube layer-specific mouse drag, offset logic, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify({ ghost, ghostDrag }));
 
     // Square-1: sixteen sector pieces, legal 30-degree turns and a gated slash.
   const square1 = await waitForSquare1Renderer();
@@ -774,6 +895,26 @@ try {
     { timeout: 5_000 },
   );
   await page.locator("#reset-btn").click();
+
+  const square1Drag = await attemptSquare1LayerDrag();
+  if (!square1Drag || !square1Drag.picked || !["top", "bottom"].includes(square1Drag.layer) ||
+      !/^\\(([-+]?\\d+),0\\)$|^\\(0,([-+]?\\d+)\\)$/.test(square1Drag.move)) {
+    throw new Error("Square-1 sticker drag must rotate the picked top or bottom wedge layer: " + JSON.stringify(square1Drag));
+  }
+  if (square1Drag.layer === "top" && !/^\\((-?[1-6]),0\\)$/.test(square1Drag.move)) {
+    throw new Error("Square-1 top wedge did not generate a top-layer rotation: " + JSON.stringify(square1Drag));
+  }
+  if (square1Drag.layer === "bottom" && !/^\\(0,(-?[1-6])\\)$/.test(square1Drag.move)) {
+    throw new Error("Square-1 bottom wedge did not generate a bottom-layer rotation: " + JSON.stringify(square1Drag));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.square1CubeShape === "true" &&
+    document.querySelector("#viewer-host")?.dataset.square1Equator === "square", null, { timeout: 5_000 });
+  await page.locator("#reset-btn").click();
+  if (!await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-square1"]').first())) {
+    throw new Error("Square-1 Orbit mode did not rotate its camera.");
+  }
+  console.log("Square-1 drag-to-turn, inverse, and orbit mode tests passed:", JSON.stringify(square1Drag));
 
   await page.locator("#scramble-btn").click();
   await page.waitForFunction(
@@ -853,19 +994,26 @@ try {
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
         screenshotLength,
+        dragInput: player?.experimentalDragInput ?? null,
         status: document.querySelector("#engine-tag")?.textContent ?? null,
       };
     });
     if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
-        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
+        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" ||
+        model.dragInput !== "auto" || model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||
         !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
-    console.log("cubing.js " + expectedVisualization + " model test passed:", JSON.stringify(model));
+    if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
+      throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
+    }
+    const playerDragInput = await page.locator("#viewer-host twisty-player").evaluate((player) => player.experimentalDragInput);
+    if (playerDragInput !== "auto") throw new Error(id + " did not restore native drag-to-turn input after Orbit mode.");
+    console.log("cubing.js " + expectedVisualization + " Turn/Orbit input test passed:", JSON.stringify(model));
   }
   if (unsupportedModels.length) {
     throw new Error("Supported polyhedral models failed to render: " + JSON.stringify(unsupportedModels));
