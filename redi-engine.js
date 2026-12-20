@@ -281,11 +281,12 @@ export class RediCubeRenderer {
 
   setAlgorithm(algorithm) {
     const tokens = this.parseAlgorithmFromSolved(algorithm);
+    this.dragState = null;
+    this.cancelActiveMove();
     let next = createSolvedRediState();
     for (const token of tokens) next = applyRediMove(next, token);
     this.state = next;
     this.moveQueue = [];
-    this.activeMove = null;
     this.syncTransforms();
     this.publishState();
   }
@@ -295,9 +296,10 @@ export class RediCubeRenderer {
   }
 
   reset() {
+    this.dragState = null;
+    this.cancelActiveMove();
     this.state = createSolvedRediState();
     this.moveQueue = [];
-    this.activeMove = null;
     this.syncTransforms();
     this.publishState();
   }
@@ -407,6 +409,20 @@ export class RediCubeRenderer {
     this.activeMove.pivot.quaternion.identity().slerp(this.activeMove.targetQuaternion, progress).normalize();
   }
 
+  cancelActiveMove() {
+    if (!this.activeMove) return;
+    const { pivot, movingPieces } = this.activeMove;
+    // A turn animation temporarily reparents the corner and its three incident
+    // edges under a rotating pivot. Reparent before dropping the active move,
+    // otherwise a reset/algorithm replacement leaves the pieces trapped there.
+    for (const piece of movingPieces) {
+      pivot.remove(piece);
+      this.root.add(piece);
+    }
+    this.root.remove(pivot);
+    this.activeMove = null;
+  }
+
   finishActiveMove() {
     if (!this.activeMove) return;
     const { pivot, movingPieces, nextState } = this.activeMove;
@@ -442,7 +458,9 @@ export class RediCubeRenderer {
   }
 
   applyCornerFromPointer(event) {
+    if (this.activeMove || this.moveQueue.length) return false;
     const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     this.camera.updateMatrixWorld(true);
@@ -502,6 +520,12 @@ export class RediCubeRenderer {
       canvas.releasePointerCapture?.(event.pointerId);
       if (mode === "corner-click" && !moved) this.applyCornerFromPointer(event);
     };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      delete this.host.dataset.mouseLastCornerMove;
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
     this.handleWheel = (event) => {
       event.preventDefault();
       this.distance = Math.max(4.5, Math.min(13, this.distance * Math.exp(event.deltaY * 0.001)));
@@ -510,7 +534,7 @@ export class RediCubeRenderer {
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
@@ -538,6 +562,7 @@ export class RediCubeRenderer {
 
   dispose() {
     if (this.disposed) return;
+    this.cancelActiveMove();
     this.disposed = true;
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
@@ -545,7 +570,7 @@ export class RediCubeRenderer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.root.traverse((child) => {
