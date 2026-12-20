@@ -13,7 +13,7 @@ function dot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-for (const variant of ["axis", "windmill"]) {
+for (const variant of ["axis", "windmill", "fisher"]) {
   test(variant + " builds a complete, non-overlapping convex partition of a 3×3 shell", () => {
     const model = buildShapeModGeometry(variant);
     assert.ok(model.pieceCount >= 24 && model.pieceCount <= 27,
@@ -60,6 +60,14 @@ test("Windmill Cube preserves its vertical turning axis and tilts side axes", ()
   assert.ok(Math.abs(basis[2][1]) < 1e-10);
   assert.ok(Math.abs(basis[0][2]) > 0.1);
   assert.ok(Math.abs(basis[2][0]) > 0.1);
+});
+
+test("Fisher Cube uses a 45-degree vertical turning frame", () => {
+  const { basis } = buildShapeModGeometry("fisher");
+  const expected = Math.SQRT1_2;
+  assert.ok(Math.abs(basis[0][0] - expected) < 1e-8);
+  assert.ok(Math.abs(basis[0][2] + expected) < 1e-8);
+  assert.deepEqual(basis[1], [0, 1, 0]);
 });
 
 test("unknown shape-mod variants and invalid shell dimensions are rejected", () => {
