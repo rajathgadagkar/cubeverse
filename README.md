@@ -42,10 +42,14 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 
 - **Interactive 3D studio:** orbit, zoom, and reset the view.
 - **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences, including WCA Clock notation.
-- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Clock where the connected scramble library supports it; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
+
+## Baby FTO engine
+
+Baby FTO is the two-layer Face-Turning Octahedron, also known as the Skewb Diamond. It has six corner pieces and eight triangular face-centre pieces, with four independent 120° face-turn axes. Opposite-face turns are redundant, so Cubeverse exposes the four fixed-face turns `L`, `R`, `D`, and `B`, each with an inverse. The renderer and piece transformations use cubing.js's dedicated `baby_fto` PuzzleGeometry definition (the Skewb Diamond geometry), not the standard three-layer FTO model. Cubeverse adds its own move validation, face controls, move history, algorithm entry, inverse playback, reset and random-state scramble integration via the `baby_fto` event.
 
 ## Redi Cube engine
 
@@ -165,6 +169,7 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
+- [x] Baby FTO / Skewb Diamond dedicated two-layer puzzle model, legal four-axis move controls and random-state scrambles.
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
