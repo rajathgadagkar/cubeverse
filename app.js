@@ -804,6 +804,8 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
       host.dataset.puzzleId = puzzle.viewer;
+      host.dataset.viewerControlPanel = "none";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
