@@ -42,6 +42,31 @@
 .move-pad-actions .btn{flex:1}
 .move-pad-toolbox .move-pad-section-title:nth-of-type(2){margin-top:6px}
 @media(max-width:430px){.move-pad-toolbox{grid-template-columns:1fr}.move-pad-actions .btn{min-width:70px}}
+
+.algorithm-trainer{margin-top:16px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.trainer-heading{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-bottom:11px}
+.trainer-heading h3{font:600 15px "Space Grotesk";margin:3px 0 0;letter-spacing:-.03em}
+.trainer-source{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,.65fr) auto;gap:6px}
+.trainer-source input,.trainer-source select,.trainer-speed-label select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface);color:var(--text);font:11px "DM Mono"}
+.trainer-progress{margin-top:12px}
+.trainer-progress-label{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-bottom:6px}
+.trainer-progress-label strong{font:11px "DM Mono";color:var(--text)}
+.trainer-progress-track{height:5px;border-radius:8px;background:var(--surface3);overflow:hidden}
+.trainer-progress-track span{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+#trainer-seek{width:100%;margin:8px 0 0;accent-color:var(--blue)}
+.trainer-move-readout{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.trainer-move-readout>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.trainer-move-readout span{font-size:9px;color:var(--subtle);text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+.trainer-move-readout strong{font:16px "DM Mono";color:var(--blue2)}
+.trainer-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px}
+.trainer-speed-label{display:flex;align-items:center;gap:5px;margin-left:auto;color:var(--muted);font-size:10px}
+.trainer-speed-label select{padding:6px}
+.trainer-repeat{display:inline-flex;align-items:center;gap:6px;margin-top:9px;color:var(--muted);font-size:10px}
+.trainer-repeat input{accent-color:var(--blue)}
+.trainer-explanation{margin:9px 0 0;padding:10px;border-radius:8px;background:var(--surface);color:var(--muted);font-size:11px;line-height:1.55;min-height:38px}
+@media(max-width:520px){.trainer-source{grid-template-columns:1fr}.trainer-speed-label{margin-left:0}.trainer-move-readout>div{align-items:flex-start;flex-direction:column}}
+
+.status-dot.error{background:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 15%,transparent)}
 </style>
 </head>
 <body>
@@ -86,6 +111,40 @@
     <div class="scramble-box"><div class="scramble-head"><span class="tiny">Current algorithm / scramble</span><span id="move-count" class="count">0 MOVES</span></div><div class="scramble-text" id="scramble-text">Choose Scramble to get started.</div></div>
     <div class="move-pad"><div class="panel-head"><h3>Quick move pad</h3><span class="count">KEYBOARD: R U F L D B</span></div><div class="move-grid" id="move-grid"></div></div>
     <div style="margin-top:13px"><div class="panel-head"><h3>Try an algorithm</h3><span class="count">SIGN NOTATION</span></div><div class="algorithm-input"><input id="alg-input" type="text" placeholder="e.g. R U R' U'"><button class="btn small" id="apply-alg">Apply</button></div></div>
+    <section class="algorithm-trainer" id="algorithm-trainer" aria-label="Interactive algorithm trainer">
+      <div class="trainer-heading"><div><div class="tiny">Learn by doing</div><h3>Interactive Algorithm Trainer</h3></div><span class="tag">STEP PLAYBACK</span></div>
+      <div class="trainer-source">
+        <input id="trainer-alg-input" type="text" aria-label="Algorithm for guided practice" placeholder="Enter moves, e.g. R U R' U'">
+        <select id="trainer-example" aria-label="Choose a sample algorithm">
+          <option value="">Sample algorithms</option>
+          <option value="R U R' U'">Sexy move · R U R' U'</option>
+          <option value="F R U R' U' F'">Yellow cross · F R U R' U' F'</option>
+          <option value="R U R' U R U2 R'">Sune · R U R' U R U2 R'</option>
+          <option value="M' U M' U M' U M' U">M-slice pattern</option>
+        </select>
+        <button class="btn primary small" id="trainer-load" disabled>Load</button>
+      </div>
+      <div class="trainer-progress">
+        <div class="trainer-progress-label"><span>Algorithm progress</span><strong id="trainer-position">0 / 0</strong></div>
+        <div class="trainer-progress-track"><span id="trainer-progress-fill"></span></div>
+        <input id="trainer-seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Seek algorithm step">
+      </div>
+      <div class="trainer-move-readout">
+        <div><span>Last applied</span><strong id="trainer-current">—</strong></div>
+        <div><span>Next move</span><strong id="trainer-next-move">—</strong></div>
+      </div>
+      <div class="trainer-controls">
+        <button class="btn small" id="trainer-back" disabled>Step back</button>
+        <button class="btn primary small" id="trainer-play" disabled>Play</button>
+        <button class="btn small" id="trainer-next" disabled>Step forward</button>
+        <button class="btn quiet small" id="trainer-reset" disabled>Restart</button>
+        <label class="trainer-speed-label">Speed
+          <select id="trainer-speed"><option value="1200">Slow</option><option value="800">Normal</option><option value="650" selected>Fast</option><option value="350">Very fast</option></select>
+        </label>
+      </div>
+      <label class="trainer-repeat"><input id="trainer-repeat" type="checkbox"><span>Loop playback</span></label>
+      <p id="trainer-explanation" class="trainer-explanation" aria-live="polite">Load a move sequence to explore it one turn at a time.</p>
+    </section>
   </section>
 
   <aside class="right-col">

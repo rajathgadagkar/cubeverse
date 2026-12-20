@@ -10,6 +10,12 @@ import {
   generateRandomMoveScramble,
   generateRandomCuboidScramble,
 } from "./cube-notation.js";
+import {
+  createAlgorithmTimeline,
+  getAlgorithmTimelineState,
+  seekAlgorithmTimeline,
+  stepAlgorithmTimeline,
+} from "./algorithm-trainer.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -164,6 +170,7 @@ const state = {
   inspectionPenaltyMs: 0,
   solutionApplied: false,
   pendingLessonAlgorithm: null,
+  trainer: { timeline: null, playing: false, timer: null, speedMs: 650, repeat: false },
 };
 
 let viewerModulePromise = null;
@@ -275,8 +282,8 @@ function renderCatalog() {
   $("catalog-list").innerHTML = list.map((puzzle) =>
     '<button class="puzzle-item ' + (puzzle.id === state.selected ? "active" : "") + '" data-puzzle="' + puzzle.id + '">' +
     '<span class="puzzle-glyph">' + puzzle.glyph + '</span><span><span class="puzzle-name">' + puzzle.name +
-    '</span><span class="puzzle-type">' + puzzle.family + (puzzle.status === "preview" ? " · 3D preview" : "") + '</span></span><i class="status-dot ' +
-    (puzzle.status === "ready" ? "" : puzzle.status === "preview" ? "preview" : "planned") + '"></i></button>'
+    '</span><span class="puzzle-type">' + puzzle.family + (puzzle.loadError ? " · renderer unavailable" : puzzle.status === "preview" ? " · 3D preview" : "") + '</span></span><i class="status-dot ' +
+    (puzzle.loadError ? "error" : puzzle.status === "ready" ? "" : puzzle.status === "preview" ? "preview" : "planned") + '"></i></button>'
   ).join("");
   document.querySelectorAll("[data-puzzle]").forEach((button) => {
     button.addEventListener("click", () => selectPuzzle(button.dataset.puzzle));
@@ -290,7 +297,7 @@ function renderLibrary() {
   $("library-grid").innerHTML = items.map((puzzle) =>
     '<button class="library-card" data-library-puzzle="' + puzzle.id + '">' +
     '<span class="g">' + puzzle.glyph + '</span><strong>' + puzzle.name + '</strong><small>' +
-    (puzzle.status === "ready" ? "Interactive 3D engine" : puzzle.status === "preview" ? "3D preview · move engine in progress" : "Coming in a future phase") + '</small></button>'
+    (puzzle.loadError ? "Renderer unavailable · retry in studio" : puzzle.status === "ready" ? "Interactive 3D engine" : puzzle.status === "preview" ? "3D preview · move engine in progress" : "Coming in a future phase") + '</small></button>'
   ).join("");
   document.querySelectorAll("[data-library-puzzle]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -361,7 +368,8 @@ function openLessonPuzzle() {
   if (lesson[2] && !genericSequences.includes(lesson[2]) &&
       puzzle.engine !== "clock" && puzzle.engine !== "ghost" && trackId !== "megaminx") {
     $("alg-input").value = lesson[2];
-    toast("Lesson sequence loaded. Review its notation, then apply it when ready.");
+    $("trainer-alg-input").value = lesson[2];
+    toast("Lesson sequence loaded. Review its notation, then load it into the step-by-step trainer when ready.");
   } else {
     toast("Puzzle opened. Follow the lesson objective and use its native controls.");
   }
@@ -527,10 +535,15 @@ function updatePuzzleControls(ready) {
   $("apply-alg").disabled = !enabled;
   $("alg-input").disabled = !enabled;
   $("copy-scramble").disabled = !enabled || state.history.length === 0;
+  $("trainer-load").disabled = !enabled;
+  renderAlgorithmTrainer();
 }
 
 function showViewerError(puzzle, error, revision) {
   if (revision !== state.playerRevision) return;
+  puzzle.loadError = error?.message || "Unknown renderer error";
+  try { state.cubeRenderer?.dispose(); } catch { /* Preserve the original renderer error. */ }
+  state.player?.remove();
   state.player = null;
   state.cubeRenderer = null;
   $("viewer-host").dataset.rendererReady = "false";
@@ -544,9 +557,14 @@ function showViewerError(puzzle, error, revision) {
   detail.className = "viewer-error-detail";
   detail.textContent = error && error.message ? error.message : "Unknown renderer error";
   host.querySelector(".viewer-empty").appendChild(detail);
+  renderCatalog();
+  renderLibrary();
   $("retry-viewer").addEventListener("click", () => {
+    puzzle.loadError = null;
     viewerModulePromise = null;
     cubeEngineModulePromise = null;
+    renderCatalog();
+    renderLibrary();
     selectPuzzle(puzzle.id);
   });
   updatePuzzleControls(false);
@@ -567,18 +585,138 @@ function loadCubeEngineModule() {
   return cubeEngineModulePromise;
 }
 
-async function waitForTwistyCanvas(player, revision) {
-  if (typeof player.experimentalCurrentCanvases !== "function") {
-    throw new Error("This cubing.js build does not expose its 3D canvas readiness API.");
+async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs = 6_000) {
+  const webglRenderer = renderer?.renderer;
+  const canvas = webglRenderer?.domElement;
+  if (!webglRenderer || !canvas || typeof webglRenderer.getContext !== "function") {
+    throw new Error(puzzle.name + " did not provide a Three.js WebGL renderer.");
   }
-  for (let attempt = 0; attempt < 120; attempt += 1) {
+  const deadline = performance.now() + timeoutMs;
+  let lastCanvasError = null;
+  while (performance.now() < deadline) {
     if (revision !== state.playerRevision) return null;
-    const canvases = await player.experimentalCurrentCanvases();
-    const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
-    if (rendered) return rendered;
+    const context = webglRenderer.getContext();
+    if (!context || context.isContextLost()) {
+      throw new Error(puzzle.name + " WebGL context is unavailable or was lost.");
+    }
+    if (canvas.width > 100 && canvas.height > 100 && Number(webglRenderer.info?.render?.calls || 0) > 0) {
+      try {
+        const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+        context.readPixels(0, 0, canvas.width, canvas.height, context.RGBA, context.UNSIGNED_BYTE, pixels);
+        let visiblePixels = 0;
+        const colourBuckets = new Set();
+        for (let offset = 0; offset < pixels.length; offset += 16) {
+          const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+          if (Math.max(red, green, blue) > 90) visiblePixels += 1;
+          colourBuckets.add(Math.floor(red / 24) + ":" + Math.floor(green / 24) + ":" + Math.floor(blue / 24));
+        }
+        if (visiblePixels >= 100 && colourBuckets.size >= 5) {
+          return {
+            kind: "webgl-frame",
+            width: canvas.width,
+            height: canvas.height,
+            renderCalls: webglRenderer.info.render.calls,
+            visiblePixels,
+            colourBuckets: colourBuckets.size,
+          };
+        }
+        lastCanvasError = new Error("WebGL frame was mostly blank or flat (" + visiblePixels + " visible samples, " + colourBuckets.size + " colour buckets).");
+      } catch (error) {
+        lastCanvasError = error;
+      }
+    }
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
-  throw new Error("The puzzle player was created but did not produce a visible 3D canvas.");
+  throw new Error(puzzle.name + " did not produce a visible WebGL frame within " + timeoutMs + " ms. " +
+    (lastCanvasError?.message || "No multi-colour pixel output was detected."));
+}
+
+async function inspectTwistyImage(dataUrl) {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("Renderer screenshot decoded without image dimensions.");
+  }
+  const sampleCanvas = document.createElement("canvas");
+  sampleCanvas.width = 320;
+  sampleCanvas.height = 240;
+  const context = sampleCanvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(image, 0, 0, sampleCanvas.width, sampleCanvas.height);
+  const pixels = context.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+  let visiblePixels = 0;
+  const colourBuckets = new Set();
+  // Sample the central part of the frame, away from viewer labels and outer controls.
+  for (let y = 36; y < 204; y += 3) {
+    for (let x = 48; x < 272; x += 3) {
+      const offset = (y * sampleCanvas.width + x) * 4;
+      const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
+      if (Math.max(red, green, blue) > 65) visiblePixels += 1;
+      colourBuckets.add(Math.floor(red / 24) + ":" + Math.floor(green / 24) + ":" + Math.floor(blue / 24));
+    }
+  }
+  return {
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    visiblePixels,
+    colourBuckets: colourBuckets.size,
+  };
+}
+
+async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
+  if (!player || typeof player.getBoundingClientRect !== "function") {
+    throw new TypeError("A cubing.js player element is required for renderer readiness.");
+  }
+  const deadline = performance.now() + timeoutMs;
+  let lastCanvasError = null;
+  let lastScreenshotError = null;
+  let nextScreenshotAt = 0;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const rect = player.getBoundingClientRect();
+    const hasLayout = rect.width >= 200 && rect.height >= 180;
+    if (hasLayout && typeof player.experimentalCurrentCanvases === "function") {
+      try {
+        const canvases = await player.experimentalCurrentCanvases();
+        const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
+        if (rendered) {
+          const visual = await inspectTwistyImage(rendered.toDataURL("image/png"));
+          if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
+            return { kind: "canvas", ...visual };
+          }
+          lastCanvasError = new Error("Canvas frame is blank or lacks puzzle colour detail (" +
+            visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
+        }
+      } catch (error) {
+        lastCanvasError = error;
+      }
+    }
+    // Canvas enumeration is experimental and is absent on some valid renderer paths.
+    // The documented screenshot API is the fallback that verifies actual rendered pixels.
+    if (hasLayout && typeof player.experimentalScreenshot === "function" && performance.now() >= nextScreenshotAt) {
+      nextScreenshotAt = performance.now() + 500;
+      try {
+        const screenshot = await player.experimentalScreenshot({ width: 480, height: 320 });
+        if (typeof screenshot === "string" && screenshot.startsWith("data:image/") && screenshot.length > 2_000) {
+          const visual = await inspectTwistyImage(screenshot);
+          if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
+            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual };
+          }
+          lastScreenshotError = new Error("Screenshot contains no clear puzzle image (" +
+            visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
+        }
+      } catch (error) {
+        lastScreenshotError = error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const details = [
+    "layout=" + Math.round(player.getBoundingClientRect().width) + "×" + Math.round(player.getBoundingClientRect().height),
+    lastCanvasError ? "canvas API: " + lastCanvasError.message : "canvas API: no visible canvas reported",
+    lastScreenshotError ? "screenshot API: " + lastScreenshotError.message : "screenshot API: no valid frame returned",
+  ].join("; ");
+  throw new Error("The " + timeoutMs + " ms renderer readiness check failed. " + details);
 }
 
 async function makePlayer(puzzle, revision) {
@@ -608,12 +746,16 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
-      const canvas = await waitForTwistyCanvas(renderer.player, revision);
+      host.dataset.rendererReady = "false";
+      const renderResult = await waitForTwistyRender(renderer.player, revision);
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
       }
-      if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
+      if (!renderResult) throw new Error("Baby FTO renderer was superseded before becoming visible.");
+      host.dataset.rendererOutputKind = renderResult.kind;
+      host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
+      host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       renderer.player.controlPanel = "none";
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
@@ -643,6 +785,14 @@ async function makePlayer(puzzle, revision) {
       }
       state.cubeRenderer = renderer;
       state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
+      state.cubeRenderer = renderer;
+      state.player = null;
       $("engine-tag").textContent = "● REDI CUBE ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "8 CORNERS · 12 EDGES · 120° TURNS";
@@ -666,6 +816,14 @@ async function makePlayer(puzzle, revision) {
       }
       state.cubeRenderer = renderer;
       state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
+      state.cubeRenderer = renderer;
+      state.player = null;
       $("engine-tag").textContent = "● CLOCK ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "18 DIALS · 14 INDEPENDENT · TWO SIDES";
@@ -687,6 +845,14 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SQUARE-1 ENGINE READY";
@@ -713,6 +879,14 @@ async function makePlayer(puzzle, revision) {
       }
       state.cubeRenderer = renderer;
       state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
+      state.cubeRenderer = renderer;
+      state.player = null;
       $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "OFFSET LAYERS · U45 / E30 / D90";
@@ -728,6 +902,14 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
@@ -760,6 +942,12 @@ async function makePlayer(puzzle, revision) {
       }
       state.cubeRenderer = renderer;
       state.player = null;
+      host.dataset.rendererReady = "false";
+      const output = await waitForThreeRendererFrame(renderer, puzzle, revision);
+      if (revision !== state.playerRevision) return;
+      if (!output) return;
+      host.dataset.rendererOutputKind = output.kind;
+      host.dataset.rendererReady = "true";
       const isPreview = puzzle.status === "preview";
       $("engine-tag").textContent = isPreview ? "● 3D PREVIEW" :
         puzzle.engine === "mirror" ? "● MIRROR ENGINE READY" :
@@ -796,18 +984,21 @@ async function makePlayer(puzzle, revision) {
       player.style.flex = "1 1 auto";
       host.replaceChildren(player);
       state.player = player;
-      const renderedCanvas = await waitForTwistyCanvas(player, revision);
+      const renderResult = await waitForTwistyRender(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
       }
-      if (!renderedCanvas) throw new Error("No 3D canvas was returned for " + puzzle.viewer + ".");
+      if (!renderResult) return;
       // Initialise the renderer with the default panel, then remove that panel.
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
+      host.dataset.rendererOutputKind = renderResult.kind;
+      host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
+      host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
@@ -832,7 +1023,10 @@ async function makePlayer(puzzle, revision) {
 function selectPuzzle(id) {
   const puzzle = puzzles.find((candidate) => candidate.id === id);
   if (!puzzle) return;
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   state.selected = id;
+  puzzle.loadError = null;
+  $("trainer-alg-input").value = "";
   if (id !== "3x") state.pendingLessonAlgorithm = null;
   state.playerRevision += 1;
   const revision = state.playerRevision;
@@ -866,6 +1060,9 @@ function selectPuzzle(id) {
   delete $("viewer-host").dataset.rendererReady;
   delete $("viewer-host").dataset.renderer;
   delete $("viewer-host").dataset.puzzleId;
+  delete $("viewer-host").dataset.viewerControlPanel;
+  delete $("viewer-host").dataset.mouseTurnMode;
+  delete $("viewer-host").dataset.rendererOutputKind;
   renderCatalog();
   renderTimerStats();
   renderLessons();
@@ -1185,6 +1382,132 @@ function setAlgorithm(algorithm, options = {}) {
   }
 }
 
+
+function stopAlgorithmTrainerPlayback() {
+  if (state.trainer.timer !== null) clearTimeout(state.trainer.timer);
+  state.trainer.timer = null;
+  state.trainer.playing = false;
+}
+
+function describeTrainerMove(move, index, total) {
+  if (!move) return "Load an algorithm to begin guided practice.";
+  const match = /^(\d+)?([URFDLBMESxyzurfdlb])([wW]?)(2|')?$/.exec(move);
+  if (!match) return "Apply " + move + " and inspect how the selected puzzle responds.";
+  const depth = match[1] ? match[1] + "-layer " : "";
+  const wide = match[3] ? " wide turn" : " turn";
+  const direction = match[4] === "2" ? "half-turn" : match[4] === "'" ? "counter-clockwise" : "clockwise";
+  const face = match[2].toUpperCase();
+  const layer = depth + ("MESxyz".includes(face) ? "middle slice" : face + " face layer");
+  return "Step " + index + " of " + total + ": make a " + direction + " " + layer + wide + ". Notice which pieces travel together, then compare the silhouette with the previous step.";
+}
+
+function renderAlgorithmTrainer() {
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  const ready = Boolean(state.player || state.cubeRenderer) && currentPuzzle().status === "ready";
+  $("trainer-position").textContent = view.total ? view.index + " / " + view.total : "0 / 0";
+  $("trainer-progress-fill").style.width = view.percentage + "%";
+  $("trainer-current").textContent = view.currentMove || "—";
+  $("trainer-next-move").textContent = view.nextMove || (view.complete ? "Complete" : "—");
+  $("trainer-explanation").textContent = !view.total
+    ? "Load a move sequence to explore it one turn at a time."
+    : view.complete ? "Algorithm complete. Rewind, replay, or load another sequence."
+    : describeTrainerMove(view.nextMove, view.index + 1, view.total);
+  $("trainer-seek").max = String(Math.max(1, view.total));
+  $("trainer-seek").value = String(view.index);
+  $("trainer-seek").disabled = !view.total;
+  $("trainer-back").disabled = !ready || !view.total || view.index === 0;
+  $("trainer-next").disabled = !ready || !view.total || view.complete;
+  $("trainer-play").disabled = !ready || !view.total;
+  $("trainer-reset").disabled = !ready || !view.total;
+  $("trainer-play").textContent = state.trainer.playing ? "Pause" : view.complete ? "Replay" : "Play";
+  $("trainer-repeat").checked = state.trainer.repeat;
+  $("trainer-speed").value = String(state.trainer.speedMs);
+}
+
+function clearAlgorithmTrainer() {
+  stopAlgorithmTrainerPlayback();
+  state.trainer.timeline = null;
+  renderAlgorithmTrainer();
+}
+
+function applyAlgorithmTrainerPosition(index, { pause = true } = {}) {
+  if (!state.trainer.timeline || (!state.player && !state.cubeRenderer)) return;
+  if (pause) stopAlgorithmTrainerPlayback();
+  state.trainer.timeline = seekAlgorithmTimeline(state.trainer.timeline, index);
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  state.history = [...view.prefix];
+  state.solutionApplied = false;
+  if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(view.prefix);
+  else state.player.alg = view.prefix.join(" ");
+  updateHistory();
+  renderAlgorithmTrainer();
+}
+
+function stepAlgorithmTrainer(direction) {
+  if (!state.trainer.timeline) return;
+  const next = stepAlgorithmTimeline(state.trainer.timeline, direction);
+  applyAlgorithmTrainerPosition(next.index);
+}
+
+async function loadAlgorithmTrainer() {
+  const source = $("trainer-alg-input").value.trim();
+  if (!source) return toast("Enter an algorithm before loading the trainer.");
+  if (!state.player && !state.cubeRenderer) return toast("Load a puzzle model before starting the trainer.");
+  const revision = state.playerRevision;
+  try {
+    let tokens;
+    if (state.cubeRenderer) {
+      tokens = state.cubeRenderer.parseAlgorithm(source);
+    } else {
+      const module = await loadAlgModule();
+      if (revision !== state.playerRevision || !state.player) return;
+      const parsed = new module.Alg(source);
+      const expanded = typeof parsed.expand === "function" ? parsed.expand().toString() : parsed.toString();
+      tokens = expanded.trim().split(/\s+/).filter(Boolean);
+    }
+    if (revision !== state.playerRevision || (!state.player && !state.cubeRenderer)) return;
+    state.trainer.timeline = createAlgorithmTimeline(tokens);
+    stopAlgorithmTrainerPlayback();
+    applyAlgorithmTrainerPosition(0, { pause: false });
+    toast("Algorithm loaded. Step through each move or press Play.");
+  } catch (error) {
+    toast("Could not load this algorithm: " + (error.message || "check the puzzle notation."));
+  }
+}
+
+function algorithmTrainerTick() {
+  state.trainer.timer = null;
+  if (!state.trainer.playing || !state.trainer.timeline) return;
+  const view = getAlgorithmTimelineState(state.trainer.timeline);
+  if (view.complete) {
+    if (state.trainer.repeat) {
+      applyAlgorithmTrainerPosition(0, { pause: false });
+    } else {
+      stopAlgorithmTrainerPlayback();
+      renderAlgorithmTrainer();
+      return;
+    }
+  } else {
+    applyAlgorithmTrainerPosition(view.index + 1, { pause: false });
+  }
+  if (state.trainer.playing) state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+}
+
+function toggleAlgorithmTrainerPlayback() {
+  if (!state.trainer.timeline || (!state.player && !state.cubeRenderer)) return;
+  if (state.trainer.playing) {
+    stopAlgorithmTrainerPlayback();
+    renderAlgorithmTrainer();
+    return;
+  }
+  if (getAlgorithmTimelineState(state.trainer.timeline).complete) {
+    applyAlgorithmTrainerPosition(0, { pause: false });
+  }
+  state.trainer.playing = true;
+  renderAlgorithmTrainer();
+  state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+}
+
 function updateHistory() {
   const algorithm = state.history.join(" ");
   const moves = state.cubeRenderer
@@ -1197,9 +1520,11 @@ function updateHistory() {
   $("move-log").textContent = algorithm || "Your moves will appear here.";
   $("history-count").textContent = moves;
   updatePuzzleControls(Boolean(state.player || state.cubeRenderer));
+  renderAlgorithmTrainer();
 }
 
 function applyMove(move) {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
@@ -1220,6 +1545,7 @@ function applyMove(move) {
 }
 
 async function scramble() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
@@ -1313,6 +1639,7 @@ async function scramble() {
 }
 
 async function solve() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   if ((!state.player && !state.cubeRenderer) || state.history.length === 0 || state.solutionApplied) {
     toast("Scramble or apply a move first.");
     return;
@@ -1353,6 +1680,7 @@ async function solve() {
 }
 
 function resetCube() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   state.history = [];
   state.solutionApplied = false;
   if (state.cubeRenderer) state.cubeRenderer.reset();
@@ -1364,6 +1692,7 @@ function resetCube() {
 }
 
 function undo() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   if (!state.history.length || (!state.player && !state.cubeRenderer)) return;
   state.history.pop();
   state.solutionApplied = false;
@@ -1374,6 +1703,7 @@ function undo() {
 }
 
 async function applyCustom() {
+  if (state.trainer.timeline) clearAlgorithmTrainer();
   const text = $("alg-input").value.trim();
   if (!text || (!state.player && !state.cubeRenderer)) return;
   const revision = state.playerRevision;
@@ -1647,6 +1977,29 @@ function init() {
   $("apply-alg").addEventListener("click", applyCustom);
   $("alg-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") applyCustom();
+  });
+  $("trainer-load").addEventListener("click", loadAlgorithmTrainer);
+  $("trainer-alg-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") loadAlgorithmTrainer();
+  });
+  $("trainer-back").addEventListener("click", () => stepAlgorithmTrainer(-1));
+  $("trainer-next").addEventListener("click", () => stepAlgorithmTrainer(1));
+  $("trainer-play").addEventListener("click", toggleAlgorithmTrainerPlayback);
+  $("trainer-reset").addEventListener("click", () => applyAlgorithmTrainerPosition(0));
+  $("trainer-seek").addEventListener("input", (event) => applyAlgorithmTrainerPosition(Number(event.target.value)));
+  $("trainer-speed").addEventListener("change", (event) => {
+    state.trainer.speedMs = Number(event.target.value);
+    if (state.trainer.playing) {
+      if (state.trainer.timer !== null) clearTimeout(state.trainer.timer);
+      state.trainer.timer = setTimeout(algorithmTrainerTick, state.trainer.speedMs);
+    }
+  });
+  $("trainer-repeat").addEventListener("change", (event) => {
+    state.trainer.repeat = event.target.checked;
+    renderAlgorithmTrainer();
+  });
+  $("trainer-example").addEventListener("change", (event) => {
+    if (event.target.value) $("trainer-alg-input").value = event.target.value;
   });
   $("copy-scramble").addEventListener("click", async () => {
     const text = state.history.join(" ");
