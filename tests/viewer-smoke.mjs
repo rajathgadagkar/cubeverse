@@ -1356,6 +1356,25 @@ try {
     }
   }
 
+  const babyMouse = await attemptPolyhedralStickerDrag();
+  if (!babyMouse || !babyMouse.changed) {
+    throw new Error("Baby FTO native pointer drag/click did not add a move: " + JSON.stringify(babyMouse));
+  }
+  await page.waitForFunction(() =>
+    Number(document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount || 0) >= 1 &&
+    Number(document.querySelector("#history-count")?.textContent || 0) >= 1,
+    null,
+    { timeout: 5_000 },
+  );
+  await page.locator("#undo-btn").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount === "0" &&
+    document.querySelector("#history-count")?.textContent === "0",
+    null,
+    { timeout: 5_000 },
+  );
+  console.log("Baby FTO native mouse move synchronizes history and undo:", JSON.stringify(babyMouse));
+
   await page.locator('[data-move="L"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.babyFtoAlgorithm === "L" &&
