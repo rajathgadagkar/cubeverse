@@ -281,6 +281,8 @@ export class Square1Renderer {
     this.animationFrame = null;
     this.resizeObserver = null;
     this.dragState = null;
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
     this.disposed = false;
     this.theta = Math.PI / 4 + 0.10;
     this.phi = 1.02;
@@ -319,6 +321,7 @@ export class Square1Renderer {
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.middle = makeMiddleLayer();
+    this.middle.userData.square1Control = "equator-slash";
     this.root.add(this.middle);
     this.hub = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.18, 3.0, 24),
@@ -547,26 +550,119 @@ export class Square1Renderer {
     this.updateCamera();
   }
 
+  pickControl(clientX, clientY) {
+    if (this.activeTurn || this.moveQueue.length) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointer.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const targets = [this.middle, ...this.pieces.values()];
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    if (!hit) return null;
+    let owner = hit.object;
+    while (owner && owner !== this.root &&
+        owner !== this.middle && !owner.userData.pieceId) {
+      owner = owner.parent;
+    }
+    if (owner === this.middle) {
+      return { kind: "equator", point: hit.point.clone() };
+    }
+    if (!owner?.userData.pieceId) return null;
+    return {
+      kind: "layer",
+      pieceId: owner.userData.pieceId,
+      layer: owner.position.y >= 0 ? "top" : "bottom",
+      point: hit.point.clone(),
+    };
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 12) return null;
+    if (pick.kind === "equator") {
+      if (!this.getStatus().slashLegal || Math.abs(deltaY) < 16) return null;
+      this.host.dataset.mouseLastDragAction = "slash";
+      return "/";
+    }
+
+    this.camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    dragWorld.y = 0;
+    const radial = pick.point.clone();
+    radial.y = 0;
+    const tangent = new THREE.Vector3(0, 1, 0).cross(radial).normalize();
+    if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
+    const tangentialDistance = dragWorld.dot(tangent);
+    if (Math.abs(tangentialDistance) < 12) return null;
+    const steps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
+    const worldSign = Math.sign(tangentialDistance);
+    const notationSign = pick.layer === "top" ? worldSign : -worldSign;
+    this.host.dataset.mouseLastDragAction = pick.layer + "-layer";
+    this.host.dataset.mouseLastPickedLayer = pick.layer;
+    this.host.dataset.mouseLastDragSteps = String(steps);
+    return pick.layer === "top"
+      ? "(" + notationSign * steps + ",0)"
+      : "(0," + notationSign * steps + ")";
+  }
+
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
-      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
+      const pick = orbit ? null : this.pickControl(event.clientX, event.clientY);
+      this.dragState = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startX: event.clientX,
+        startY: event.clientY,
+        pick,
+        mode: orbit || !pick ? "orbit" : "pending-turn",
+      };
+      this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
+      if (pick?.layer) this.host.dataset.mouseLastPickedLayer = pick.layer;
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      if (this.dragState.mode === "pending-turn" &&
+          Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) >= 8) {
+        this.dragState.mode = "turn";
+      }
+      if (this.dragState.mode === "orbit") {
+        this.theta -= dx * 0.008;
+        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
+        this.updateCamera();
+      }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      this.theta -= dx * 0.008;
-      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
-      this.updateCamera();
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
       this.dragState = null;
+      if (drag.mode === "turn" && drag.pick) {
+        const token = this.moveTokenFromDrag(
+          drag.pick,
+          event.clientX - drag.startX,
+          event.clientY - drag.startY,
+        );
+        this.host.dataset.mouseLastGeneratedMove = token || "none";
+        if (token) this.onStateChange({ ...this.getStatus(), mouseMove: token });
+        if (token) this.host.dispatchEvent(new CustomEvent("cubeverse-mouse-move", { detail: { token } }));
+      }
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -574,10 +670,12 @@ export class Square1Renderer {
       this.distance = Math.max(4.8, Math.min(14, this.distance * Math.exp(event.deltaY * 0.001)));
       this.updateCamera();
     };
+    this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
   }
 
@@ -611,6 +709,7 @@ export class Square1Renderer {
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     canvas.removeEventListener("wheel", this.handleWheel);
     this.root.traverse((child) => {
       child.geometry?.dispose();
