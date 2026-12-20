@@ -387,6 +387,7 @@ export class CubeRenderer {
     const tokens = this.parseAlgorithm(algorithm);
     this.moveQueue = [];
     this.activeTurn = null;
+    this.pointerTurn = null;
     this.createSolvedState();
     if (animate) {
       this.moveQueue.push(...tokens.map((token) => this.parseMove(token)));
@@ -404,6 +405,8 @@ export class CubeRenderer {
   reset() {
     this.moveQueue = [];
     this.activeTurn = null;
+    this.pointerTurn = null;
+    this.dragState = null;
     this.createSolvedState();
   }
 
@@ -764,6 +767,8 @@ export class CubeRenderer {
     delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
+    this.pointerTurn = null;
+    this.dragState = null;
   }
 }
 
