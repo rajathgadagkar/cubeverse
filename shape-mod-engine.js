@@ -329,25 +329,18 @@ export class ShapeModRenderer {
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
     if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
-    this.camera.updateMatrixWorld(true);
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
-    const drag = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
-    drag.addScaledVector(pick.normal, -drag.dot(pick.normal));
-    if (drag.lengthSq() < 1e-8) return null;
-    const turnAxis = pick.normal.clone().cross(drag).normalize();
     const axisMatch = this.basis
-      .map((axis, index) => ({ index, score: Math.abs(turnAxis.dot(axis)) }))
+      .map((axis, index) => ({ index, score: Math.abs(pick.normal.dot(axis)) }))
       .sort((a, b) => b.score - a.score)[0];
     if (!axisMatch || axisMatch.score < 0.35) return null;
     const piece = this.pieces[pick.pieceIndex];
     if (!piece) return null;
     const coordinate = Math.round(piece.gridPosition.getComponent(axisMatch.index));
     const gridIndex = coordinate + 1;
-    const side = gridIndex >= 1.5 ? 1 : -1;
+    const side = pick.normal.dot(this.basis[axisMatch.index]) >= 0 ? 1 : -1;
     const depth = side > 0 ? 3 - gridIndex : gridIndex + 1;
     const face = side > 0 ? ["R", "U", "F"][axisMatch.index] : ["L", "D", "B"][axisMatch.index];
-    const positiveRotation = turnAxis.dot(this.basis[axisMatch.index]) > 0;
+    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
     const prime = positiveRotation === (side > 0);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
