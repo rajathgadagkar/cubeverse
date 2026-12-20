@@ -328,7 +328,7 @@ export class ShapeModRenderer {
     const normal = new THREE.Vector3(...hit.object.userData.faceNormal)
       .applyQuaternion(piece.group.quaternion)
       .normalize();
-    return { pieceIndex: hit.object.userData.pieceIndex, normal };
+    return { pieceIndex: hit.object.userData.pieceIndex, normal, point: hit.point.clone() };
   }
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
@@ -344,7 +344,16 @@ export class ShapeModRenderer {
     const side = pick.normal.dot(this.basis[axisMatch.index]) >= 0 ? 1 : -1;
     const depth = side > 0 ? 3 - gridIndex : gridIndex + 1;
     const face = side > 0 ? ["R", "U", "F"][axisMatch.index] : ["L", "D", "B"][axisMatch.index];
-    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
+    this.camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    const turnAxis = this.basis[axisMatch.index];
+    dragWorld.addScaledVector(turnAxis, -dragWorld.dot(turnAxis));
+    const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
+    const positiveTangent = turnAxis.clone().cross(radial).normalize();
+    if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
+    const positiveRotation = dragWorld.dot(positiveTangent) > 0;
     const prime = positiveRotation === (side > 0);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
