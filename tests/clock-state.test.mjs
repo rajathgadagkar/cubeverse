@@ -63,8 +63,8 @@ test("back-side pin presets mirror left and right and invert the physical pin st
   const backUL = setClockPinPreset(flipped, "UL");
   assert.deepEqual(getClockVisiblePins(backUL), [true, false, false, false]);
   assert.equal(getClockSelectedPinPreset(backUL), "UL");
-  assert.equal(backUL.pins[1], true);
-  assert.equal(backUL.pins[0], false);
+  assert.equal(backUL.pins[1], false);
+  assert.equal(backUL.pins[0], true);
 });
 
 test("a WCA back-side turn advances visible back clocks clockwise", () => {
