@@ -302,6 +302,8 @@ try {
       return {
         puzzleId: host.dataset.puzzleId,
         rendererOutputKind: host.dataset.rendererOutputKind,
+        visiblePixels: Number(host.dataset.rendererVisiblePixels),
+        colourBuckets: Number(host.dataset.rendererColourBuckets),
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
         pieceCount: Number(host.dataset.babyFtoPieceCount),
@@ -310,6 +312,9 @@ try {
         moves: Number(host.dataset.babyFtoMoveCount),
         algorithm: host.dataset.babyFtoAlgorithm,
         canvasCount: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100).length,
+        rendererOutputKind: host.dataset.rendererOutputKind,
+        visiblePixels: Number(host.dataset.rendererVisiblePixels),
+        colourBuckets: Number(host.dataset.rendererColourBuckets),
         screenshotLength: player && typeof player.experimentalScreenshot === "function"
           ? (await player.experimentalScreenshot({ width: 480, height: 320 })).length
           : 0,
@@ -727,7 +732,9 @@ try {
         status: document.querySelector("#engine-tag")?.textContent ?? null,
       };
     });
-    if (!["canvas", "screenshot"].includes(model.rendererOutputKind) || model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
+    if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
+        model.visiblePixels < 100 || model.colourBuckets < 5 ||
+        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" || model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||
@@ -880,7 +887,9 @@ try {
   const babyFto = await waitForBabyFTORenderer();
   if (babyFto.puzzleId !== "baby_fto" || babyFto.pieceCount !== 14 ||
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
-      !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) || babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
+      babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
+      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
