@@ -27,6 +27,7 @@ jobs:
           node --check cube-notation.js
           node --check cube-engine.js
           node --check shape-mod-geometry.js
+          node --check shape-mod-engine.js
           node --check tests/viewer-smoke.mjs
           node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs
       - name: Configure GitHub Pages
@@ -34,7 +35,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js dist/
+          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
@@ -42,6 +43,7 @@ jobs:
           test -s dist/cube-engine.js
           test -s dist/cube-notation.js
           test -s dist/shape-mod-geometry.js
+          test -s dist/shape-mod-engine.js
           grep -q 'src="./app.js"' dist/index.html
       - name: Install Playwright and Chromium
         run: |
