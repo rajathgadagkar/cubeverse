@@ -723,6 +723,8 @@ export class Square1Renderer {
       "rendererReady", "renderer", "engineVariant", "square1PieceCount",
       "square1Geometry", "square1SlashLegal", "square1CubeShape",
       "square1Equator", "square1TopPieces", "square1BottomPieces",
+      "mouseLastPointerPick", "mouseLastPickedKind", "mouseLastPickedLayer",
+      "mouseLastDragAction", "mouseLastDragSteps", "mouseLastGeneratedMove", "mouseOrbitMoves",
     ]) delete this.host.dataset[key];
     this.moveQueue = [];
     this.activeTurn = null;
