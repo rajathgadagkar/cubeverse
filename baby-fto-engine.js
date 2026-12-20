@@ -35,6 +35,16 @@ export class BabyFTORenderer {
       controlPanel: "bottom-row",
       viewerLink: "none",
     });
+    // Keep the dedicated Baby FTO state adapter synchronized with moves that
+    // cubing.js adds through its native 3D press/raycast input.
+    this.player.experimentalModel?.alg?.addFreshListener?.((algorithm) => {
+      if (this.disposed) return;
+      const nextTokens = tokenizeBabyFTOAlgorithm(algorithm?.toString?.() || "");
+      if (nextTokens.join(" ") !== this.tokens.join(" ")) {
+        this.tokens = nextTokens;
+        this.publishState();
+      }
+    });
 
     this.player.style.width = "100%";
     this.player.style.height = "100%";
