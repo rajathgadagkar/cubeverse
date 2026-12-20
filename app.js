@@ -37,7 +37,7 @@ const puzzles = [
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
   { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle; reliable rendering is in development.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "planned" },
-  { id: "redicube", name: "Redi Cube", subtitle: "A corner-turning cubic puzzle; reliable 3D rendering is in development.", family: "Corner-turning", category: "other", glyph: "◇", viewer: "redi_cube", status: "planned" },
+  { id: "redicube", name: "Redi Cube", subtitle: "An eight-corner, twelve-edge corner-turning puzzle with animated 120° vertex turns.", family: "Corner-turning", category: "other", glyph: "◇", engine: "redi", status: "ready" },
   { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle; a dedicated viewer is in development.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "planned" },
   { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle; a reliable 3D viewer is in development.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "planned" },
   { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle projection; a dedicated renderer is in development.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "planned" },
@@ -92,6 +92,7 @@ let shapeModEngineModulePromise = null;
 let ghostCubeEngineModulePromise = null;
 let square1EngineModulePromise = null;
 let clockEngineModulePromise = null;
+let rediEngineModulePromise = null;
 let algModulePromise = null;
 let scrambleModulePromise = null;
 let toastTimer = null;
@@ -297,6 +298,21 @@ function loadShapeModEngineModule() {
   return shapeModEngineModulePromise;
 }
 
+function loadRediEngineModule() {
+  if (!rediEngineModulePromise) {
+    rediEngineModulePromise = import("./redi-engine.js").then((module) => {
+      if (typeof module.RediCubeRenderer !== "function") {
+        throw new Error("The Redi Cube module did not expose RediCubeRenderer.");
+      }
+      return module;
+    }).catch((error) => {
+      rediEngineModulePromise = null;
+      throw error;
+    });
+  }
+  return rediEngineModulePromise;
+}
+
 function loadClockEngineModule() {
   if (!clockEngineModulePromise) {
     clockEngineModulePromise = import("./clock-engine.js").then((module) => {
@@ -349,7 +365,7 @@ function updatePuzzleControls(ready) {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
@@ -419,7 +435,30 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.engine === "clock") {
+    if (puzzle.engine === "redi") {
+      const module = await loadRediEngineModule();
+      if (revision !== state.playerRevision) return;
+      const renderer = new module.RediCubeRenderer(host, {
+        onStateChange: () => {
+          if (revision === state.playerRevision && state.selected === puzzle.id) {
+            renderMovePad(puzzle);
+          }
+        },
+      });
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      $("engine-tag").textContent = "● REDI CUBE ENGINE READY";
+      $("engine-tag").classList.add("live");
+      $("viewer-puzzle-code").textContent = "8 CORNERS · 12 EDGES · 120° TURNS";
+      $("family-tag").textContent = "CORNER-TURNING";
+      renderMovePad(puzzle);
+      updatePuzzleControls(true);
+      updateHistory();
+    } else if (puzzle.engine === "clock") {
       const module = await loadClockEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.ClockRenderer(host, {
@@ -643,6 +682,31 @@ function selectPuzzle(id) {
 }
 
 function renderMovePad(puzzle) {
+  if (puzzle.engine === "redi") {
+    const renderer = state.cubeRenderer;
+    const status = renderer?.getStatus?.() || {
+      solved: true,
+      orientedCorners: 8,
+      solvedEdges: 12,
+    };
+    const corners = ["URF", "URB", "ULB", "ULF", "DRF", "DRB", "DLB", "DLF"];
+    $("move-grid").innerHTML =
+      '<div class="redi-move-status tag">' +
+      (status.solved ? "SOLVED" : "CORNER STATE ACTIVE") +
+      '<small>' + status.orientedCorners + '/8 oriented corners · ' +
+      status.solvedEdges + '/12 solved edge slots · tap a 3D corner to turn it</small></div>' +
+      '<div class="redi-corners">' +
+      corners.map((corner) =>
+        '<div class="redi-corner-control"><span>' + corner + '</span>' +
+        '<button class="move-key" data-move="' + corner + '">' + corner + '</button>' +
+        '<button class="move-key" data-move="' + corner + '\u0027">' + corner + '\u0027</button></div>'
+      ).join("") +
+      '</div>';
+    document.querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => applyMove(button.dataset.move));
+    });
+    return;
+  }
   if (puzzle.engine === "clock") {
     const renderer = state.cubeRenderer;
     const status = renderer?.getStatus?.() || {
@@ -824,7 +888,7 @@ function applyMove(move) {
     state.history.push(move);
     state.solutionApplied = false;
     updateHistory();
-    if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+    if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
     if (!(currentPuzzle().engine === "clock" && move === "y2")) state.sessionMoves += 1;
     renderProgress();
   } catch (error) {
@@ -837,7 +901,7 @@ async function scramble() {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
   if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
@@ -858,6 +922,8 @@ async function scramble() {
           if (revision !== state.playerRevision || !state.cubeRenderer) return;
           tokens = state.cubeRenderer.generateScramble();
         }
+      } else if (puzzle.engine === "redi") {
+        tokens = state.cubeRenderer.generateScramble(25);
       } else if (puzzle.engine === "square1") {
         tokens = state.cubeRenderer.generateScramble(18);
       } else if (puzzle.engine === "ghost") {
@@ -886,6 +952,8 @@ async function scramble() {
         ? usedOfficialClockScramble
           ? "Official Clock random-state scramble generated."
           : "Clock WCA-notation practice scramble generated; random-state support was unavailable."
+        : puzzle.engine === "redi"
+        ? "Redi Cube corner-turn scramble generated."
         : puzzle.engine === "square1"
         ? "Legal Square-1 piece-aware scramble generated."
         : puzzle.engine === "ghost"
@@ -940,7 +1008,7 @@ async function solve() {
       updateHistory();
       $("scramble-text").textContent = "Solution applied: " + inverse.join(" ");
       $("move-log").textContent = "Original: " + source + "\nInverse: " + inverse.join(" ");
-      if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+      if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       toast("The tracked cube moves have been reversed.");
       return;
     }
@@ -968,7 +1036,7 @@ function resetCube() {
   else setAlgorithm("");
   $("alg-input").value = "";
   updateHistory();
-  if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
   toast("Puzzle state reset.");
 }
 
@@ -979,7 +1047,7 @@ function undo() {
   if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(state.history);
   else setAlgorithm(state.history.join(" "));
   updateHistory();
-  if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
 }
 
 async function applyCustom() {
@@ -1004,7 +1072,7 @@ async function applyCustom() {
         ? tokens.filter((token) => token !== "y2").length
         : tokens.length;
       updateHistory();
-      if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+      if (["ghost", "square1", "clock", "redi"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       renderProgress();
       $("alg-input").value = "";
     } catch (error) {
