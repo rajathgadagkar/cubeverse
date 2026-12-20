@@ -34,14 +34,16 @@ jobs:
           node --check square1-engine.js
           node --check clock-state.js
           node --check clock-engine.js
+          node --check redi-state.js
+          node --check redi-engine.js
           node --check tests/viewer-smoke.mjs
-          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs
+          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js dist/
+          cp index.html app.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
@@ -56,6 +58,8 @@ jobs:
           test -s dist/square1-engine.js
           test -s dist/clock-state.js
           test -s dist/clock-engine.js
+          test -s dist/redi-state.js
+          test -s dist/redi-engine.js
           grep -q 'src="./app.js"' dist/index.html
       - name: Install Playwright and Chromium
         run: |
