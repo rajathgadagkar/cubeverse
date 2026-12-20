@@ -53,6 +53,34 @@ try {
     });
   };
 
+  const waitForShapeMod = async (id) => {
+    await page.locator('[data-puzzle="' + id + '"]').click();
+    await page.waitForFunction(
+      (variant) => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "three.js-shape-mod" &&
+          host.dataset.engineVariant === variant;
+      },
+      id,
+      { timeout: 30_000 },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js-shape-mod"]');
+      return {
+        variant: host.dataset.engineVariant,
+        pieceCount: Number(host.dataset.shapePieceCount),
+        volume: Number(host.dataset.shapeVolume),
+        geometry: host.dataset.shapeGeometry,
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -141,18 +169,48 @@ try {
     { id: "cuboid334", dimensions: "3x3x4", cubies: 36, stickers: 66, quarter: "F", forbidden: "R" },
   ];
   for (const expected of cuboidCases) {
-    const cuboid = await waitForLocalRenderer(expected.id);
-    if (cuboid.dimensions !== expected.dimensions ||
-        cuboid.cubies !== expected.cubies ||
-        cuboid.stickers !== expected.stickers ||
-        cuboid.width < 200 || cuboid.height < 200) {
-      throw new Error("Cuboid geometry is incorrect: " + JSON.stringify({ expected, cuboid }));
+    const cuboid = await waitForLocalRe  // Axis and Windmill use actual clipped convex pieces and a tracked turning frame.
+  for (const id of ["axis", "windmill"]) {
+    const model = await waitForShapeMod(id);
+    if (model.pieceCount < 24 || model.pieceCount > 27 ||
+        Math.abs(model.volume - 27) > 1e-5 ||
+        model.geometry !== "convex-cut-partition" ||
+        model.width < 200 || model.height < 200 ||
+        !model.status?.includes("SHAPE-MOD ENGINE READY")) {
+      throw new Error("Shape-mod geometry did not initialise correctly: " + JSON.stringify(model));
     }
-    if (!(await page.locator('[data-move="' + expected.quarter + '"]').count())) {
-      throw new Error("Expected legal quarter-turn button is missing for " + expected.id);
+    for (const move of ["R", "U", "F", "M"]) {
+      if (!await page.locator('[data-move="' + move + '"]').count()) {
+        throw new Error("Shape-mod notation control is missing: " + id + " / " + move);
+      }
     }
-    if (await page.locator('[data-move="' + expected.forbidden + '"]').count()) {
-      throw new Error("An illegal cuboid quarter turn was exposed for " + expected.id);
+    await page.locator('[data-move="R"]').click();
+    await page.waitForTimeout(210);
+    await page.locator('[data-move="U"]').click();
+    await page.waitForTimeout(210);
+    await page.locator("#solve-btn").click();
+    await page.waitForTimeout(300);
+    const log = await page.locator("#move-log").textContent();
+    if (!log?.includes("R U") || !log?.includes("U'") || !log?.includes("R'")) {
+      throw new Error("Shape-mod tracked turns could not be reversed: " + id + " / " + log);
+    }
+    await page.locator("#reset-btn").click();
+    await page.waitForTimeout(80);
+    console.log("Shape-mod geometry and move-engine test passed:", JSON.stringify(model));
+  }
+
+  // Fisher and Ghost remain clearly labelled concept previews.
+  for (const id of ["fisher", "ghost"]) {
+    const preview = await waitForLocalRenderer(id);
+    if (preview.variant !== id || !preview.status?.includes("3D PREVIEW")) {
+      throw new Error("Unfinished shape-mod preview was incorrectly marked interactive: " + JSON.stringify(preview));
+    }
+    if (!await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
+      throw new Error("Preview-only model exposed move controls: " + id);
+    }
+  }
+  console.log("Fisher/Ghost preview labels verified.");
+ + expected.id);
     }
     await page.locator('[data-move="' + expected.forbidden + '2"]').click();
     await page.waitForTimeout(220);
