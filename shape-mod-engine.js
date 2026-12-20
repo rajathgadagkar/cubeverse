@@ -27,7 +27,11 @@ export class ShapeModRenderer {
     }
 
     this.host = host;
-    this.variant = variant;\n    this.onMove = typeof arguments[2]?.onMove === "function" ? arguments[2].onMove : (move) => this.applyMove(move);\n    this.raycaster = new THREE.Raycaster();\n    this.pointer = new THREE.Vector2();\n    this.pickTargets = [];
+    this.variant = variant;
+    this.onMove = typeof options.onMove === "function" ? options.onMove : (move) => this.applyMove(move);
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this.pickTargets = [];
     this.disposed = false;
     this.moveQueue = [];
     this.activeTurn = null;
@@ -87,7 +91,8 @@ export class ShapeModRenderer {
     this.renderFrame = this.renderFrame.bind(this);
     this.animationFrame = requestAnimationFrame(this.renderFrame);
 
-    host.dataset.rendererReady = "true";\n    host.dataset.mouseTurnMode = "face-drag";
+    host.dataset.rendererReady = "true";
+    host.dataset.mouseTurnMode = "face-drag";
     host.dataset.engineVariant = variant;
     host.dataset.shapePieceCount = String(this.pieces.length);
     host.dataset.shapeGeometry = "convex-cut-partition";
@@ -452,7 +457,8 @@ export class ShapeModRenderer {
     delete this.host.dataset.shapePieceCount;
     delete this.host.dataset.shapeGeometry;
     delete this.host.dataset.shapeVolume;
-    delete this.host.dataset.renderer;\n    delete this.host.dataset.mouseTurnMode;
+    delete this.host.dataset.renderer;
+    delete this.host.dataset.mouseTurnMode;
     this.moveQueue = [];
     this.activeTurn = null;
   }
