@@ -783,7 +783,7 @@ async function makePlayer(puzzle, revision) {
         hintFacelets: "none",
         backView: "top-right",
         background: "none",
-        controlPanel: "none",
+        controlPanel: "bottom-row",
         viewerLink: "none",
       });
       player.style.width = "100%";
@@ -799,6 +799,16 @@ async function makePlayer(puzzle, revision) {
         return;
       }
       if (!renderedCanvas) throw new Error("No 3D canvas was returned for " + puzzle.viewer + ".");
+      // Initialise the renderer with the default panel, then remove that panel.
+      // Some cubing.js builds fail to create the WebGL viewport if "none" is
+      // supplied during construction, even though the live setter is supported.
+      player.controlPanel = "none";
+      const canvasAfterControlsHidden = await waitForTwistyCanvas(player, revision);
+      if (revision !== state.playerRevision) {
+        player.remove();
+        return;
+      }
+      if (!canvasAfterControlsHidden) throw new Error("The " + puzzle.viewer + " 3D canvas disappeared after hiding viewer controls.");
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
       host.dataset.puzzleId = puzzle.viewer;
