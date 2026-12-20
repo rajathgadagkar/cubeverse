@@ -1863,10 +1863,18 @@ function applyMove(move) {
   try {
     if (state.cubeRenderer) {
       state.cubeRenderer.applyMove(move);
+      if (puzzle.engine === "baby-fto") {
+        // BabyFTORenderer publishes its full algorithm synchronously while
+        // applyMove runs. Reuse that canonical state instead of appending the
+        // same move to history a second time.
+        state.history = [...state.cubeRenderer.getStatus().algorithm];
+      } else {
+        state.history.push(move);
+      }
     } else {
       state.player.alg = [...state.history, move].join(" ");
+      state.history.push(move);
     }
-    state.history.push(move);
     state.solutionApplied = false;
     updateHistory();
     if (["ghost", "square1", "clock", "redi", "baby-fto"].includes(puzzle.engine)) renderMovePad(puzzle);
@@ -2048,13 +2056,12 @@ async function applyCustom() {
       const tokens = state.cubeRenderer.parseAlgorithm(text);
       if (typeof state.cubeRenderer.applyAlgorithm === "function") {
         state.cubeRenderer.applyAlgorithm(tokens);
-        state.history.push(...tokens);
       } else {
-        for (const token of tokens) {
-          state.cubeRenderer.applyMove(token);
-          state.history.push(token);
-        }
+        for (const token of tokens) state.cubeRenderer.applyMove(token);
       }
+      state.history = currentPuzzle().engine === "baby-fto"
+        ? [...state.cubeRenderer.getStatus().algorithm]
+        : [...state.history, ...tokens];
       state.solutionApplied = false;
       state.sessionMoves += currentPuzzle().engine === "clock"
         ? tokens.filter((token) => token !== "y2").length
