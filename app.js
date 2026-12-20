@@ -95,9 +95,9 @@ const lessonTracks = {
     ["Explore the last layer","Intermediate · 10 min","R' L R L' R' L R","Inspect the remaining corners and centres, then use a suitable last-layer cycle. This sequence is an exploration exercise, not a universal solution algorithm.","Practise recognising the final Skewb case.",["Identify the remaining unsolved pieces.","Try the sequence and observe the cycle.","Reverse it if needed and compare the resulting case."]]
   ]},
   square1: { title:"Square-1 shape-shifting lab", description:"Explore legal layer turns, shape changes and the slash operation.", notation:"Square-1 notation · (top,bottom) /", lessons:[
-    ["Read the twelve sectors","Beginner · 4 min","(0,0)","Each layer contains twelve 30-degree sectors. Corners occupy two sectors and edges occupy one. Piece boundaries determine which layer turns are legal.","Distinguish corner and edge pieces by their widths.",["Count the sectors around the top layer.","Compare one-sector edges with two-sector corners.","Locate matching boundaries in both layers."]],
-    ["Make a legal layer turn","Beginner · 6 min","(3,0)","A Square-1 turn specifies a top and bottom rotation. A layer can turn only when the cut at the equator passes between piece boundaries.","Perform and reverse a legal layer turn.",["Inspect the top and bottom cut positions.","Choose a legal multiple of 30 degrees.","Apply the inverse pair to restore the original shape."]],
-    ["Understand the slash","Beginner · 6 min","/","The slash exchanges the lower portions of the two layers. It is legal only when both cut lines pass between pieces. The operation changes the puzzle's shape.","Recognise when the slash operation is legal.",["Check the top cut boundary.","Check the bottom cut boundary.","Use slash only when both are clear."]],
+    ["Read the twelve sectors","Beginner · 4 min","—","Each layer contains twelve 30-degree sectors. Corners occupy two sectors and edges occupy one. Piece boundaries determine which layer turns are legal. In Turn pieces mode, drag a wedge tangentially around its layer; the layer follows the pointer before snapping to a legal boundary.","Distinguish corner and edge pieces by their widths and identify where a legal layer drag can stop.",["Count the sectors around the top layer.","Compare one-sector edges with two-sector corners.","Orbit the model, then switch back to Turn pieces and drag a wedge around its circular path."]],
+    ["Make a legal layer turn","Beginner · 6 min","(3,0)","A Square-1 turn specifies a top and bottom rotation in 30-degree units. Drag a top or bottom wedge tangentially; the preview follows your pointer and the release snaps to the nearest legal piece boundary. Shift-drag or Orbit view rotates the camera instead.","Perform and reverse a legal layer turn without splitting a piece.",["Select Turn pieces mode.","Drag a top or bottom wedge along its circular tangent and inspect the live preview.","Release to commit the legal move, then use the inverse to restore the layer."]],
+    ["Understand the slash","Beginner · 6 min","/","The slash exchanges the lower portions of the two layers. It is legal only when both cut lines pass between pieces. When legal, drag the middle equator vertically to preview and perform the slash; a horizontal drag on a wedge rotates that layer instead.","Recognise when the slash is legal and perform it with the equator drag.",["Check the top cut boundary.","Check the bottom cut boundary and the slash-legal indicator.","Drag the middle equator vertically and watch the layer exchange preview before releasing."]],
     ["Return to cube shape","Intermediate · 10 min","(1,0) / (0,-1)","Use controlled layer turns and legal slashes to explore how shape changes accumulate. Work toward aligning piece boundaries into the familiar cube profile.","Plan a short sequence that changes and restores the profile.",["Record the current shape.","Apply one legal turn and inspect the profile.","Reverse the move sequence to verify state tracking."]]
   ]},
   clock: { title:"Clock mechanics workshop", description:"Learn coupled dials, pins, wheel turns and two-sided notation.", notation:"WCA Clock notation", lessons:[
@@ -119,9 +119,9 @@ const lessonTracks = {
     ["Track a short sequence","Intermediate · 8 min","L R D B","Choose a short sequence, inspect how the 14 pieces move, then use inverse playback to return to the start. This is a mechanics exercise, not a complete speed-solving method.","Apply a sequence and reverse it exactly.",["Apply L R D B using the face controls.","Orbit the model to inspect the new arrangement.","Use Solve to apply the inverse sequence."]]
   ]},
   mirror: { title:"Mirror Cube workshop", description:"Learn to solve by shape and piece size instead of sticker colour.", notation:"3×3 Singmaster notation", lessons:[
-    ["Read piece height","Beginner · 4 min","R U R'","Mirror Cube pieces are distinguished by dimensions rather than colours. The solved puzzle forms a cuboid; a turn creates an uneven silhouette. Inspect relative piece heights.","Identify pieces by their height and shape.",["Inspect the solved model silhouette.","Compare heights of adjacent pieces.","Use shape and fit rather than stickers to identify locations."]],
-    ["Build a shape cross","Beginner · 8 min","F R U R' U' F'","Use the smallest or reference face as a starting point. Match edge-piece dimensions to the centre and build a cross whose outer profile is consistent.","Build a cross using dimensions as the matching clue.",["Choose a reference face.","Find the four edge pieces that fit its sides.","Insert them while preserving the cuboid profile."]],
-    ["Solve by dimensions","Intermediate · 10 min","R U R' U'","Treat each piece's dimensions as its identity. Compare the silhouette of the unsolved layer with the solved portion, and use familiar 3×3 layer logic once pieces are correctly identified.","Practise a layer insertion using shape recognition.",["Identify the destination slot by piece size.","Align the piece above the slot.","Use a familiar insertion and inspect the silhouette."]]
+    ["Read piece height","Beginner · 4 min","R U R'","Mirror Cube pieces are distinguished by dimensions rather than colours. The solved puzzle forms a cuboid; a turn creates an uneven silhouette. Drag any visible metallic sticker in Turn pieces mode to preview its layer turn. The selected cubie determines the layer; the direction follows its rotational tangent.","Identify pieces by their height and shape, then make a controlled mouse turn.",["Inspect the solved model silhouette and compare adjacent piece heights.","Select Turn pieces and drag a metallic sticker; observe the layer move with the pointer.","Reverse the drag direction to make the inverse turn, or choose Orbit view to rotate the camera."]],
+    ["Build a shape cross","Beginner · 8 min","F R U R' U' F'","Use the smallest or reference face as a starting point. Match edge-piece dimensions to the centre and build a cross whose outer profile is consistent. Keep the camera fixed while dragging a layer so your hand movement is interpreted as a turn, not an orbit.","Build a cross using dimensions as the matching clue.",["Choose a reference face and inspect its piece heights.","Drag a sticker on the selected layer; confirm the layer preview follows the pointer.","Release to commit the turn, then inspect the silhouette and matching slots."]],
+    ["Solve by dimensions","Intermediate · 10 min","R U R' U'","Treat each piece's dimensions as its identity. Compare the silhouette of the unsolved layer with the solved portion, and use familiar 3×3 layer logic once pieces are correctly identified. Use the live drag preview to see which layer is about to move before releasing.","Practise a layer insertion using shape recognition.",["Identify the destination slot by piece size.","Choose a visible sticker on the layer and drag it along the tangent to preview the turn.","Release to commit, then inspect the new silhouette and verify the history entry."]]
   ]},
   axis: { title:"Axis Cube orientation lab", description:"Explore a 3×3 mechanism whose turning frame follows a body diagonal.", notation:"3×3 Singmaster-style turns", lessons:[
     ["Understand shifted axes","Beginner · 5 min","R U","The Axis Cube's internal grid is tilted so a corner-oriented frame becomes important. The outside shape changes dramatically even though the mechanism follows 3×3-style layers.","Identify the tilted turning frame.",["Orbit the solved model.","Compare the body diagonal with the vertical viewing axis.","Locate the layers that move together."]],
@@ -161,6 +161,7 @@ const state = {
   playerRevision: 0,
   sessionMoves: 0,
   activeLesson: 0,
+  activeLessonStep: 0,
   activeLessonPuzzle: "3x",
   timerMode: "idle",
   timerFrame: null,
@@ -518,6 +519,29 @@ function isLessonComplete(trackId, index) {
   ) || (trackId === "3x" && completed.includes(index));
 }
 
+function renderLessonSteps(trackId = state.activeLessonPuzzle || "3x", index = state.activeLessonStep || 0) {
+  const track = lessonsForPuzzle(trackId);
+  const lesson = track.lessons[state.activeLesson];
+  const steps = lesson?.[5] || [];
+  const safeIndex = Math.max(0, Math.min(steps.length - 1, index));
+  state.activeLessonStep = safeIndex;
+  $("lesson-steps").innerHTML = steps.map((step, stepIndex) =>
+    '<li class="' + (stepIndex === safeIndex ? "active" : "") +
+    '" data-lesson-step="' + stepIndex + '" aria-current="' +
+    (stepIndex === safeIndex ? "step" : "false") + '">' + step + '</li>'
+  ).join("");
+  $("lesson-step-count").textContent = "STEP " + (safeIndex + 1) + " / " + steps.length;
+  $("lesson-step-back").disabled = safeIndex === 0;
+  $("lesson-step-next").disabled = safeIndex >= steps.length - 1;
+  $("lesson-step-next").textContent = safeIndex >= steps.length - 1 ? "Steps complete" : "Next step";
+  const algorithm = lesson?.[2] || "";
+  const genericSequences = ["", "—", "(0,0)"];
+  $("lesson-load-trainer").disabled = genericSequences.includes(algorithm);
+  $("lesson-load-trainer").textContent = genericSequences.includes(algorithm)
+    ? "No algorithm for this lesson"
+    : "Load sequence into Trainer";
+}
+
 function renderLessons() {
   const trackId = state.activeLessonPuzzle || "3x";
   const track = lessonsForPuzzle(trackId);
@@ -542,6 +566,7 @@ function showLesson(index, trackId = state.activeLessonPuzzle || "3x") {
   if (!Number.isInteger(index) || index < 0 || index >= track.lessons.length) return;
   state.activeLesson = index;
   state.activeLessonPuzzle = trackId;
+  state.activeLessonStep = 0;
   const lesson = track.lessons[index];
   $("lesson-heading").textContent = "Lesson " + (index + 1) + " of " + track.lessons.length;
   $("lesson-name").textContent = lesson[0];
@@ -549,7 +574,8 @@ function showLesson(index, trackId = state.activeLessonPuzzle || "3x") {
   $("lesson-objective").textContent = lesson[4];
   $("lesson-alg").textContent = lesson[2];
   $("lesson-notation").textContent = track.notation;
-  $("lesson-steps").innerHTML = lesson[5].map((step) => "<li>" + step + "</li>").join("");
+  state.activeLessonStep = 0;
+  renderLessonSteps(trackId, 0);
   const complete = isLessonComplete(trackId, index);
   $("lesson-complete").textContent = complete ? "Completed ✓" : "Mark complete ✓";
   $("lesson-complete").disabled = complete;
@@ -577,6 +603,45 @@ function openLessonPuzzle() {
   } else {
     toast("Puzzle opened. Follow the lesson objective and use its native controls.");
   }
+}
+
+function moveLessonStep(delta) {
+  const track = lessonsForPuzzle(state.activeLessonPuzzle || "3x");
+  const lesson = track.lessons[state.activeLesson];
+  if (!lesson) return;
+  const next = Math.max(0, Math.min(lesson[5].length - 1, state.activeLessonStep + delta));
+  renderLessonSteps(state.activeLessonPuzzle, next);
+}
+
+async function openLessonTrainer() {
+  const trackId = state.activeLessonPuzzle || "3x";
+  const lesson = lessonsForPuzzle(trackId).lessons[state.activeLesson];
+  const puzzle = puzzles.find((candidate) => candidate.id === trackId);
+  const algorithm = lesson?.[2] || "";
+  if (!puzzle || !algorithm || ["—", "(0,0)"].includes(algorithm)) {
+    toast("This lesson is about puzzle observation and has no trainer sequence.");
+    return;
+  }
+  if (puzzle.status !== "ready") {
+    toast("This puzzle does not have a ready practice engine yet.");
+    return;
+  }
+  if (state.selected !== trackId) selectPuzzle(trackId);
+  const revision = state.playerRevision;
+  $("trainer-alg-input").value = algorithm;
+  $("algorithm-trainer").scrollIntoView({ behavior: "smooth", block: "center" });
+  // Wait for the selected puzzle's actual engine, not just the catalogue click.
+  let ready = Boolean(state.player || state.cubeRenderer);
+  for (let frame = 0; !ready && frame < 1500; frame += 1) {
+    if (revision !== state.playerRevision || state.selected !== trackId) return;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    ready = Boolean(state.player || state.cubeRenderer);
+  }
+  if (!ready) {
+    toast("The puzzle engine did not become ready. Retry after checking the viewer.");
+    return;
+  }
+  await loadAlgorithmTrainer();
 }
 
 function completeActiveLesson() {
@@ -1856,13 +1921,13 @@ function updateHistory() {
   renderAlgorithmTrainer();
 }
 
-function applyMove(move) {
+function applyMove(move, options = {}) {
   if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
   if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
   try {
     if (state.cubeRenderer) {
-      state.cubeRenderer.applyMove(move);
+      if (!options.rendererHandled) state.cubeRenderer.applyMove(move);
       if (puzzle.engine === "baby-fto") {
         // BabyFTORenderer publishes its full algorithm synchronously while
         // applyMove runs. Reuse that canonical state instead of appending the
@@ -2380,6 +2445,9 @@ function init() {
   $("timer-reset").addEventListener("click", resetTimer);
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", openLessonPuzzle);
+  $("lesson-step-back").addEventListener("click", () => moveLessonStep(-1));
+  $("lesson-step-next").addEventListener("click", () => moveLessonStep(1));
+  $("lesson-load-trainer").addEventListener("click", openLessonTrainer);
   $("lesson-complete").addEventListener("click", completeActiveLesson);
   $("academy-track").addEventListener("change", (event) => {
     const trackId = event.target.value;

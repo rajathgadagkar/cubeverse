@@ -282,6 +282,7 @@ export class Square1Renderer {
     this.animationFrame = null;
     this.resizeObserver = null;
     this.dragState = null;
+    this.pointerPreview = null;
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.disposed = false;
@@ -407,6 +408,8 @@ export class Square1Renderer {
   }
 
   setAlgorithm(algorithm) {
+    this.dragState = null;
+    this.pointerPreview = null;
     const tokens = tokenizeSquare1Algorithm(algorithm);
     let next = createSolvedSquare1State();
     for (const token of tokens) next = applySquare1Move(next, token);
@@ -418,6 +421,8 @@ export class Square1Renderer {
   }
 
   reset() {
+    this.dragState = null;
+    this.pointerPreview = null;
     this.state = createSolvedSquare1State();
     this.moveQueue = [];
     this.activeTurn = null;
@@ -601,15 +606,106 @@ export class Square1Renderer {
     if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
     const tangentialDistance = dragWorld.dot(tangent);
     if (Math.abs(tangentialDistance) < 12) return null;
-    const steps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
+    const requestedSteps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
     const worldSign = Math.sign(tangentialDistance);
     const notationSign = pick.layer === "top" ? worldSign : -worldSign;
+    const layerPrefix = pick.layer === "top"
+      ? (amount) => "(" + amount + ",0)"
+      : (amount) => "(0," + amount + ")";
+    // A Square-1 layer can only stop at complete piece boundaries. Select the
+    // nearest legal boundary for the picked layer instead of emitting a move
+    // that splits a corner/edge piece.
+    const legalAmounts = [];
+    for (let amount = -5; amount <= 6; amount += 1) {
+      if (!amount || Math.sign(amount) !== notationSign) continue;
+      try {
+        applySquare1Move(this.state, layerPrefix(amount));
+        legalAmounts.push(amount);
+      } catch {
+        // Not a piece boundary in the current layer ordering.
+      }
+    }
+    if (!legalAmounts.length) return null;
+    const chosen = legalAmounts.sort((a, b) =>
+      Math.abs(Math.abs(a) - requestedSteps) - Math.abs(Math.abs(b) - requestedSteps)
+    )[0];
     this.host.dataset.mouseLastDragAction = pick.layer + "-layer";
     this.host.dataset.mouseLastPickedLayer = pick.layer;
-    this.host.dataset.mouseLastDragSteps = String(steps);
-    return pick.layer === "top"
-      ? "(" + notationSign * steps + ",0)"
-      : "(0," + notationSign * steps + ")";
+    this.host.dataset.mouseLastDragDot = tangentialDistance.toFixed(4);
+    this.host.dataset.mouseLastDragSteps = String(Math.abs(chosen));
+    this.host.dataset.mouseLastRequestedSteps = String(requestedSteps);
+    return layerPrefix(chosen);
+  }
+
+  capturePointerTransforms() {
+    return {
+      starts: [...this.pieces].map(([id, group]) => ({
+        id,
+        group,
+        position: group.position.clone(),
+        quaternion: group.quaternion.clone(),
+      })),
+      middleStart: this.middle.rotation.y,
+    };
+  }
+
+  applyPointerPreview(drag, token, progress) {
+    if (!token) {
+      this.pointerPreview = null;
+      for (const start of drag.starts) {
+        start.group.position.copy(start.position);
+        start.group.quaternion.copy(start.quaternion);
+      }
+      this.middle.rotation.y = drag.middleStart;
+      this.host.dataset.mousePreviewProgress = "0";
+      this.host.dataset.mousePreviewMove = "";
+      return null;
+    }
+    let nextState;
+    try {
+      nextState = applySquare1Move(this.state, token);
+    } catch {
+      this.applyPointerPreview(drag, null, 0);
+      return null;
+    }
+    const targets = this.targetTransforms(nextState);
+    const boundedProgress = Math.max(0, Math.min(1, progress));
+    for (const start of drag.starts) {
+      const target = targets.get(start.id);
+      start.group.position.copy(start.position).lerp(target.position, boundedProgress);
+      start.group.quaternion.copy(start.quaternion).slerp(target.quaternion, boundedProgress).normalize();
+    }
+    const middleTarget = nextState.equatorFlipped ? Math.PI / 2 : 0;
+    this.middle.rotation.y = drag.middleStart + (middleTarget - drag.middleStart) * boundedProgress;
+    this.pointerPreview = {
+      token,
+      nextState,
+      targets,
+      progress: boundedProgress,
+    };
+    this.host.dataset.mousePreviewProgress = boundedProgress.toFixed(3);
+    this.host.dataset.mousePreviewMove = token;
+    return this.pointerPreview;
+  }
+
+  updatePointerPreview(drag, clientX, clientY) {
+    if (!drag?.pick) return null;
+    const deltaX = clientX - drag.startX;
+    const deltaY = clientY - drag.startY;
+    const token = this.moveTokenFromDrag(drag.pick, deltaX, deltaY);
+    if (!token) {
+      this.applyPointerPreview(drag, null, 0);
+      return null;
+    }
+    let progress;
+    if (token === "/") {
+      progress = Math.min(1, Math.abs(deltaY) / 36);
+    } else {
+      const distance = Math.abs(Number(this.host.dataset.mouseLastDragDot || 0));
+      const steps = Math.max(1, Number(this.host.dataset.mouseLastDragSteps || 1));
+      progress = Math.min(1, distance / (steps * 30));
+    }
+    return this.applyPointerPreview(drag, token, progress);
   }
 
   bindControls() {
@@ -619,6 +715,8 @@ export class Square1Renderer {
       const orbit = event.button !== 0 || event.shiftKey ||
         this.host.dataset.interactionMode === "orbit";
       const pick = orbit ? null : this.pickControl(event.clientX, event.clientY);
+      const starts = this.capturePointerTransforms();
+      this.pointerPreview = null;
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -626,6 +724,8 @@ export class Square1Renderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
+        starts: starts.starts,
+        middleStart: starts.middleStart,
         mode: orbit || !pick ? "orbit" : "pending-turn",
       };
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
@@ -638,11 +738,14 @@ export class Square1Renderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
-      if (this.dragState.mode === "pending-turn" &&
-          Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) >= 8) {
+      const totalX = event.clientX - this.dragState.startX;
+      const totalY = event.clientY - this.dragState.startY;
+      if (this.dragState.mode === "pending-turn" && Math.hypot(totalX, totalY) >= 6) {
         this.dragState.mode = "turn";
       }
-      if (this.dragState.mode === "orbit") {
+      if (this.dragState.mode === "turn" && this.dragState.pick) {
+        this.updatePointerPreview(this.dragState, event.clientX, event.clientY);
+      } else if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
@@ -656,14 +759,43 @@ export class Square1Renderer {
       const drag = this.dragState;
       this.dragState = null;
       if (drag.mode === "turn" && drag.pick) {
-        const token = this.moveTokenFromDrag(
-          drag.pick,
-          event.clientX - drag.startX,
-          event.clientY - drag.startY,
-        );
+        const preview = this.updatePointerPreview(drag, event.clientX, event.clientY);
+        const token = preview && preview.progress >= 0.2 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
-        if (token) this.onMove(token);
+        if (token && preview) {
+          const starts = [...this.pieces].map(([id, group]) => ({
+            id,
+            group,
+            position: group.position.clone(),
+            quaternion: group.quaternion.clone(),
+            target: preview.targets.get(id),
+          }));
+          this.activeTurn = {
+            token,
+            nextState: preview.nextState,
+            starts,
+            middleStart: this.middle.rotation.y,
+            middleTarget: preview.nextState.equatorFlipped ? Math.PI / 2 : 0,
+            startedAt: performance.now(),
+            duration: token === "/" ? 135 : 115,
+          };
+          this.pointerPreview = null;
+          this.onMove(token, { rendererHandled: true });
+        } else {
+          this.pointerPreview = null;
+          this.syncTransforms();
+        }
+      } else {
+        this.pointerPreview = null;
+        this.syncTransforms();
       }
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      this.pointerPreview = null;
+      this.syncTransforms();
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -675,7 +807,7 @@ export class Square1Renderer {
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("contextmenu", this.handleContextMenu);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
   }
@@ -709,7 +841,7 @@ export class Square1Renderer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     canvas.removeEventListener("wheel", this.handleWheel);
     this.root.traverse((child) => {
@@ -725,6 +857,7 @@ export class Square1Renderer {
       "square1Equator", "square1TopPieces", "square1BottomPieces",
       "mouseLastPointerPick", "mouseLastPickedKind", "mouseLastPickedLayer",
       "mouseLastDragAction", "mouseLastDragSteps", "mouseLastGeneratedMove", "mouseOrbitMoves",
+      "mousePreviewProgress", "mousePreviewMove",
     ]) delete this.host.dataset[key];
     this.moveQueue = [];
     this.activeTurn = null;

@@ -68,6 +68,31 @@ try {
   if (await page.locator("#lesson-progress").textContent() !== "0 / 7") {
     throw new Error("Lesson completion leaked between puzzle-family tracks.");
   }
+  await page.locator('[data-lesson="0"]').click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 1 / 3" ||
+      !(await page.locator("#lesson-steps li.active").textContent()).includes("Locate a white edge")) {
+    throw new Error("Guided Academy did not highlight the first instruction.");
+  }
+  await page.locator("#lesson-step-next").click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 2 / 3" ||
+      !(await page.locator("#lesson-steps li.active").textContent()).includes("matching side centre")) {
+    throw new Error("Guided Academy Next step did not advance the active instruction.");
+  }
+  await page.locator("#lesson-step-back").click();
+  if (await page.locator("#lesson-step-count").textContent() !== "STEP 1 / 3") {
+    throw new Error("Guided Academy Previous step did not rewind the active instruction.");
+  }
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true");
+  await page.locator("#lesson-load-trainer").click();
+  await page.waitForFunction(() => document.querySelector("#trainer-position")?.textContent === "0 / 6", null, { timeout: 15_000 });
+  await page.locator("#trainer-next").click();
+  if (await page.locator("#trainer-position").textContent() !== "1 / 6") {
+    throw new Error("Academy lesson did not hand its sequence to the Algorithm Trainer.");
+  }
+  await page.locator("#trainer-back").click();
+  if (await page.locator("#trainer-position").textContent() !== "0 / 6") {
+    throw new Error("Algorithm Trainer did not rewind the Academy sequence.");
+  }
   await page.locator("#academy-track").selectOption("pyraminx");
   await page.locator("#lesson-list [data-lesson=\"0\"]").click();
   await page.locator("#lesson-practice").click();
@@ -83,6 +108,9 @@ try {
     return ids.filter((id, index) => ids.indexOf(id) !== index);
   });
   if (duplicateIds.length) throw new Error("Duplicate puzzle catalogue IDs: " + duplicateIds.join(", "));
+
+  const invertMoveToken = (token) =>
+    token.endsWith("2") ? token : token.endsWith("'") ? token.slice(0, -1) : token + "'";
 
   const attemptMouseLayerTurn = async () => {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
@@ -104,10 +132,16 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 20, y, { steps: 3 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").evaluate((host) => ({
+        angle: Number(host.dataset.mousePreviewAngle || 0),
+        token: host.dataset.mouseLastPreviewMove || "",
+        historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+      }));
       await page.mouse.up();
       await page.waitForTimeout(210);
       if (Number(await page.locator("#history-count").textContent()) > before) {
-        return page.locator("#viewer-host").evaluate((host) => {
+        const result = await page.locator("#viewer-host").evaluate((host) => {
           const move = host.dataset.mouseLastGeneratedMove || "";
           const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
           const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
@@ -115,12 +149,14 @@ try {
             move,
             axis: host.dataset.mouseLastSelectedAxis || "",
             layer: host.dataset.mouseLastSelectedLayer || "",
-            alignment: host.dataset.mouseLastDragAlignment || "",
+            dragDot: Number(host.dataset.mouseLastDragDot || 0),
             moveAxis,
             pickedGrid: host.dataset.mouseLastPickedGrid || "",
             pickedNormal: host.dataset.mouseLastPickedNormal || "",
           };
         });
+        return { ...result, previewAngle: preview.angle, previewMove: preview.token,
+          historyBeforeRelease: preview.historyBeforeRelease, historyBefore: before, fx, fy };
       }
       await page.locator("#reset-view").click();
     }
@@ -191,6 +227,9 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 34, y, { steps: 4 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").getAttribute("data-mouse-preview-progress");
+      const previewMove = await page.locator("#viewer-host").getAttribute("data-mouse-preview-move");
       await page.mouse.up();
       await page.waitForTimeout(240);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
@@ -199,6 +238,8 @@ try {
         layer: host.dataset.mouseLastPickedLayer || "",
         move: host.dataset.mouseLastGeneratedMove || "",
       }));
+      result.previewProgress = Number(preview || 0);
+      result.previewMove = previewMove || "";
       if (Number(await page.locator("#history-count").textContent()) > 0) return result;
     }
     return false;
@@ -221,6 +262,9 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + 34, { steps: 4 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").getAttribute("data-mouse-preview-progress");
+      const previewMove = await page.locator("#viewer-host").getAttribute("data-mouse-preview-move");
       await page.mouse.up();
       await page.waitForTimeout(240);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
@@ -229,6 +273,8 @@ try {
         move: host.dataset.mouseLastGeneratedMove || "",
         equator: host.dataset.square1Equator || "",
       }));
+      result.previewProgress = Number(preview || 0);
+      result.previewMove = previewMove || "";
       if (Number(await page.locator("#history-count").textContent()) > 0) return result;
     }
     return false;
@@ -749,14 +795,35 @@ try {
       mirrorFit.centres.join(",") !== "-0.97,0,0.97") {
     throw new Error("Mirror Cube piece dimensions or sticker coverage are incorrect: " + JSON.stringify(mirrorFit));
   }
-  if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mirror Cube mouse drag did not turn the selected metallic layer.");
+  const mirrorDrag = await attemptMouseLayerTurn();
+  if (!mirrorDrag || !mirrorDrag.move || Math.abs(mirrorDrag.previewAngle) < 0.1 ||
+      mirrorDrag.historyBeforeRelease !== mirrorDrag.historyBefore) {
+    throw new Error("Mirror Cube must preview the picked metallic layer before release: " + JSON.stringify(mirrorDrag));
   }
   await page.locator("#solve-btn").click();
   await page.waitForTimeout(250);
   if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
     throw new Error("Mirror Cube drag-generated move could not be reversed.");
   }
+  await page.locator("#reset-btn").click();
+  const reverseMirror = await (async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js"]').first();
+    const bounds = await canvas.boundingBox();
+    const x = bounds.x + bounds.width * mirrorDrag.fx;
+    const y = bounds.y + bounds.height * mirrorDrag.fy;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 20, y, { steps: 3 });
+    await page.mouse.up();
+    await page.waitForTimeout(240);
+    return page.locator("#viewer-host").getAttribute("data-mouse-last-generated-move");
+  })();
+  if (reverseMirror !== invertMoveToken(mirrorDrag.move)) {
+    throw new Error("Mirror Cube opposite drag did not produce the inverse move: " +
+      JSON.stringify({ forward: mirrorDrag.move, reverse: reverseMirror }));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForTimeout(240);
   await page.locator("#reset-btn").click();
   console.log("Mirror Cube dimension, sticker coverage and mouse-turn tests passed:", JSON.stringify(mirrorFit));
 
@@ -770,8 +837,10 @@ try {
   );
   const wideTurn = await page.locator("#move-log").textContent();
   if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
-  if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn: " + JSON.stringify(await page.evaluate(() => {
+  const standardDrag = await attemptMouseLayerTurn();
+  if (!standardDrag || !standardDrag.move || Math.abs(standardDrag.previewAngle) < 0.1 ||
+      standardDrag.historyBeforeRelease !== standardDrag.historyBefore) {
+    throw new Error("Mouse drag on a 3×3 sticker must preview a layer turn before release: " + JSON.stringify(standardDrag) + " / " + JSON.stringify(await page.evaluate(() => {
       const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js"]');
       const rect = canvas?.getBoundingClientRect();
       const x = rect ? rect.left + rect.width * 0.5 : 0;
@@ -1049,7 +1118,8 @@ try {
 
   const square1Drag = await attemptSquare1LayerDrag();
   if (!square1Drag || !square1Drag.picked || !["top", "bottom"].includes(square1Drag.layer) ||
-      !/^\(([-+]?\d+),0\)$|^\(0,([-+]?\d+)\)$/.test(square1Drag.move)) {
+      !/^\(([-+]?\d+),0\)$|^\(0,([-+]?\d+)\)$/.test(square1Drag.move) ||
+      square1Drag.previewProgress < 0.2 || square1Drag.previewMove !== square1Drag.move) {
     throw new Error("Square-1 sticker drag must rotate the picked top or bottom wedge layer: " + JSON.stringify(square1Drag));
   }
   if (square1Drag.layer === "top" && !/^\((-?[1-6]),0\)$/.test(square1Drag.move)) {
@@ -1067,7 +1137,8 @@ try {
   }
   const square1SlashDrag = await attemptSquare1SlashDrag();
   if (!square1SlashDrag || !square1SlashDrag.picked ||
-      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/") {
+      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/" ||
+      square1SlashDrag.previewProgress < 0.2 || square1SlashDrag.previewMove !== "/") {
     throw new Error("Square-1 vertical equator drag did not generate the legal slash operation: " + JSON.stringify(square1SlashDrag));
   }
   await page.waitForFunction(

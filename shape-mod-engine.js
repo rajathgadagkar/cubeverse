@@ -48,6 +48,7 @@ export class ShapeModRenderer {
     this.animationFrame = null;
     this.resizeObserver = null;
     this.dragState = null;
+    this.pointerTurn = null;
     this.theta = Math.PI / 4 + (variant === "axis" ? 0.18 : variant === "fisher" ? -0.12 : 0.05);
     this.phi = variant === "axis" ? 0.95 : 1.03;
     this.initialDistance = 7.5;
@@ -252,6 +253,8 @@ export class ShapeModRenderer {
   }
 
   resetPieces() {
+    this.pointerTurn = null;
+    this.dragState = null;
     this.moveQueue = [];
     this.activeTurn = null;
     for (const piece of this.pieces) {
@@ -336,6 +339,7 @@ export class ShapeModRenderer {
     );
     this.camera.updateMatrixWorld(true);
     this.scene.updateMatrixWorld(true);
+    this.root.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects(this.pickTargets, false)[0];
     if (!hit || !Number.isInteger(hit.object.userData.pieceIndex)) return null;
@@ -343,32 +347,40 @@ export class ShapeModRenderer {
     if (!piece) return null;
     const normal = new THREE.Vector3(...hit.object.userData.faceNormal)
       .applyQuaternion(piece.group.quaternion)
+      .applyQuaternion(this.root.quaternion.clone().invert())
       .normalize();
-    return { pieceIndex: hit.object.userData.pieceIndex, normal, point: hit.point.clone() };
+    const point = this.root.worldToLocal(hit.point.clone());
+    return { pieceIndex: hit.object.userData.pieceIndex, normal, point };
   }
 
-  moveTokenFromDrag(pick, deltaX, deltaY) {
-    if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
+  dragProjection(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 6) return null;
     const piece = this.pieces[pick.pieceIndex];
     if (!piece) return null;
-
-    // On a rotated-cut shape mod, the visible sticker normal is not generally
-    // parallel to its internal turning axis. Select the legal layer whose
-    // rotational tangent best matches the user's actual screen-space drag.
     this.camera.updateMatrixWorld(true);
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
-    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    this.root.updateMatrixWorld(true);
+    const rightWorld = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const upWorld = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const worldDrag = rightWorld.multiplyScalar(deltaX).addScaledVector(upWorld, -deltaY);
+    const origin = this.root.worldToLocal(new THREE.Vector3(0, 0, 0));
+    const dragLocal = this.root.worldToLocal(worldDrag.clone()).sub(origin);
     const candidates = this.basis.map((axis, index) => {
-      const projectedDrag = dragWorld.clone().addScaledVector(axis, -dragWorld.dot(axis));
+      const projectedDrag = dragLocal.clone().addScaledVector(axis, -dragLocal.dot(axis));
       const radial = pick.point.clone().addScaledVector(axis, -pick.point.dot(axis));
-      const tangent = axis.clone().cross(radial);
+      let tangent = axis.clone().cross(radial);
+      if (tangent.lengthSq() < 1e-6) {
+        const localRight = this.root.worldToLocal(rightWorld.clone()).sub(origin).projectOnPlane(axis);
+        const localUp = this.root.worldToLocal(upWorld.clone()).sub(origin).projectOnPlane(axis);
+        tangent = Math.abs(projectedDrag.dot(localRight)) >= Math.abs(projectedDrag.dot(localUp))
+          ? localRight : localUp;
+      }
       if (projectedDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) {
-        return { index, alignment: 0, projectedDrag, tangent };
+        return { index, alignment: 0, signedDot: 0, projectedDrag, tangent };
       }
       projectedDrag.normalize();
       tangent.normalize();
-      return { index, alignment: Math.abs(projectedDrag.dot(tangent)), projectedDrag, tangent };
+      const signedDot = projectedDrag.dot(tangent);
+      return { index, alignment: Math.abs(signedDot), signedDot };
     }).sort((a, b) => b.alignment - a.alignment);
     const axisMatch = candidates[0];
     if (!axisMatch || axisMatch.alignment < 0.2) return null;
@@ -383,13 +395,63 @@ export class ShapeModRenderer {
       ? ["M", "E", "S"][axisIndex]
       : side > 0 ? ["R", "U", "F"][axisIndex] : ["L", "D", "B"][axisIndex];
     const depth = coordinate === 0 ? 2 : 1;
-    const positiveRotation = axisMatch.projectedDrag.dot(axisMatch.tangent) > 0;
-    const prime = positiveRotation === (side > 0);
+    const prime = (axisMatch.signedDot > 0) === (side > 0);
+    const token = face + (prime ? "'" : "");
     this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axisIndex];
     this.host.dataset.mouseLastSelectedLayer = String(coordinate);
     this.host.dataset.mouseLastDragAlignment = axisMatch.alignment.toFixed(3);
-    this.host.dataset.mouseLastDragDot = axisMatch.projectedDrag.dot(axisMatch.tangent).toFixed(4);
-    return (depth > 1 && face !== "M" && face !== "E" && face !== "S" ? String(depth) : "") + face + (prime ? "'" : "");
+    this.host.dataset.mouseLastDragDot = axisMatch.signedDot.toFixed(4);
+    return { token, axisIndex, coordinate, signedDot: axisMatch.signedDot, alignment: axisMatch.alignment };
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    return this.dragProjection(pick, deltaX, deltaY)?.token || null;
+  }
+
+  restorePointerPreview(drag) {
+    if (drag?.startTransforms) {
+      for (const start of drag.startTransforms) {
+        start.piece.group.position.copy(start.position);
+        start.piece.group.quaternion.copy(start.quaternion);
+      }
+    }
+    this.pointerTurn = null;
+    this.host.dataset.mousePreviewAngle = "0";
+    this.host.dataset.mouseLastPreviewMove = "";
+  }
+
+  updatePointerTurnPreview(drag, clientX, clientY) {
+    const deltaX = clientX - drag.startX;
+    const deltaY = clientY - drag.startY;
+    const projection = this.dragProjection(drag.pick, deltaX, deltaY);
+    if (!projection) {
+      this.restorePointerPreview(drag);
+      return null;
+    }
+    const spec = this.parseMove(projection.token);
+    if (!drag.startTransforms) {
+      drag.startTransforms = this.pieces.map((piece) => ({
+        piece,
+        position: piece.group.position.clone(),
+        quaternion: piece.group.quaternion.clone(),
+      }));
+    }
+    // Restore every piece to the pose from pointer-down. The user may cross
+    // from one internal axis to another during the same gesture.
+    this.restorePointerPreview(drag);
+    const startsByPiece = new Map(drag.startTransforms.map((start) => [start.piece, start]));
+    const starts = this.affectedPieces(spec).map((piece) => startsByPiece.get(piece));
+    const fraction = Math.min(1, Math.hypot(deltaX, deltaY) / 42);
+    const angle = spec.quarterTurns * Math.PI / 2 * fraction;
+    const rotation = new THREE.Quaternion().setFromAxisAngle(this.basis[spec.axis], angle);
+    for (const start of starts) {
+      start.piece.group.position.copy(start.position).applyQuaternion(rotation);
+      start.piece.group.quaternion.copy(rotation).multiply(start.quaternion).normalize();
+    }
+    this.pointerTurn = { spec, angle };
+    this.host.dataset.mousePreviewAngle = angle.toFixed(4);
+    this.host.dataset.mouseLastPreviewMove = projection.token;
+    return { ...projection, spec, angle, starts };
   }
 
   bindControls() {
@@ -401,7 +463,8 @@ export class ShapeModRenderer {
       const pick = orbit ? null : this.pickSticker(event.clientX, event.clientY);
       if (pick) {
         const pickedPiece = this.pieces[pick.pieceIndex];
-        this.host.dataset.mouseLastPickedGrid = pickedPiece?.gridPosition.toArray().map((value) => Math.round(value)).join(",") || "";
+        this.host.dataset.mouseLastPickedGrid = pickedPiece?.gridPosition.toArray()
+          .map((value) => Math.round(value)).join(",") || "";
         this.host.dataset.mouseLastPickedNormal = [pick.normal.x, pick.normal.y, pick.normal.z]
           .map((value) => value.toFixed(3)).join(",");
       } else {
@@ -416,8 +479,10 @@ export class ShapeModRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
+        startTransforms: null,
         mode: orbit || !pick ? "orbit" : "pending-turn",
       };
+      this.pointerTurn = null;
       canvas.setPointerCapture?.(event.pointerId);
       if (event.button === 2) event.preventDefault();
     };
@@ -425,11 +490,11 @@ export class ShapeModRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
-      if (this.dragState.mode === "pending-turn") {
-        if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
-        this.dragState.mode = "turn";
-      }
-      if (this.dragState.mode === "orbit") {
+      const total = Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY);
+      if (this.dragState.mode === "pending-turn" && total >= 6) this.dragState.mode = "turn";
+      if (this.dragState.mode === "turn" && this.dragState.pick) {
+        this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
+      } else if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
@@ -443,14 +508,37 @@ export class ShapeModRenderer {
       const drag = this.dragState;
       this.dragState = null;
       if (drag.mode === "turn" && drag.pick) {
-        const token = this.moveTokenFromDrag(
-          drag.pick,
-          event.clientX - drag.startX,
-          event.clientY - drag.startY,
-        );
+        const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
+        const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+        const token = preview && Math.abs(preview.signedDot * distance) >= 8 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
-        if (token) this.onMove(token);
+        this.pointerTurn = null;
+        if (token && preview) {
+          this.activeTurn = {
+            spec: preview.spec,
+            affected: this.affectedPieces(preview.spec),
+            starts: preview.starts,
+            axis: this.basis[preview.spec.axis],
+            angle: preview.angle,
+            fromAngle: preview.angle,
+            targetAngle: preview.spec.quarterTurns * Math.PI / 2,
+            startedAt: performance.now(),
+            duration: 125,
+          };
+          this.onMove(token, { rendererHandled: true });
+        } else {
+          this.restorePointerPreview(drag);
+        }
+      } else {
+        this.restorePointerPreview(drag);
       }
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const drag = this.dragState;
+      this.dragState = null;
+      this.restorePointerPreview(drag);
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -458,12 +546,12 @@ export class ShapeModRenderer {
       this.distance = Math.max(4.7, Math.min(14, this.distance * Math.exp(event.deltaY * 0.001)));
       this.updateCamera();
     };
+    this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
-    this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
@@ -480,7 +568,12 @@ export class ShapeModRenderer {
     if (this.activeTurn) {
       const progress = Math.min(1, (now - this.activeTurn.startedAt) / this.activeTurn.duration);
       const eased = progress * progress * (3 - 2 * progress);
-      this.activeTurn.angle = this.activeTurn.spec.quarterTurns * Math.PI / 2 * eased;
+      if (Number.isFinite(this.activeTurn.fromAngle)) {
+        this.activeTurn.angle = this.activeTurn.fromAngle +
+          (this.activeTurn.targetAngle - this.activeTurn.fromAngle) * eased;
+      } else {
+        this.activeTurn.angle = this.activeTurn.spec.quarterTurns * Math.PI / 2 * eased;
+      }
       this.updateActiveTurn(this.activeTurn.angle);
       if (progress >= 1) this.finishActiveTurn();
     }
@@ -491,13 +584,15 @@ export class ShapeModRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.dragState = null;
+    this.pointerTurn = null;
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
     const canvas = this.renderer.domElement;
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     for (const piece of this.pieces) {
@@ -518,6 +613,12 @@ export class ShapeModRenderer {
     delete this.host.dataset.shapeVolume;
     delete this.host.dataset.shapeSurfacePatchCounts;
     delete this.host.dataset.shapeStickerInset;
+    delete this.host.dataset.mouseLastPreviewMove;
+    delete this.host.dataset.mousePreviewAngle;
+    delete this.host.dataset.mouseLastGeneratedMove;
+    delete this.host.dataset.mouseLastPreviewMove;
+    delete this.host.dataset.mousePreviewAngle;
+    delete this.host.dataset.mouseLastGeneratedMove;
     delete this.host.dataset.mouseLastSelectedAxis;
     delete this.host.dataset.mouseLastSelectedLayer;
     delete this.host.dataset.mouseLastDragAlignment;
