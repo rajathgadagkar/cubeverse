@@ -48,7 +48,7 @@ test("solved Redi Cube has eight fixed corners, twelve edges and no centre piece
 
 test("all eight corner labels resolve to distinct physical corner positions", () => {
   assert.equal(new Set(REDI_CORNER_LABELS.map(getRediCornerIndex)).size, 8);
-  assert.deepEqual(REDI_CORNER_LABELS.map(getRediCornerLabel), REDI_CORNER_LABELS);
+  assert.deepEqual(REDI_CORNER_LABELS.map((_, index) => getRediCornerLabel(index)), REDI_CORNER_LABELS);
   assert.equal(getRediCornerIndex("RUF"), getRediCornerIndex("URF"));
   assert.equal(getRediCornerIndex("FRU"), getRediCornerIndex("URF"));
   assert.equal(getRediCornerIndex("1"), getRediCornerIndex("URF"));
