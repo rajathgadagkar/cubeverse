@@ -22,4 +22,13 @@ for (const engine of engines) {
     assert.match(source, /addEventListener\("pointercancel", this\.handlePointerCancel\)/);
     assert.match(source, /removeEventListener\("pointercancel", this\.handlePointerCancel\)/);
   });
+  test(`${engine}: pointer move handler has no undeclared aggregate drag deltas`, async () => {
+    const source = await readFile(new URL(`../${engine}`, import.meta.url), "utf8");
+    const moveStart = source.indexOf("this.handlePointerMove =");
+    const cancelStart = source.indexOf("this.handlePointerCancel =", moveStart);
+    assert.ok(moveStart >= 0 && cancelStart > moveStart, "pointer handlers should be present");
+    const moveHandler = source.slice(moveStart, cancelStart);
+    assert.doesNotMatch(moveHandler, /\\btotalX\\b|\\btotalY\\b/, "move handler must not rely on undeclared aggregate deltas");
+  });
+
 }
