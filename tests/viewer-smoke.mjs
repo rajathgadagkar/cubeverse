@@ -81,6 +81,34 @@ try {
   };
 
 
+  const waitForGhostRenderer = async () => {
+    await page.locator('[data-puzzle="ghost"]').click();
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" &&
+          host.dataset.renderer === "three.js-ghost-cube";
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    return page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const canvas = host.querySelector('canvas[data-engine="three.js-ghost-cube"]');
+      return {
+        pieceCount: Number(host.dataset.ghostPieceCount),
+        volume: Number(host.dataset.ghostVolume),
+        geometry: host.dataset.ghostGeometry,
+        aligned: host.dataset.ghostAligned === "true",
+        offsets: host.dataset.ghostOffsets,
+        width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
+        height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
+        status: document.querySelector("#engine-tag")?.textContent ?? null,
+      };
+    });
+  };
+
+
   const initial = await page.evaluate(() => document.querySelector('[data-puzzle="3x"]')?.click());
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
@@ -235,13 +263,65 @@ try {
     console.log("Shape-mod geometry and move-engine test passed:", JSON.stringify(model));
   }
 
-  // Ghost remains a clearly labelled concept preview.
-  const ghostPreview = await waitForLocalRenderer("ghost");
-  if (ghostPreview.variant !== "ghost" || !ghostPreview.status?.includes("3D PREVIEW") ||
-      !await page.locator("#move-grid").textContent().then((text) => text.includes("preview only"))) {
-    throw new Error("Ghost Cube was incorrectly marked as an interactive engine.");
+  // Ghost Cube is an experimental offset-layer engine with an alignment gate.
+  const ghost = await waitForGhostRenderer();
+  if (ghost.pieceCount !== 27 || Math.abs(ghost.volume - 27) > 1e-5 ||
+      ghost.geometry !== "offset-layer-convex-clipping" || ghost.aligned ||
+      ghost.offsets !== "U:45,E:30,D:90" || ghost.width < 200 || ghost.height < 200 ||
+      !ghost.status?.includes("EXPERIMENTAL GHOST ENGINE")) {
+    throw new Error("Ghost Cube offset geometry did not initialise: " + JSON.stringify(ghost));
   }
-  console.log("Ghost preview label verified.");
+  if (await page.locator('[data-move="R"]').count()) {
+    throw new Error("Ghost Cube exposed a vertical side turn before its layers were aligned.");
+  }
+  for (const [move, expectedOffsets] of [
+    ["U45'", "U:0,E:30,D:90"],
+    ["E30'", "U:0,E:0,D:90"],
+    ["D90'", "U:0,E:0,D:0"],
+  ]) {
+    await page.locator("[data-move=\"" + move + "\"]").click();
+    await page.waitForFunction(
+      (expected) => document.querySelector("#viewer-host")?.dataset.ghostOffsets === expected,
+      expectedOffsets,
+      { timeout: 5_000 },
+    );
+  }
+  if (await page.locator("#viewer-host").getAttribute("data-ghost-aligned") !== "true" ||
+      !(await page.locator('[data-move="R"]').count())) {
+    throw new Error("Ghost Cube did not unlock vertical turns after U/E/D alignment.");
+  }
+  await page.locator('[data-move="R"]').click();
+  await page.waitForTimeout(230);
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#move-log")?.textContent?.includes("Inverse:"),
+    null,
+    { timeout: 5_000 },
+  );
+  if (await page.locator("#viewer-host").getAttribute("data-ghost-aligned") !== "false" ||
+      !(await page.locator("#move-log").textContent()).includes("D90")) {
+    throw new Error("Ghost Cube custom-angle inverse sequence did not restore the offset start state.");
+  }
+
+  await page.locator("#reset-btn").click();
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) === 24,
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#move-log")?.textContent?.includes("Inverse:"),
+    null,
+    { timeout: 10_000 },
+  );
+  await page.locator("#reset-btn").click();
+  if (await page.locator("#viewer-host").getAttribute("data-ghost-offsets") !== "U:45,E:30,D:90") {
+    throw new Error("Ghost Cube reset did not restore its initial offset state.");
+  }
+  console.log("Ghost Cube experimental geometry, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify(ghost));
 
   // Supported cubing.js models must produce a real 3D canvas before the app marks them ready.
   const cubingModels = [
