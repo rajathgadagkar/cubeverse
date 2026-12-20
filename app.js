@@ -282,8 +282,8 @@ function renderCatalog() {
   $("catalog-list").innerHTML = list.map((puzzle) =>
     '<button class="puzzle-item ' + (puzzle.id === state.selected ? "active" : "") + '" data-puzzle="' + puzzle.id + '">' +
     '<span class="puzzle-glyph">' + puzzle.glyph + '</span><span><span class="puzzle-name">' + puzzle.name +
-    '</span><span class="puzzle-type">' + puzzle.family + (puzzle.status === "preview" ? " · 3D preview" : "") + '</span></span><i class="status-dot ' +
-    (puzzle.status === "ready" ? "" : puzzle.status === "preview" ? "preview" : "planned") + '"></i></button>'
+    '</span><span class="puzzle-type">' + puzzle.family + (puzzle.loadError ? " · renderer unavailable" : puzzle.status === "preview" ? " · 3D preview" : "") + '</span></span><i class="status-dot ' +
+    (puzzle.loadError ? "error" : puzzle.status === "ready" ? "" : puzzle.status === "preview" ? "preview" : "planned") + '"></i></button>'
   ).join("");
   document.querySelectorAll("[data-puzzle]").forEach((button) => {
     button.addEventListener("click", () => selectPuzzle(button.dataset.puzzle));
@@ -297,7 +297,7 @@ function renderLibrary() {
   $("library-grid").innerHTML = items.map((puzzle) =>
     '<button class="library-card" data-library-puzzle="' + puzzle.id + '">' +
     '<span class="g">' + puzzle.glyph + '</span><strong>' + puzzle.name + '</strong><small>' +
-    (puzzle.status === "ready" ? "Interactive 3D engine" : puzzle.status === "preview" ? "3D preview · move engine in progress" : "Coming in a future phase") + '</small></button>'
+    (puzzle.loadError ? "Renderer unavailable · retry in studio" : puzzle.status === "ready" ? "Interactive 3D engine" : puzzle.status === "preview" ? "3D preview · move engine in progress" : "Coming in a future phase") + '</small></button>'
   ).join("");
   document.querySelectorAll("[data-library-puzzle]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -368,7 +368,8 @@ function openLessonPuzzle() {
   if (lesson[2] && !genericSequences.includes(lesson[2]) &&
       puzzle.engine !== "clock" && puzzle.engine !== "ghost" && trackId !== "megaminx") {
     $("alg-input").value = lesson[2];
-    toast("Lesson sequence loaded. Review its notation, then apply it when ready.");
+    $("trainer-alg-input").value = lesson[2];
+    toast("Lesson sequence loaded. Review its notation, then load it into the step-by-step trainer when ready.");
   } else {
     toast("Puzzle opened. Follow the lesson objective and use its native controls.");
   }
@@ -540,6 +541,7 @@ function updatePuzzleControls(ready) {
 
 function showViewerError(puzzle, error, revision) {
   if (revision !== state.playerRevision) return;
+  puzzle.loadError = error?.message || "Unknown renderer error";
   try { state.cubeRenderer?.dispose(); } catch { /* Preserve the original renderer error. */ }
   state.player?.remove();
   state.player = null;
@@ -555,9 +557,14 @@ function showViewerError(puzzle, error, revision) {
   detail.className = "viewer-error-detail";
   detail.textContent = error && error.message ? error.message : "Unknown renderer error";
   host.querySelector(".viewer-empty").appendChild(detail);
+  renderCatalog();
+  renderLibrary();
   $("retry-viewer").addEventListener("click", () => {
+    puzzle.loadError = null;
     viewerModulePromise = null;
     cubeEngineModulePromise = null;
+    renderCatalog();
+    renderLibrary();
     selectPuzzle(puzzle.id);
   });
   updatePuzzleControls(false);
@@ -967,6 +974,7 @@ function selectPuzzle(id) {
   if (!puzzle) return;
   if (state.trainer.timeline) clearAlgorithmTrainer();
   state.selected = id;
+  puzzle.loadError = null;
   $("trainer-alg-input").value = "";
   if (id !== "3x") state.pendingLessonAlgorithm = null;
   state.playerRevision += 1;
