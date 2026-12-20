@@ -55,10 +55,10 @@ function basisFor(variant) {
   throw new RangeError("Unsupported shape-mod geometry: " + variant);
 }
 
-function layerBounds(axis, shellHalf) {
-  // The rotated mechanism envelope must contain the complete cubic shell.
-  const extent = shellHalf * (Math.abs(axis[0]) + Math.abs(axis[1]) + Math.abs(axis[2]));
-  return [-extent, -extent / 3, extent / 3, extent];
+function layerBounds() {
+  // Outer mechanism layers extend to the shell; the two cut planes define the
+  // middle slice. This partitions the whole shell even when the grid is tilted.
+  return [-Infinity, -0.5, 0.5, Infinity];
 }
 
 function intersectPlanes(first, second, third) {
@@ -107,14 +107,18 @@ function makePlanes(basis, bounds, shellHalf, grid) {
     const normal = basis[axis];
     const lower = bounds[axis][grid[axis]];
     const upper = bounds[axis][grid[axis] + 1];
-    planes.push({ normal, offset: upper, kind: "cut", faceKey: null, color: null });
-    planes.push({
-      normal: normal.map((value) => -value),
-      offset: -lower,
-      kind: "cut",
-      faceKey: null,
-      color: null,
-    });
+    if (Number.isFinite(upper)) {
+      planes.push({ normal, offset: upper, kind: "cut", faceKey: null, color: null });
+    }
+    if (Number.isFinite(lower)) {
+      planes.push({
+        normal: normal.map((value) => -value),
+        offset: -lower,
+        kind: "cut",
+        faceKey: null,
+        color: null,
+      });
+    }
   }
   return planes;
 }
@@ -156,10 +160,7 @@ function buildPiece(basis, bounds, shellHalf, grid) {
 
   return {
     grid: [...grid],
-    gridPosition: grid.map((index, axis) => {
-      const axisBounds = bounds[axis];
-      return (axisBounds[index] + axisBounds[index + 1]) / 2;
-    }),
+    gridPosition: grid.map((index) => index - 1),
     centroid: centre,
     vertices,
     faces,
