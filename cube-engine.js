@@ -89,6 +89,7 @@ export class CubeRenderer {
     this.resizeObserver = null;
     this.disposed = false;
     this.dragState = null;
+    this.pointerTurn = null;
     this.theta = this.variant === "fisher" ? Math.PI / 4 + 0.25 : Math.PI / 4;
     this.phi = this.variant === "axis" ? 0.82 : 1.04;
     this.initialDistance = this.maxDimension * (this.isCuboid ? 2.9 : 2.45);
@@ -459,6 +460,7 @@ export class CubeRenderer {
     );
     this.camera.updateMatrixWorld(true);
     this.scene.updateMatrixWorld(true);
+    this.root.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects([...this.stickerMeshes.values()], false);
     this.host.dataset.mouseRaycastHits = String(hits.length);
@@ -467,15 +469,24 @@ export class CubeRenderer {
       const owner = this.stickerPickInfo.get(faceKey)?.[hit.instanceId];
       if (owner) {
         this.host.dataset.mousePickResolution = "picked";
-        return { cubieIndex: owner.cubieIndex, normal: owner.normal.clone(), point: hit.point.clone() };
+        // Sticker normals and turn axes are stored in puzzle-root coordinates.
+        // Convert the hit point into that same frame (important for tilted
+        // Axis / Windmill / Fisher geometry).
+        const point = this.root.worldToLocal(hit.point.clone());
+        return {
+          cubieIndex: owner.cubieIndex,
+          normal: owner.normal.clone(),
+          point,
+          faceKey,
+        };
       }
     }
     this.host.dataset.mousePickResolution = hits.length ? "unmapped-hit" : "no-hit";
     return null;
   }
 
-  moveTokenFromDrag(pick, deltaX, deltaY) {
-    if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
+  dragProjection(pick, deltaX, deltaY) {
+    if (!pick || Math.hypot(deltaX, deltaY) < 6) return null;
     const axis = [0, 1, 2]
       .map((index) => ({ index, score: Math.abs(pick.normal.getComponent(index)) }))
       .sort((a, b) => b.score - a.score)[0];
@@ -488,22 +499,95 @@ export class CubeRenderer {
     const depth = side > 0 ? dimension - coordinate : coordinate + 1;
     if (this.isCuboid && depth !== 1) return null;
     const face = side > 0 ? ["R", "U", "F"][axis.index] : ["L", "D", "B"][axis.index];
+
     this.camera.updateMatrixWorld(true);
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
-    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    this.root.updateMatrixWorld(true);
+    const rightWorld = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const upWorld = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const dragWorld = rightWorld.multiplyScalar(deltaX).addScaledVector(upWorld, -deltaY);
+
+    // Project the screen-space drag into the puzzle's local layer plane.
+    // Use two points so translated/rotated roots are handled correctly.
+    const localOrigin = this.root.worldToLocal(new THREE.Vector3(0, 0, 0));
+    const localEnd = this.root.worldToLocal(dragWorld.clone());
+    const dragLocal = localEnd.sub(localOrigin);
     const turnAxis = axisVector(axis.index);
-    dragWorld.addScaledVector(turnAxis, -dragWorld.dot(turnAxis));
+    dragLocal.addScaledVector(turnAxis, -dragLocal.dot(turnAxis));
+
     const radial = pick.point.clone().addScaledVector(turnAxis, -pick.point.dot(turnAxis));
-    const positiveTangent = turnAxis.cross(radial).normalize();
-    if (dragWorld.lengthSq() < 1e-8 || positiveTangent.lengthSq() < 1e-8) return null;
-    const dragDot = dragWorld.dot(positiveTangent);
-    const positiveRotation = dragDot > 0;
-    const prime = positiveRotation === (side > 0);
-    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axis.index];
-    this.host.dataset.mouseLastSelectedLayer = String(coordinate);
-    this.host.dataset.mouseLastDragDot = dragDot.toFixed(4);
-    return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
+    let tangent = turnAxis.clone().cross(radial);
+    // A user can start a drag on the centre sticker, where the radial vector is
+    // parallel to the face axis. Fall back to the screen basis projected onto
+    // the face; never silently reject a valid central-sticker drag.
+    if (tangent.lengthSq() < 1e-6) {
+      const localRight = this.root.worldToLocal(rightWorld.clone())
+        .sub(localOrigin).projectOnPlane(turnAxis);
+      const localUp = this.root.worldToLocal(upWorld.clone())
+        .sub(localOrigin).projectOnPlane(turnAxis);
+      tangent = Math.abs(dragLocal.dot(localRight)) >= Math.abs(dragLocal.dot(localUp))
+        ? localRight : localUp;
+    }
+    tangent.normalize();
+    if (dragLocal.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
+    const dragDot = dragLocal.dot(tangent);
+    if (Math.abs(dragDot) < 6) return null;
+    return {
+      axis: axis.index,
+      coordinate,
+      side,
+      depth,
+      face,
+      dragDot,
+      cubieIndex: pick.cubieIndex,
+    };
+  }
+
+  moveTokenFromDrag(pick, deltaX, deltaY) {
+    const projection = this.dragProjection(pick, deltaX, deltaY);
+    if (!projection) return null;
+    const positiveRotation = projection.dragDot > 0;
+    const prime = positiveRotation === (projection.side > 0);
+    const token = (projection.depth > 1 ? String(projection.depth) : "") +
+      projection.face + (prime ? "'" : "");
+    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][projection.axis];
+    this.host.dataset.mouseLastSelectedLayer = String(projection.coordinate);
+    this.host.dataset.mouseLastDragDot = projection.dragDot.toFixed(4);
+    return token;
+  }
+
+  updatePointerTurnPreview(drag, clientX, clientY) {
+    if (!drag?.pick) return null;
+    const deltaX = clientX - drag.startX;
+    const deltaY = clientY - drag.startY;
+    const projection = this.dragProjection(drag.pick, deltaX, deltaY);
+    if (!projection) {
+      if (this.pointerTurn) {
+        this.pointerTurn = null;
+        this.updateInstances();
+      }
+      this.host.dataset.mousePreviewAngle = "0";
+      return null;
+    }
+    const prime = (projection.dragDot > 0) === (projection.side > 0);
+    const token = (projection.depth > 1 ? String(projection.depth) : "") +
+      projection.face + (prime ? "'" : "");
+    const spec = this.parseMove(token);
+    const quarterAngle = Math.PI / 2;
+    const fraction = Math.min(1, Math.abs(projection.dragDot) / 42);
+    const angle = Math.sign(spec.quarterTurns) * quarterAngle * fraction;
+    this.pointerTurn = {
+      spec,
+      affected: this.layersForMove(spec),
+      axisVector: axisVector(spec.axis),
+      angle,
+    };
+    this.updateInstances(this.pointerTurn);
+    this.host.dataset.mousePreviewAngle = angle.toFixed(4);
+    this.host.dataset.mouseLastPreviewMove = token;
+    this.host.dataset.mouseLastDragDot = projection.dragDot.toFixed(4);
+    this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][projection.axis];
+    this.host.dataset.mouseLastSelectedLayer = String(projection.coordinate);
+    return { token, spec, angle, projection };
   }
 
   bindControls() {
@@ -519,10 +603,13 @@ export class CubeRenderer {
         this.host.dataset.mouseLastPickedGrid = pickedCubie?.grid.join(",") || "";
         this.host.dataset.mouseLastPickedNormal = [pick.normal.x, pick.normal.y, pick.normal.z]
           .map((value) => value.toFixed(3)).join(",");
+        this.host.dataset.mouseLastPickedFace = pick.faceKey || "";
       } else {
         delete this.host.dataset.mouseLastPickedGrid;
         delete this.host.dataset.mouseLastPickedNormal;
+        delete this.host.dataset.mouseLastPickedFace;
       }
+      this.pointerTurn = null;
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -539,11 +626,14 @@ export class CubeRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
-      if (this.dragState.mode === "pending-turn") {
-        if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) < 8) return;
+      const totalX = event.clientX - this.dragState.startX;
+      const totalY = event.clientY - this.dragState.startY;
+      if (this.dragState.mode === "pending-turn" && Math.hypot(totalX, totalY) >= 6) {
         this.dragState.mode = "turn";
       }
-      if (this.dragState.mode === "orbit") {
+      if (this.dragState.mode === "turn" && this.dragState.pick) {
+        this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
+      } else if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
@@ -557,14 +647,38 @@ export class CubeRenderer {
       const drag = this.dragState;
       this.dragState = null;
       if (drag.mode === "turn" && drag.pick) {
-        const token = this.moveTokenFromDrag(
-          drag.pick,
-          event.clientX - drag.startX,
-          event.clientY - drag.startY,
-        );
+        const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
+        const token = preview && Math.abs(preview.projection.dragDot) >= 8 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
-        if (token) this.onMove(token);
+        this.pointerTurn = null;
+        if (token) {
+          const spec = this.parseMove(token);
+          const finalAngle = spec.quarterTurns * Math.PI / 2;
+          this.activeTurn = {
+            spec,
+            affected: this.layersForMove(spec),
+            axisVector: axisVector(spec.axis),
+            angle: preview.angle,
+            fromAngle: preview.angle,
+            targetAngle: finalAngle,
+            startedAt: performance.now(),
+            duration: 125,
+          };
+          this.onMove(token, { rendererHandled: true });
+        } else {
+          this.updateInstances();
+        }
+      } else {
+        this.pointerTurn = null;
+        this.updateInstances();
       }
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      this.pointerTurn = null;
+      this.updateInstances();
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handleWheel = (event) => {
@@ -575,12 +689,12 @@ export class CubeRenderer {
       );
       this.updateCamera();
     };
+    this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
-    this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
@@ -597,7 +711,12 @@ export class CubeRenderer {
     if (this.activeTurn) {
       const progress = Math.min(1, (now - this.activeTurn.startedAt) / this.activeTurn.duration);
       const eased = progress * progress * (3 - 2 * progress);
-      this.activeTurn.angle = this.activeTurn.spec.quarterTurns * Math.PI / 2 * eased;
+      if (Number.isFinite(this.activeTurn.fromAngle)) {
+        this.activeTurn.angle = this.activeTurn.fromAngle +
+          (this.activeTurn.targetAngle - this.activeTurn.fromAngle) * eased;
+      } else {
+        this.activeTurn.angle = this.activeTurn.spec.quarterTurns * Math.PI / 2 * eased;
+      }
       this.updateInstances(this.activeTurn);
       if (progress >= 1) this.finishActiveTurn();
     }
@@ -614,7 +733,7 @@ export class CubeRenderer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.renderer.dispose();
@@ -633,6 +752,9 @@ export class CubeRenderer {
     delete this.host.dataset.mirrorLayerCentres;
     delete this.host.dataset.mirrorStickerInset;
     delete this.host.dataset.mouseLastPointerPick;
+    delete this.host.dataset.mouseLastPickedFace;
+    delete this.host.dataset.mousePreviewAngle;
+    delete this.host.dataset.mouseLastPreviewMove;
     delete this.host.dataset.mouseLastPickedGrid;
     delete this.host.dataset.mouseLastPickedNormal;
     delete this.host.dataset.mouseLastSelectedAxis;
