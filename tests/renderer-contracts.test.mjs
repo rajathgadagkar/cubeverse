@@ -107,6 +107,6 @@ test("cubing.js Turn mode preserves native pointer drags and accounts for append
 test("shape-mod and Ghost Cube clear new drag diagnostics on disposal", async () => {
   const shape = await read("shape-mod-engine.js");
   const ghost = await read("ghost-cube-engine.js");
-  assert.match(shape, /"mouseLastNormalAlignment"/);
+  assert.match(shape, /delete this\.host\.dataset\.mouseLastNormalAlignment/);
   assert.match(ghost, /"mouseLastDragAction"/);
 });
