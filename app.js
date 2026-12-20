@@ -615,12 +615,6 @@ async function makePlayer(puzzle, revision) {
       }
       if (!canvas) throw new Error("Baby FTO did not produce a visible 3D canvas.");
       renderer.player.controlPanel = "none";
-      const canvasAfterControlsHidden = await waitForTwistyCanvas(renderer.player, revision);
-      if (revision !== state.playerRevision) {
-        renderer.dispose();
-        return;
-      }
-      if (!canvasAfterControlsHidden) throw new Error("Baby FTO canvas disappeared after hiding native controls.");
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-drag";
       host.dataset.rendererReady = "true";
@@ -812,12 +806,6 @@ async function makePlayer(puzzle, revision) {
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
-      const canvasAfterControlsHidden = await waitForTwistyCanvas(player, revision);
-      if (revision !== state.playerRevision) {
-        player.remove();
-        return;
-      }
-      if (!canvasAfterControlsHidden) throw new Error("The " + puzzle.viewer + " 3D canvas disappeared after hiding viewer controls.");
       host.dataset.rendererReady = "true";
       host.dataset.renderer = "cubing.js";
       host.dataset.puzzleId = puzzle.viewer;
