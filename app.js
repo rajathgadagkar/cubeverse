@@ -56,15 +56,94 @@ const puzzles = [
   { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
 ];
 
-const lessons = [
-  { name: "White cross", time: "Beginner · 5 min", alg: "F R U R' U' F'", desc: "Find the four white edge pieces. Match each edge's other colour with its centre, then insert it so the white stickers form a cross on the bottom. Keep the side colours aligned with their centres." },
-  { name: "First-layer corners", time: "Beginner · 8 min", alg: "R U R' U'", desc: "Place each white corner above its destination. Repeat the right-hand insertion until the corner is correctly oriented and seated. Rotate the cube to bring the next corner to the working position." },
-  { name: "Second-layer edges", time: "Beginner · 8 min", alg: "U R U' R' U' F' U F", desc: "Keep the solved first layer on the bottom. Match a top-layer edge with its centre, then use the right or left insertion to move it into the middle layer without disturbing the first layer." },
-  { name: "Yellow cross", time: "Beginner · 6 min", alg: "F R U R' U' F'", desc: "With yellow on top, identify the dot, L-shape, line or cross. Apply the algorithm with the correct orientation to form the yellow cross. The side stickers do not need to match yet." },
-  { name: "Orient the last layer", time: "Intermediate · 8 min", alg: "R U R' U R U2 R'", desc: "Orient the remaining yellow corners. Learn the top-layer patterns and keep the cube's front face fixed while applying the algorithm. Check that all yellow stickers point upward." },
-  { name: "Position last-layer corners", time: "Intermediate · 8 min", alg: "U R U' L' U R' U' L", desc: "Move the last-layer corners into their correct locations. A corner is positioned correctly when its three colours belong between the same three centres, even if it is twisted." },
-  { name: "Position last-layer edges", time: "Intermediate · 10 min", alg: "R U' R U R U R U' R' U' R2", desc: "Finish by cycling the last-layer edges. Identify a solved face or edge pattern, hold it in the prescribed orientation and apply the corresponding permutation algorithm." },
-];
+const lessonTracks = {
+  "3x": {
+    title: "3×3 Beginner academy", description: "A guided path from the first cross to a complete last layer.", notation: "Singmaster notation",
+    lessons: [
+      ["White cross","Beginner · 5 min","F R U R' U' F'","Find the four white edge pieces. Match each edge's other colour with its centre, then insert it so the white stickers form a cross on the bottom. Keep side colours aligned with their centres.","Build a correctly aligned white cross on the bottom face.",["Locate a white edge and identify its second colour.","Find the matching side centre.","Move the edge above its destination and insert it without breaking solved edges."]],
+      ["First-layer corners","Beginner · 8 min","R U R' U'","Place each white corner above its destination. Repeat the right-hand insertion until the corner is correctly oriented and seated. Rotate the cube to bring the next corner to the working position.","Complete the first layer with all side colours aligned.",["Find a white corner in the top layer.","Match its other two colours to the destination slot.","Use the insertion sequence until the corner is correctly placed."]],
+      ["Second-layer edges","Beginner · 8 min","U R U' R' U' F' U F","Keep the solved first layer on the bottom. Match a top-layer edge with its centre, then use the right or left insertion to move it into the middle layer without disturbing the first layer.","Place all four non-yellow edges into the middle layer.",["Find a top edge with no yellow sticker.","Align its front colour with the front centre.","Choose the left or right insertion for its destination."]],
+      ["Yellow cross","Beginner · 6 min","F R U R' U' F'","With yellow on top, identify the dot, L-shape, line or cross. Apply the algorithm with the correct orientation to form the yellow cross. The side stickers do not need to match yet.","Orient all four yellow edge stickers upward.",["Identify the top pattern.","Hold the pattern in the prescribed orientation.","Apply the algorithm and inspect the top face."]],
+      ["Orient the last layer","Intermediate · 8 min","R U R' U R U2 R'","Orient the remaining yellow corners. Learn the top-layer patterns and keep the cube's front face fixed while applying the algorithm. Check that all yellow stickers point upward.","Make the entire last face yellow.",["Keep yellow on top.","Recognise the corner orientation pattern.","Apply the algorithm and re-check the top face."]],
+      ["Position last-layer corners","Intermediate · 8 min","U R U' L' U R' U' L","Move the last-layer corners into their correct locations. A corner is positioned correctly when its three colours belong between the same three centres, even if it is twisted.","Place all four last-layer corners in their correct slots.",["Identify a correctly positioned corner.","Hold it in the recommended reference position.","Cycle the remaining corners until all locations match."]],
+      ["Position last-layer edges","Intermediate · 10 min","R U' R U R U R U' R' U' R2","Finish by cycling the last-layer edges. Identify a solved face or edge pattern, hold it in the prescribed orientation and apply the corresponding permutation algorithm.","Finish the cube by permuting the last-layer edges.",["Inspect the side stickers to identify the edge cycle.","Choose the matching permutation and hold the cube correctly.","Apply the algorithm and verify all six faces."]]
+    ]
+  },
+  pyraminx: { title:"Pyraminx fundamentals", description:"Understand the tetrahedral puzzle, its tips, edges and simple layer cycles.", notation:"Pyraminx face notation", lessons:[
+    ["Orient the four tips","Beginner · 3 min","u l r b","The four small tips turn independently. Rotate each tip until its colour matches the centre beneath it. Tip turns do not change the larger puzzle structure.","Match all four tips to their adjacent centres.",["Identify each tip and its neighbouring face.","Turn the tip until its colour matches the centre.","Check all four tips."]],
+    ["Build a first V","Beginner · 6 min","R U R'","Choose a colour as your base. Pair two matching edge pieces around one vertex, keeping their adjacent colours aligned with the centres.","Create a solved two-edge V around one vertex.",["Choose a base colour.","Find the two edges containing that colour.","Pair them around a common vertex."]],
+    ["Insert the final edges","Beginner · 8 min","U' L' U L","Use top-layer turns to bring the remaining edges above their slots. Insert each without breaking the solved V.","Complete the three edges surrounding the base.",["Keep the solved V together.","Bring a matching edge above its slot.","Use a short insertion and check the side colours."]],
+    ["Cycle the last three edges","Intermediate · 8 min","R U R' U R U R'","When the first layer is complete, inspect the remaining top edges. Learn how a short sequence cycles pieces while preserving the solved layer.","Recognise and solve a final three-edge cycle.",["Keep the solved layer on the bottom.","Identify the direction of the edge cycle.","Apply the matching sequence and verify the puzzle."]]
+  ]},
+  megaminx: { title:"Megaminx foundations", description:"Build confidence with a twelve-faced dodecahedral puzzle.", notation:"Megaminx notation · verify face orientation before turns", lessons:[
+    ["Read the dodecahedron","Beginner · 4 min","—","A Megaminx has twelve pentagonal faces. Each face has a centre, five edges and five corners. Choose a starting colour and map the neighbouring centres before moving pieces.","Identify the five neighbours of your starting face.",["Choose a starting centre.","Trace its five adjacent faces.","Locate matching edge and corner pieces."]],
+    ["Build the first star","Beginner · 8 min","R++ D-- R-- D++","Place the five edges around your starting face to form a star. Match each edge's second colour with the neighbouring face centre.","Complete a five-edge star around the chosen centre.",["Find an edge containing the starting colour.","Match its second colour to a neighbouring centre.","Insert it without displacing placed star edges."]],
+    ["Complete the first face","Beginner · 10 min","R U R'","Insert the five corners around the star. Check that each corner's three colours match the three centres meeting at its slot.","Solve all five corners around the first face.",["Locate an unsolved corner.","Identify its destination using three centres.","Insert and orient it while preserving the star."]],
+    ["Extend the solved layers","Intermediate · 12 min","U R U' R' U' F' U F","Work outward from the solved face, placing matching edge and corner pairs in adjacent layers. Keep the solved region intact as a reference.","Solve a complete neighbouring ring of pieces.",["Choose one adjacent face.","Pair an edge and corner with their destination slots.","Insert the pair and repeat around the ring."]]
+  ]},
+  skewb: { title:"Skewb fundamentals", description:"Learn the corner-turning mechanism and its four axes.", notation:"Skewb face notation", lessons:[
+    ["Understand the turning axes","Beginner · 4 min","R L","Unlike a face-turning cube, a Skewb turns around its corners. Each turn moves a group of neighbouring pieces together. Observe which centre and corner pieces travel with a turn.","Identify the four corner-turning axes.",["Inspect the visible corner pivots.","Make one turn and observe the moving group.","Return the puzzle and compare the opposite axis."]],
+    ["Solve one face","Beginner · 8 min","R' L R L'","Choose a face colour and bring its centre and four surrounding corners together. Use short turns and check adjacent side colours after every insertion.","Make one complete face with matching side corners.",["Choose a target face colour.","Locate its four corner pieces.","Place them around the matching centre."]],
+    ["Position the centres","Intermediate · 8 min","R L' R' L","Once a face is solved, use the corner axes to move the remaining centres into their correct relationships while preserving the solved face where possible.","Recognise how a corner turn cycles centre positions.",["Keep the solved face as a reference.","Identify a misplaced centre.","Choose an axis that moves it toward its destination."]],
+    ["Explore the last layer","Intermediate · 10 min","R' L R L' R' L R","Inspect the remaining corners and centres, then use a suitable last-layer cycle. This sequence is an exploration exercise, not a universal solution algorithm.","Practise recognising the final Skewb case.",["Identify the remaining unsolved pieces.","Try the sequence and observe the cycle.","Reverse it if needed and compare the resulting case."]]
+  ]},
+  square1: { title:"Square-1 shape-shifting lab", description:"Explore legal layer turns, shape changes and the slash operation.", notation:"Square-1 notation · (top,bottom) /", lessons:[
+    ["Read the twelve sectors","Beginner · 4 min","(0,0)","Each layer contains twelve 30-degree sectors. Corners occupy two sectors and edges occupy one. Piece boundaries determine which layer turns are legal.","Distinguish corner and edge pieces by their widths.",["Count the sectors around the top layer.","Compare one-sector edges with two-sector corners.","Locate matching boundaries in both layers."]],
+    ["Make a legal layer turn","Beginner · 6 min","(3,0)","A Square-1 turn specifies a top and bottom rotation. A layer can turn only when the cut at the equator passes between piece boundaries.","Perform and reverse a legal layer turn.",["Inspect the top and bottom cut positions.","Choose a legal multiple of 30 degrees.","Apply the inverse pair to restore the original shape."]],
+    ["Understand the slash","Beginner · 6 min","/","The slash exchanges the lower portions of the two layers. It is legal only when both cut lines pass between pieces. The operation changes the puzzle's shape.","Recognise when the slash operation is legal.",["Check the top cut boundary.","Check the bottom cut boundary.","Use slash only when both are clear."]],
+    ["Return to cube shape","Intermediate · 10 min","(1,0) / (0,-1)","Use controlled layer turns and legal slashes to explore how shape changes accumulate. Work toward aligning piece boundaries into the familiar cube profile.","Plan a short sequence that changes and restores the profile.",["Record the current shape.","Apply one legal turn and inspect the profile.","Reverse the move sequence to verify state tracking."]]
+  ]},
+  clock: { title:"Clock mechanics workshop", description:"Learn coupled dials, pins, wheel turns and two-sided notation.", notation:"WCA Clock notation", lessons:[
+    ["Meet the dials and pins","Beginner · 4 min","UR","Clock has nine visible dials on each side and four pins that select which wheels affect which dials. The pin pattern determines the active dial group.","Identify the four pins and nine front dials.",["Inspect the front face and locate its nine dials.","Find the four corner pins.","Toggle one pin and observe selected dials."]],
+    ["Turn a wheel","Beginner · 6 min","UR3+","A wheel turn advances several linked dials together. The sign and number indicate direction and number of hour steps. Watch the coupled dials rather than expecting only one hand to move.","Observe a wheel turn and its coupled dial group.",["Select a pin preset.","Apply a small positive wheel turn.","Compare affected dials before and after."]],
+    ["Flip to the back","Beginner · 5 min","y2","The y2 notation flips the puzzle to its opposite side. Pin labels and displayed dial positions are mapped to the new viewing orientation.","Switch between front and back and identify corresponding pins.",["Record a front pin pattern.","Apply y2.","Inspect the mapped pattern from the reverse side."]],
+    ["Build a solve plan","Intermediate · 10 min","UR DR DL UL U R D L ALL","A solve plan uses pin presets to control dial groups and bring each hand to the target position. This lesson introduces the controls; it does not claim to be a complete solution method.","Plan a sequence of pin selections and small wheel turns.",["Choose one dial group.","Predict which dials its wheel controls.","Apply a small adjustment and compare the result."]]
+  ]},
+  fto: { title:"FTO orientation", description:"Explore an octahedral face-turning puzzle and its triangular faces.", notation:"FTO face notation · follow the displayed puzzle controls", lessons:[
+    ["Map the octahedron","Beginner · 4 min","—","The Face-Turning Octahedron has eight triangular faces. Each face turn rotates a layer around the selected face axis. Start by naming faces consistently and observing adjacent faces.","Identify all eight triangular faces and their neighbours.",["Rotate the model to see the top and bottom.","Count the triangular faces.","Choose a face and trace its neighbours."]],
+    ["Explore one face turn","Beginner · 6 min","U","Apply a single face turn and observe the pieces carried around that face. Compare affected and unaffected regions before applying another turn.","Describe which pieces move in one face turn.",["Choose a face control.","Apply one turn.","Orbit the model and inspect the moved pieces."]],
+    ["Recognise face relationships","Intermediate · 8 min","U R U' R'","Use adjacent face turns to see how piece positions interact. The sequence is an exploration exercise, not a universal solving algorithm.","Track one piece through a short sequence.",["Pick a distinctive piece.","Apply one face turn and note its location.","Apply the next turn and follow it again."]],
+    ["Plan a piece cycle","Intermediate · 10 min","U R U' R'","Practise describing a short cycle of pieces and reversing the sequence to restore the initial state. This builds observation skills for a full FTO method.","Use inverse playback to verify a tracked piece cycle.",["Record a piece's initial location.","Apply a short sequence.","Reverse it and verify the initial state returns."]]
+  ]},
+  babyfto: { title:"Baby FTO / Skewb Diamond", description:"Learn the two-layer octahedron, its six corners, eight face centres and four independent axes.", notation:"Baby FTO notation · L R D B and primes", lessons:[
+    ["Identify the 14 pieces","Beginner · 4 min","—","Baby FTO has six corner pieces and eight triangular face-centre pieces. It is a two-layer octahedral puzzle, not the standard three-layer FTO.","Distinguish six corners from eight face-centre pieces.",["Orbit the model until all faces are visible.","Identify the six corner pieces.","Identify the eight triangular face centres."]],
+    ["Meet the four turn axes","Beginner · 5 min","L R D B","The dedicated model exposes four independent 120-degree turning axes. Opposite-face turns are redundant, so Cubeverse uses L, R, D and B with inverse turns.","Identify the four fixed move faces.",["Locate the L, R, D and B controls.","Apply one turn at a time.","Observe the pieces that move."]],
+    ["Use inverse turns","Beginner · 5 min","L L'","Every face turn has an inverse. Applying a move followed by its prime restores the original state. Use the controls to verify that move history and the model stay in sync.","Return to the starting state with a move and its inverse.",["Apply L.","Apply L'.","Check that the tracked algorithm contains both turns."]],
+    ["Track a short sequence","Intermediate · 8 min","L R D B","Choose a short sequence, inspect how the 14 pieces move, then use inverse playback to return to the start. This is a mechanics exercise, not a complete speed-solving method.","Apply a sequence and reverse it exactly.",["Apply L R D B using the face controls.","Orbit the model to inspect the new arrangement.","Use Solve to apply the inverse sequence."]]
+  ]},
+  mirror: { title:"Mirror Cube workshop", description:"Learn to solve by shape and piece size instead of sticker colour.", notation:"3×3 Singmaster notation", lessons:[
+    ["Read piece height","Beginner · 4 min","R U R'","Mirror Cube pieces are distinguished by dimensions rather than colours. The solved puzzle forms a cuboid; a turn creates an uneven silhouette. Inspect relative piece heights.","Identify pieces by their height and shape.",["Inspect the solved model silhouette.","Compare heights of adjacent pieces.","Use shape and fit rather than stickers to identify locations."]],
+    ["Build a shape cross","Beginner · 8 min","F R U R' U' F'","Use the smallest or reference face as a starting point. Match edge-piece dimensions to the centre and build a cross whose outer profile is consistent.","Build a cross using dimensions as the matching clue.",["Choose a reference face.","Find the four edge pieces that fit its sides.","Insert them while preserving the cuboid profile."]],
+    ["Solve by dimensions","Intermediate · 10 min","R U R' U'","Treat each piece's dimensions as its identity. Compare the silhouette of the unsolved layer with the solved portion, and use familiar 3×3 layer logic once pieces are correctly identified.","Practise a layer insertion using shape recognition.",["Identify the destination slot by piece size.","Align the piece above the slot.","Use a familiar insertion and inspect the silhouette."]]
+  ]},
+  axis: { title:"Axis Cube orientation lab", description:"Explore a 3×3 mechanism whose turning frame follows a body diagonal.", notation:"3×3 Singmaster-style turns", lessons:[
+    ["Understand shifted axes","Beginner · 5 min","R U","The Axis Cube's internal grid is tilted so a corner-oriented frame becomes important. The outside shape changes dramatically even though the mechanism follows 3×3-style layers.","Identify the tilted turning frame.",["Orbit the solved model.","Compare the body diagonal with the vertical viewing axis.","Locate the layers that move together."]],
+    ["Make one controlled turn","Beginner · 6 min","R","Apply one legal layer turn and observe the new silhouette. Track a distinctive piece to understand how the mechanism frame differs from a conventional cube.","Track one piece through a single turn.",["Choose R from the move pad.","Apply the turn.","Orbit the model and locate the tracked piece."]],
+    ["Restore the shape","Intermediate · 8 min","R R'","Use an inverse move to restore the initial state. Compare the silhouette before and after to understand how the puzzle's shape changes with layer positions.","Verify a move and inverse return to the same state.",["Apply R.","Apply R'.","Check the restored geometry and history."]]
+  ]},
+  windmill: { title:"Windmill Cube orientation lab", description:"Explore the rotated internal grid and shape-shifting turns.", notation:"3×3 Singmaster-style turns", lessons:[
+    ["Find the rotated grid","Beginner · 5 min","R U","The Windmill Cube uses a rotated internal cut grid. Its solved state looks unusual, and turns create offset layers. Orbit the model and identify repeated piece sizes.","Recognise the rotated mechanism frame.",["Orbit the model to inspect each side.","Look for the repeated slanted cut pattern.","Choose a face and identify its layer."]],
+    ["Practise a layer turn","Beginner · 6 min","U","Apply a single turn and observe how the silhouette changes. Notice how asymmetric pieces still move as a legal layer in the internal frame.","Observe a legal layer turn and its effect.",["Apply U.","Inspect the new profile.","Undo the move and compare."]],
+    ["Use inverse playback","Intermediate · 8 min","U U'","A move followed by its inverse restores the original state. Use this to explore the puzzle without losing track of the initial shape.","Restore the original shape with an inverse move.",["Apply U.","Apply U'.","Confirm that the model returns to its original geometry."]]
+  ]},
+  fisher: { title:"Fisher Cube orientation lab", description:"Understand how a rotated 3×3 cut frame creates a shape-mod puzzle.", notation:"3×3 Singmaster-style turns", lessons:[
+    ["Read the diagonal cuts","Beginner · 5 min","R U","Fisher Cube's internal grid is rotated relative to the outer cube. Visible cuts make the puzzle appear asymmetrical even though its layer mechanics are related to a 3×3.","Identify the diagonal cut orientation.",["Orbit the model.","Compare cut lines across adjacent faces.","Identify a layer that can turn."]],
+    ["Observe a quarter turn","Beginner · 6 min","R","Apply a quarter turn and inspect how diagonal pieces move as one layer. Use piece boundaries rather than silhouette alone to understand the mechanism.","Observe one legal quarter turn.",["Apply R.","Follow one diagonal piece.","Undo and verify the original state."]],
+    ["Practise inverse moves","Intermediate · 8 min","R R'","Use a move and its inverse to check that shape-mod state tracking remains consistent. The same 3×3-style notation describes the internal mechanism.","Apply and reverse a move sequence.",["Apply R.","Apply R'.","Compare the restored model and move history."]]
+  ]},
+  ghost: { title:"Ghost Cube experimental lab", description:"Explore offset layers and the alignment-gated turning mechanism.", notation:"Experimental Ghost notation · angle-qualified turns", lessons:[
+    ["Understand the offsets","Beginner · 5 min","U45 E30 D90","The prototype starts with three differently offset horizontal layers. Its unusual silhouette makes ordinary face labels unreliable until the layers are aligned.","Recognise the initial U, E and D offsets.",["Inspect the top, middle and bottom layer offsets.","Note the reference angles.","Orbit the model to compare shifted cuts."]],
+    ["Turn an offset layer","Beginner · 6 min","U45","A horizontal layer turn changes its offset angle. Observe the shape before and after the turn; this prototype uses explicit angle-specific moves.","Observe an offset-layer turn.",["Choose the U45 control.","Apply one turn.","Inspect the updated offset values."]],
+    ["Unlock aligned side turns","Intermediate · 8 min","U45 E30 D90","Ordinary side turns are gated until all three layers are aligned. Explore how horizontal offsets change and why a side move may be unavailable in an unaligned state.","Understand the alignment gate.",["Inspect the alignment indicator.","Apply legal horizontal turns.","Try a side turn only after alignment is reported."]]
+  ]},
+  cuboid223: { title:"Cuboid mechanics", description:"Learn why rectangular dimensions constrain legal turns.", notation:"Cuboid notation · legal turns vary by axis", lessons:[
+    ["Read the dimensions","Beginner · 4 min","—","A cuboid has unequal side lengths. A quarter turn is legal only when the rotated cross-section preserves its dimensions; otherwise the puzzle permits only a half turn on that axis.","Identify the three dimensions and unequal axes.",["Orbit the cuboid.","Compare width, height and depth.","Predict which axes can quarter-turn."]],
+    ["Try a legal quarter turn","Beginner · 6 min","R","Choose an axis whose cross-section is square. Apply a quarter turn and inspect how the dimensions map back to the same shape.","Apply a legal quarter turn.",["Identify a square cross-section.","Apply the corresponding face turn.","Inspect the cuboid dimensions."]],
+    ["Understand half-turn constraints","Intermediate · 7 min","U2","When a quarter turn would exchange unequal dimensions, a half turn can still be legal. Compare the available turns on each axis.","Distinguish quarter-turn and half-turn-only axes.",["Choose an axis with unequal cross-section dimensions.","Apply its half turn.","Try the quarter turn and inspect the legality feedback."]]
+  ]}
+};
+const DEFAULT_TRACK = "3x";
+function lessonsForPuzzle(puzzleId) { return lessonTracks[puzzleId] || lessonTracks[DEFAULT_TRACK]; }
 
 const state = {
   selected: "3x",
@@ -75,6 +154,7 @@ const state = {
   playerRevision: 0,
   sessionMoves: 0,
   activeLesson: 0,
+  activeLessonPuzzle: "3x",
   timerMode: "idle",
   timerFrame: null,
   timerStart: 0,
@@ -138,7 +218,11 @@ function renderProgress() {
   const data = saved();
   const completed = Array.isArray(data.completed) ? data.completed : [];
   const solves = Array.isArray(data.solves) ? data.solves : [];
-  $("lesson-progress").textContent = completed.length + " / 7";
+  const trackId = state.activeLessonPuzzle || "3x";
+  const completedInTrack = completed.filter((entry) =>
+    entry && typeof entry === "object" && entry.track === trackId
+  ).length + (trackId === "3x" ? completed.filter(Number.isInteger).length : 0);
+  $("lesson-progress").textContent = completedInTrack + " / " + lessonsForPuzzle(trackId).lessons.length;
   $("solve-count").textContent = solves.length;
   $("session-moves").textContent = state.sessionMoves;
   renderTimerStats();
@@ -216,29 +300,84 @@ function renderLibrary() {
   });
 }
 
-function renderLessons() {
+function isLessonComplete(trackId, index) {
   const completed = Array.isArray(saved().completed) ? saved().completed : [];
-  $("lesson-list").innerHTML = lessons.map((lesson, index) =>
-    '<div class="lesson"><span class="lesson-num">' + String(index + 1).padStart(2, "0") +
-    '</span><span><strong>' + lesson.name + '</strong><small>' + lesson.time +
-    '</small></span><button data-lesson="' + index + '">' +
-    (completed.includes(index) ? "✓ Done" : "Open") + '</button></div>'
-  ).join("");
-  document.querySelectorAll("[data-lesson]").forEach((button) => {
-    button.addEventListener("click", () => showLesson(Number(button.dataset.lesson)));
-  });
+  return completed.some((entry) =>
+    entry && typeof entry === "object" && entry.track === trackId && entry.index === index
+  ) || (trackId === "3x" && completed.includes(index));
 }
 
-function showLesson(index) {
-  if (!Number.isInteger(index) || index < 0 || index >= lessons.length) return;
+function renderLessons() {
+  const trackId = state.activeLessonPuzzle || "3x";
+  const track = lessonsForPuzzle(trackId);
+  $("academy-title").textContent = track.title;
+  $("academy-description").textContent = track.description;
+  $("academy-count").textContent = track.lessons.length + " LESSONS";
+  $("academy-puzzle").textContent = (puzzles.find((p) => p.id === trackId)?.name || "3×3 Cube").toUpperCase();
+  $("academy-track").value = trackId;
+  $("lesson-list").innerHTML = track.lessons.map((lesson, index) =>
+    '<div class="lesson"><span class="lesson-num">' + String(index + 1).padStart(2, "0") +
+    '</span><span><strong>' + lesson[0] + '</strong><small>' + lesson[1] + '</small></span>' +
+    '<button data-lesson="' + index + '">' + (isLessonComplete(trackId, index) ? "✓ Done" : "Open") + '</button></div>'
+  ).join("");
+  document.querySelectorAll("[data-lesson]").forEach((button) => {
+    button.addEventListener("click", () => showLesson(Number(button.dataset.lesson), trackId));
+  });
+  showLesson(Math.min(state.activeLesson, track.lessons.length - 1), trackId);
+}
+
+function showLesson(index, trackId = state.activeLessonPuzzle || "3x") {
+  const track = lessonsForPuzzle(trackId);
+  if (!Number.isInteger(index) || index < 0 || index >= track.lessons.length) return;
   state.activeLesson = index;
-  const lesson = lessons[index];
-  $("lesson-heading").textContent = "Lesson " + (index + 1) + " of 7";
-  $("lesson-name").textContent = lesson.name;
-  $("lesson-description").textContent = lesson.desc;
-  $("lesson-alg").textContent = lesson.alg;
-  const completed = Array.isArray(saved().completed) ? saved().completed : [];
-  $("lesson-complete").textContent = completed.includes(index) ? "Completed ✓" : "Mark complete ✓";
+  state.activeLessonPuzzle = trackId;
+  const lesson = track.lessons[index];
+  $("lesson-heading").textContent = "Lesson " + (index + 1) + " of " + track.lessons.length;
+  $("lesson-name").textContent = lesson[0];
+  $("lesson-description").textContent = lesson[3];
+  $("lesson-objective").textContent = lesson[4];
+  $("lesson-alg").textContent = lesson[2];
+  $("lesson-notation").textContent = track.notation;
+  $("lesson-steps").innerHTML = lesson[5].map((step) => "<li>" + step + "</li>").join("");
+  const complete = isLessonComplete(trackId, index);
+  $("lesson-complete").textContent = complete ? "Completed ✓" : "Mark complete ✓";
+  $("lesson-complete").disabled = complete;
+  const puzzleName = puzzles.find((p) => p.id === trackId)?.name || "3×3 Cube";
+  $("lesson-practice").textContent = "Open " + puzzleName + " in studio";
+}
+
+function openLessonPuzzle() {
+  const trackId = state.activeLessonPuzzle || "3x";
+  const lesson = lessonsForPuzzle(trackId).lessons[state.activeLesson];
+  const puzzle = puzzles.find((candidate) => candidate.id === trackId);
+  if (!puzzle || puzzle.status !== "ready") {
+    toast("The selected lesson puzzle does not have a ready engine yet.");
+    return;
+  }
+  selectPuzzle(puzzle.id);
+  window.scrollTo({ top: $("studio").offsetTop - 12, behavior: "smooth" });
+  $("alg-input").value = "";
+  const genericSequences = ["—", "/", "UR", "UR3+", "U45", "U45 E30 D90"];
+  if (lesson[2] && !genericSequences.includes(lesson[2]) &&
+      puzzle.engine !== "clock" && puzzle.engine !== "ghost" && trackId !== "megaminx") {
+    $("alg-input").value = lesson[2];
+    toast("Lesson sequence loaded. Review its notation, then apply it when ready.");
+  } else {
+    toast("Puzzle opened. Follow the lesson objective and use its native controls.");
+  }
+}
+
+function completeActiveLesson() {
+  const trackId = state.activeLessonPuzzle || "3x";
+  const index = state.activeLesson;
+  if (isLessonComplete(trackId, index)) return;
+  const data = saved();
+  const completed = Array.isArray(data.completed) ? data.completed.slice() : [];
+  completed.push({ track: trackId, index, date: new Date().toISOString() });
+  saveProgress({ completed });
+  renderLessons();
+  showLesson(index, trackId);
+  toast("Lesson progress saved on this device.");
 }
 
 function loadViewerModule() {
@@ -719,6 +858,7 @@ function selectPuzzle(id) {
   delete $("viewer-host").dataset.puzzleId;
   renderCatalog();
   renderTimerStats();
+  renderLessons();
   updatePuzzleControls(false);
 
   if (puzzle.status === "ready" || puzzle.status === "preview") {
@@ -1370,7 +1510,6 @@ function init() {
   renderCatalog();
   renderLibrary();
   renderLessons();
-  showLesson(0);
   selectPuzzle("3x");
   renderProgress();
 
@@ -1407,25 +1546,15 @@ function init() {
   $("timer-start").addEventListener("click", timerAction);
   $("timer-reset").addEventListener("click", resetTimer);
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
-  $("lesson-practice").addEventListener("click", () => {
-    const algorithm = lessons[state.activeLesson].alg;
-    window.scrollTo({ top: $("studio").offsetTop - 12, behavior: "smooth" });
-    if (state.selected === "3x" && state.player) {
-      $("alg-input").value = algorithm;
-      applyCustom();
-    } else {
-      state.pendingLessonAlgorithm = algorithm;
-      selectPuzzle("3x");
-    }
-  });
-  $("lesson-complete").addEventListener("click", () => {
-    const data = saved();
-    const completed = Array.isArray(data.completed) ? data.completed.slice() : [];
-    if (!completed.includes(state.activeLesson)) completed.push(state.activeLesson);
-    saveProgress({ completed });
+  $("lesson-practice").addEventListener("click", openLessonPuzzle);
+  $("lesson-complete").addEventListener("click", completeActiveLesson);
+  $("academy-track").addEventListener("change", (event) => {
+    const trackId = event.target.value;
+    if (!lessonTracks[trackId]) return;
+    state.activeLesson = 0;
+    state.activeLessonPuzzle = trackId;
     renderLessons();
-    showLesson(state.activeLesson);
-    toast("Lesson progress saved on this device.");
+    renderProgress();
   });
   $("reset-view").addEventListener("click", () => {
     if (state.cubeRenderer) {
