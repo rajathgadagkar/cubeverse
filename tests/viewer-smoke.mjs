@@ -265,6 +265,30 @@ try {
     return false;
   };
 
+  const attemptRediCornerClick = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js-redi"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const fractions = [
+      [0.28, 0.27], [0.38, 0.27], [0.50, 0.27], [0.62, 0.27], [0.72, 0.27],
+      [0.28, 0.40], [0.40, 0.40], [0.60, 0.40], [0.72, 0.40],
+      [0.28, 0.57], [0.40, 0.57], [0.60, 0.57], [0.72, 0.57],
+      [0.32, 0.70], [0.50, 0.70], [0.68, 0.70],
+    ];
+    for (const [fx, fy] of fractions) {
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      await page.mouse.click(bounds.x + bounds.width * fx, bounds.y + bounds.height * fy);
+      await page.waitForTimeout(250);
+      const result = await page.locator("#viewer-host").evaluate((host) => ({
+        token: host.dataset.mouseLastCornerMove || "",
+        picked: host.dataset.mouseLastPointerPick === "picked",
+        corners: host.dataset.rediCorners || "",
+      }));
+      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+    }
+    return false;
+  };
+
   const verifyOrbitMode = async (canvasLocator) => {
     await page.locator("#interaction-orbit").click();
     const before = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
@@ -1136,7 +1160,9 @@ try {
       "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0") {
     throw new Error("Clock reset did not restore all eighteen dial positions.");
   }
-  console.log("Clock two-sided 18-dial engine, WCA pin/wheel controls, y2, scramble and inverse-solve tests passed:", JSON.stringify(clock));
+  const clockOrbit = await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-clock"]').first());
+  if (!clockOrbit) throw new Error("Clock Orbit mode did not rotate the model.");
+  console.log("Clock two-sided 18-dial engine, WCA pin/wheel controls, explicit Orbit mode, scramble and inverse-solve tests passed:", JSON.stringify(clock));
 
     // Redi Cube has eight fixed corner pieces and twelve movable edge pieces.
   const redi = await waitForRediRenderer();
@@ -1192,7 +1218,17 @@ try {
     { timeout: 10_000 },
   );
   await page.locator("#reset-btn").click();
-  console.log("Redi Cube 8-corner/12-edge renderer, 120-degree turns, inverse moves and scramble tests passed:", JSON.stringify(redi));
+  const rediMouse = await attemptRediCornerClick();
+  if (!rediMouse || !rediMouse.picked || !/^(URF|URB|ULB|ULF|DRF|DRB|DLB|DLF)$/.test(rediMouse.token)) {
+    throw new Error("Redi Cube corner click did not generate a tracked 120-degree turn: " + JSON.stringify(rediMouse));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rediSolved === "true", null, { timeout: 5_000 });
+  await page.locator("#reset-btn").click();
+  if (!await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-redi"]').first())) {
+    throw new Error("Redi Cube Orbit mode did not rotate the camera.");
+  }
+  console.log("Redi Cube geometry, corner-click turn history/inverse and Orbit mode tests passed:", JSON.stringify({ redi, rediMouse }));
 
   // Baby FTO is the two-layer Skewb Diamond model, not the standard three-layer FTO.
   const babyFto = await waitForBabyFTORenderer();
