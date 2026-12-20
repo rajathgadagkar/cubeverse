@@ -67,6 +67,33 @@
 @media(max-width:520px){.trainer-source{grid-template-columns:1fr}.trainer-speed-label{margin-left:0}.trainer-move-readout>div{align-items:flex-start;flex-direction:column}}
 
 .status-dot.error{background:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 15%,transparent)}
+
+.analysis-lab{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.analysis-lab-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.analysis-lab-heading h3{font:600 15px "Space Grotesk";margin:3px 0 0}
+.analysis-lab-heading p{font-size:10px;color:var(--muted);margin:5px 0 0;line-height:1.5}
+.analysis-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.analysis-inputs label,.analysis-library-row label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:800}
+.analysis-inputs input,.analysis-library-row select{min-width:0;width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--surface);color:var(--text);font:11px "DM Mono"}
+.analysis-library-row{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:9px}
+.analysis-library-row label{flex:1 1 210px}
+.analysis-feedback{font-size:10px;line-height:1.5;color:var(--mint);margin:10px 0 0}
+.analysis-feedback.error{color:var(--red)}
+.analysis-results{margin-top:12px}
+.analysis-results-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.analysis-column{min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px;background:var(--surface)}
+.analysis-column-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
+.analysis-column-heading strong{font-size:11px}
+.analysis-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.analysis-stat{padding:8px 6px;border-radius:7px;background:var(--surface2);min-width:0}
+.analysis-stat span{display:block;font-size:9px;color:var(--subtle);line-height:1.3}
+.analysis-stat strong{display:block;font:600 16px "DM Mono";margin-top:3px}
+.analysis-frequency{margin:8px 0 0;font:9px/1.7 "DM Mono";color:var(--muted);overflow-wrap:anywhere}
+.analysis-breakdown{margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+.analysis-breakdown-title{font-size:9px;color:var(--subtle);letter-spacing:.08em;text-transform:uppercase;font-weight:800;margin-bottom:6px}
+.analysis-breakdown pre{margin:0;max-height:155px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:9px/1.8 "DM Mono";color:var(--muted)}
+.analysis-use{margin-top:8px}
+@media(max-width:560px){.analysis-inputs,.analysis-results-grid{grid-template-columns:1fr}.analysis-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.analysis-lab-heading{flex-direction:column}}
 </style>
 </head>
 <body>
@@ -144,6 +171,78 @@
       </div>
       <label class="trainer-repeat"><input id="trainer-repeat" type="checkbox"><span>Loop playback</span></label>
       <p id="trainer-explanation" class="trainer-explanation" aria-live="polite">Load a move sequence to explore it one turn at a time.</p>
+    </section>
+    <section class="analysis-lab" id="algorithm-lab" aria-label="Algorithm analysis lab">
+      <div class="analysis-lab-heading">
+        <div>
+          <div class="tiny">Next phase · Learn and analyse</div>
+          <h3>Algorithm Analysis Lab</h3>
+          <p>Compare move cost, turning layers, and the structure of two sequences side by side.</p>
+        </div>
+        <span class="tag">MOVE BREAKDOWN</span>
+      </div>
+      <div class="analysis-inputs">
+        <label>Algorithm A
+          <input id="analysis-alg-a" type="text" value="R U R' U'" spellcheck="false" aria-label="First algorithm">
+        </label>
+        <label>Algorithm B
+          <input id="analysis-alg-b" type="text" value="R U2 R' U2" spellcheck="false" aria-label="Second algorithm">
+        </label>
+      </div>
+      <div class="analysis-library-row">
+        <label>Algorithm library
+          <select id="analysis-library" aria-label="Load an algorithm example">
+            <option value="">Choose a reference sequence…</option>
+            <option value="R U R' U'">Sexy move · R U R' U'</option>
+            <option value="R' F R F'">Sledgehammer · R' F R F'</option>
+            <option value="R U R' U R U2 R'">Sune · R U R' U R U2 R'</option>
+            <option value="R U2 R' U' R U' R'">Anti-Sune · R U2 R' U' R U' R'</option>
+            <option value="F R U R' U' F'">Yellow cross · F R U R' U' F'</option>
+            <option value="M' U M' U M' U M' U">M-slice pattern</option>
+          </select>
+        </label>
+        <button class="btn small" id="analysis-compare" type="button">Compare algorithms</button>
+      </div>
+      <p class="analysis-feedback" id="analysis-feedback" aria-live="polite">Ready to compare both sequences.</p>
+      <div class="analysis-results" id="analysis-results">
+        <div class="analysis-results-grid">
+          <article class="analysis-column">
+            <div class="analysis-column-heading"><strong>Algorithm A</strong><span class="tag">REFERENCE</span></div>
+            <div class="analysis-stat-grid">
+              <div class="analysis-stat"><span>Move tokens</span><strong id="analysis-a-moves">—</strong></div>
+              <div class="analysis-stat"><span>QTM cost</span><strong id="analysis-a-qtm">—</strong></div>
+              <div class="analysis-stat"><span>Layer turns</span><strong id="analysis-a-layers">—</strong></div>
+              <div class="analysis-stat"><span>Rotations</span><strong id="analysis-a-rotations">—</strong></div>
+              <div class="analysis-stat"><span>Wide turns</span><strong id="analysis-a-wide">—</strong></div>
+              <div class="analysis-stat"><span>Slice turns</span><strong id="analysis-a-slices">—</strong></div>
+            </div>
+            <p class="analysis-frequency" id="analysis-a-frequency">R 0 · U 0 · F 0 · L 0 · D 0 · B 0</p>
+            <div class="analysis-breakdown">
+              <div class="analysis-breakdown-title">Move-by-move breakdown</div>
+              <pre id="analysis-a-breakdown"></pre>
+            </div>
+            <button class="btn small analysis-use" id="analysis-use-a" type="button">Load A in trainer</button>
+          </article>
+          <article class="analysis-column">
+            <div class="analysis-column-heading"><strong>Algorithm B</strong><span class="tag">COMPARISON</span></div>
+            <div class="analysis-stat-grid">
+              <div class="analysis-stat"><span>Move tokens</span><strong id="analysis-b-moves">—</strong></div>
+              <div class="analysis-stat"><span>QTM cost</span><strong id="analysis-b-qtm">—</strong></div>
+              <div class="analysis-stat"><span>Layer turns</span><strong id="analysis-b-layers">—</strong></div>
+              <div class="analysis-stat"><span>Rotations</span><strong id="analysis-b-rotations">—</strong></div>
+              <div class="analysis-stat"><span>Wide turns</span><strong id="analysis-b-wide">—</strong></div>
+              <div class="analysis-stat"><span>Slice turns</span><strong id="analysis-b-slices">—</strong></div>
+            </div>
+            <p class="analysis-frequency" id="analysis-b-frequency">R 0 · U 0 · F 0 · L 0 · D 0 · B 0</p>
+            <div class="analysis-breakdown">
+              <div class="analysis-breakdown-title">Move-by-move breakdown</div>
+              <pre id="analysis-b-breakdown"></pre>
+            </div>
+            <button class="btn small analysis-use" id="analysis-use-b" type="button">Load B in trainer</button>
+          </article>
+        </div>
+      </div>
+      <p class="desc" style="margin:9px 0 0">QTM counts a quarter turn as 1 and a half turn as 2. Counts are based on the written notation; this tool does not claim two algorithms are equivalent or optimise them.</p>
     </section>
   </section>
 
