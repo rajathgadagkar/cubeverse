@@ -156,7 +156,7 @@ try {
           };
         });
         return { ...result, previewAngle: preview.angle, previewMove: preview.token,
-          historyBeforeRelease: preview.historyBeforeRelease, fx, fy };
+          historyBeforeRelease: preview.historyBeforeRelease, historyBefore: before, fx, fy };
       }
       await page.locator("#reset-view").click();
     }
@@ -797,7 +797,7 @@ try {
   }
   const mirrorDrag = await attemptMouseLayerTurn();
   if (!mirrorDrag || !mirrorDrag.move || Math.abs(mirrorDrag.previewAngle) < 0.1 ||
-      mirrorDrag.historyBeforeRelease !== 0) {
+      mirrorDrag.historyBeforeRelease !== mirrorDrag.historyBefore) {
     throw new Error("Mirror Cube must preview the picked metallic layer before release: " + JSON.stringify(mirrorDrag));
   }
   await page.locator("#solve-btn").click();
@@ -839,7 +839,7 @@ try {
   if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
   const standardDrag = await attemptMouseLayerTurn();
   if (!standardDrag || !standardDrag.move || Math.abs(standardDrag.previewAngle) < 0.1 ||
-      standardDrag.historyBeforeRelease !== 0) {
+      standardDrag.historyBeforeRelease !== standardDrag.historyBefore) {
     throw new Error("Mouse drag on a 3×3 sticker must preview a layer turn before release: " + JSON.stringify(standardDrag) + " / " + JSON.stringify(await page.evaluate(() => {
       const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js"]');
       const rect = canvas?.getBoundingClientRect();
