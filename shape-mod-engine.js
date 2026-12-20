@@ -1,0 +1,381 @@
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
+import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
+import { buildShapeModGeometry } from "./shape-mod-geometry.js";
+
+function polygonGeometry(vertices, centroid, normal = null, offset = 0) {
+  const points = [];
+  const [first, ...rest] = vertices;
+  for (let index = 0; index < rest.length - 1; index += 1) {
+    for (const point of [first, rest[index], rest[index + 1]]) {
+      const x = point[0] - centroid[0] + (normal ? normal[0] * offset : 0);
+      const y = point[1] - centroid[1] + (normal ? normal[1] * offset : 0);
+      const z = point[2] - centroid[2] + (normal ? normal[2] * offset : 0);
+      points.push(x, y, z);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export class ShapeModRenderer {
+  constructor(host, variant) {
+    if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
+    if (!["axis", "windmill"].includes(variant)) {
+      throw new RangeError("The shape-mod engine supports Axis and Windmill Cube.");
+    }
+
+    this.host = host;
+    this.variant = variant;
+    this.disposed = false;
+    this.moveQueue = [];
+    this.activeTurn = null;
+    this.animationFrame = null;
+    this.resizeObserver = null;
+    this.dragState = null;
+    this.theta = Math.PI / 4 + (variant === "axis" ? 0.18 : 0.05);
+    this.phi = variant === "axis" ? 0.95 : 1.03;
+    this.initialDistance = 7.5;
+    this.distance = this.initialDistance;
+    this.basisData = buildShapeModGeometry(variant);
+    this.basis = this.basisData.basis.map((axis) => new THREE.Vector3(...axis));
+    this.pieces = [];
+    this.stickerMaterials = new Map();
+
+    this.scene = new THREE.Scene();
+    this.scene.background = null;
+    this.camera = new THREE.PerspectiveCamera(36, 1, 0.1, 70);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 1.8));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    keyLight.position.set(5, 7, 8);
+    this.scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0x8fc9ff, 0.72);
+    fillLight.position.set(-6, 2, -5);
+    this.scene.add(fillLight);
+
+    this.renderer = new THREE.WebGLRenderer({
+      alpha: true,
+      antialias: true,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: true,
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setClearColor(0x000000, 0);
+
+    const canvas = this.renderer.domElement;
+    canvas.dataset.engine = "three.js-shape-mod";
+    canvas.dataset.puzzle = variant;
+    canvas.setAttribute(
+      "aria-label",
+      (variant === "axis" ? "Axis Cube" : "Windmill Cube") + " interactive shape-mod puzzle",
+    );
+    canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
+    host.replaceChildren(canvas);
+
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+    this.createMaterials();
+    this.createPieces();
+    this.bindControls();
+    this.resize();
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(host);
+    this.renderFrame = this.renderFrame.bind(this);
+    this.animationFrame = requestAnimationFrame(this.renderFrame);
+
+    host.dataset.rendererReady = "true";
+    host.dataset.engineVariant = variant;
+    host.dataset.shapePieceCount = String(this.pieces.length);
+    host.dataset.shapeGeometry = "convex-cut-partition";
+    host.dataset.shapeVolume = String(this.basisData.totalVolume);
+    host.dataset.renderer = "three.js-shape-mod";
+  }
+
+  createMaterials() {
+    this.bodyMaterial = new THREE.MeshStandardMaterial({
+      color: 0x18222e,
+      roughness: 0.78,
+      metalness: 0.03,
+      flatShading: true,
+    });
+    this.edgeMaterial = new THREE.LineBasicMaterial({ color: 0x08111b, transparent: true, opacity: 0.8 });
+    for (const { key, color } of [
+      { key: "px", color: 0xe84149 },
+      { key: "nx", color: 0xf18b31 },
+      { key: "py", color: 0xf4f5f0 },
+      { key: "ny", color: 0xf5d12f },
+      { key: "pz", color: 0x269b62 },
+      { key: "nz", color: 0x286fbd },
+    ]) {
+      this.stickerMaterials.set(key, new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.42,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      }));
+    }
+  }
+
+  createPieces() {
+    for (const descriptor of this.basisData.pieces) {
+      const group = new THREE.Group();
+      const bodyPositions = [];
+      for (const face of descriptor.faces) {
+        const [first, ...rest] = face.vertices;
+        for (let index = 0; index < rest.length - 1; index += 1) {
+          for (const point of [first, rest[index], rest[index + 1]]) {
+            bodyPositions.push(
+              point[0] - descriptor.centroid[0],
+              point[1] - descriptor.centroid[1],
+              point[2] - descriptor.centroid[2],
+            );
+          }
+        }
+      }
+      const bodyGeometry = new THREE.BufferGeometry();
+      bodyGeometry.setAttribute("position", new THREE.Float32BufferAttribute(bodyPositions, 3));
+      bodyGeometry.computeVertexNormals();
+      const body = new THREE.Mesh(bodyGeometry, this.bodyMaterial);
+      body.castShadow = false;
+      body.receiveShadow = false;
+      group.add(body);
+
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeometry, 20), this.edgeMaterial);
+      group.add(edges);
+
+      for (const face of descriptor.faces) {
+        if (face.kind !== "shell" || !face.faceKey) continue;
+        const stickerGeometry = polygonGeometry(face.vertices, descriptor.centroid, face.normal, 0.014);
+        const sticker = new THREE.Mesh(stickerGeometry, this.stickerMaterials.get(face.faceKey));
+        sticker.renderOrder = 2;
+        group.add(sticker);
+      }
+
+      group.position.set(...descriptor.centroid);
+      this.root.add(group);
+      this.pieces.push({
+        group,
+        grid: [...descriptor.grid],
+        gridPosition: new THREE.Vector3(...descriptor.gridPosition),
+        homeCentroid: [...descriptor.centroid],
+      });
+    }
+  }
+
+  parseAlgorithm(algorithm) {
+    return parseCubeAlgorithm(algorithm, 3);
+  }
+
+  parseMove(token) {
+    return parseCubeMove(token, 3);
+  }
+
+  affectedPieces(spec) {
+    const layers = new Set(spec.layers);
+    return this.pieces.filter((piece) =>
+      layers.has(Math.round(piece.gridPosition.getComponent(spec.axis) + 1))
+    );
+  }
+
+  applyImmediate(spec) {
+    const worldAxis = this.basis[spec.axis];
+    const worldRotation = new THREE.Quaternion().setFromAxisAngle(
+      worldAxis,
+      spec.quarterTurns * Math.PI / 2,
+    );
+    const localAxis = new THREE.Vector3(
+      spec.axis === 0 ? 1 : 0,
+      spec.axis === 1 ? 1 : 0,
+      spec.axis === 2 ? 1 : 0,
+    );
+    const localRotation = new THREE.Quaternion().setFromAxisAngle(
+      localAxis,
+      spec.quarterTurns * Math.PI / 2,
+    );
+
+    for (const piece of this.affectedPieces(spec)) {
+      piece.group.position.applyQuaternion(worldRotation);
+      piece.group.quaternion.premultiply(worldRotation).normalize();
+      piece.gridPosition.applyQuaternion(localRotation);
+      piece.gridPosition.set(
+        Math.round(piece.gridPosition.x),
+        Math.round(piece.gridPosition.y),
+        Math.round(piece.gridPosition.z),
+      );
+    }
+  }
+
+  setAlgorithm(algorithm, { animate = false } = {}) {
+    const tokens = this.parseAlgorithm(algorithm);
+    this.moveQueue = [];
+    this.activeTurn = null;
+    this.resetPieces();
+    if (animate) {
+      this.moveQueue.push(...tokens.map((token) => this.parseMove(token)));
+    } else {
+      for (const token of tokens) this.applyImmediate(this.parseMove(token));
+    }
+  }
+
+  applyMove(token) {
+    this.moveQueue.push(this.parseMove(token));
+    return true;
+  }
+
+  resetPieces() {
+    this.moveQueue = [];
+    this.activeTurn = null;
+    for (const piece of this.pieces) {
+      piece.group.position.set(...piece.homeCentroid);
+      piece.group.quaternion.identity();
+      piece.gridPosition.set(...piece.grid.map((index) => index - 1));
+    }
+  }
+
+  reset() {
+    this.resetPieces();
+  }
+
+  startNextTurn() {
+    if (this.activeTurn || !this.moveQueue.length) return;
+    const spec = this.moveQueue.shift();
+    const affected = this.affectedPieces(spec);
+    this.activeTurn = {
+      spec,
+      affected,
+      starts: affected.map((piece) => ({
+        piece,
+        position: piece.group.position.clone(),
+        quaternion: piece.group.quaternion.clone(),
+      })),
+      axis: this.basis[spec.axis],
+      angle: 0,
+      startedAt: performance.now(),
+      duration: 170,
+    };
+  }
+
+  updateActiveTurn(angle) {
+    if (!this.activeTurn) return;
+    const rotation = new THREE.Quaternion().setFromAxisAngle(this.activeTurn.axis, angle);
+    for (const start of this.activeTurn.starts) {
+      start.piece.group.position.copy(start.position).applyQuaternion(rotation);
+      start.piece.group.quaternion.copy(rotation).multiply(start.quaternion).normalize();
+    }
+  }
+
+  finishActiveTurn() {
+    if (!this.activeTurn) return;
+    this.applyImmediate(this.activeTurn.spec);
+    this.activeTurn = null;
+  }
+
+  updateCamera() {
+    const sinPhi = Math.sin(this.phi);
+    this.camera.position.set(
+      this.distance * sinPhi * Math.sin(this.theta),
+      this.distance * Math.cos(this.phi),
+      this.distance * sinPhi * Math.cos(this.theta),
+    );
+    this.camera.lookAt(0, 0, 0);
+  }
+
+  resize() {
+    if (this.disposed) return;
+    const width = Math.max(1, this.host.clientWidth);
+    const height = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.updateCamera();
+  }
+
+  bindControls() {
+    const canvas = this.renderer.domElement;
+    this.handlePointerDown = (event) => {
+      if (event.button !== 0) return;
+      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+    this.handlePointerMove = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      const dx = event.clientX - this.dragState.x;
+      const dy = event.clientY - this.dragState.y;
+      this.dragState.x = event.clientX;
+      this.dragState.y = event.clientY;
+      this.theta -= dx * 0.008;
+      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+      this.updateCamera();
+    };
+    this.handlePointerUp = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
+    this.handleWheel = (event) => {
+      event.preventDefault();
+      this.distance = Math.max(4.7, Math.min(14, this.distance * Math.exp(event.deltaY * 0.001)));
+      this.updateCamera();
+    };
+    canvas.addEventListener("pointerdown", this.handlePointerDown);
+    canvas.addEventListener("pointermove", this.handlePointerMove);
+    canvas.addEventListener("pointerup", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+  }
+
+  resetView() {
+    this.theta = Math.PI / 4 + (this.variant === "axis" ? 0.18 : 0.05);
+    this.phi = this.variant === "axis" ? 0.95 : 1.03;
+    this.distance = this.initialDistance;
+    this.updateCamera();
+  }
+
+  renderFrame(now) {
+    if (this.disposed) return;
+    this.startNextTurn();
+    if (this.activeTurn) {
+      const progress = Math.min(1, (now - this.activeTurn.startedAt) / this.activeTurn.duration);
+      const eased = progress * progress * (3 - 2 * progress);
+      this.activeTurn.angle = this.activeTurn.spec.quarterTurns * Math.PI / 2 * eased;
+      this.updateActiveTurn(this.activeTurn.angle);
+      if (progress >= 1) this.finishActiveTurn();
+    }
+    this.renderer.render(this.scene, this.camera);
+    this.animationFrame = requestAnimationFrame(this.renderFrame);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    cancelAnimationFrame(this.animationFrame);
+    this.resizeObserver?.disconnect();
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener("pointerdown", this.handlePointerDown);
+    canvas.removeEventListener("pointermove", this.handlePointerMove);
+    canvas.removeEventListener("pointerup", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("wheel", this.handleWheel);
+    for (const piece of this.pieces) {
+      piece.group.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+      });
+    }
+    this.bodyMaterial.dispose();
+    this.edgeMaterial.dispose();
+    for (const material of this.stickerMaterials.values()) material.dispose();
+    this.renderer.dispose();
+    this.host.replaceChildren();
+    delete this.host.dataset.rendererReady;
+    delete this.host.dataset.engineVariant;
+    delete this.host.dataset.shapePieceCount;
+    delete this.host.dataset.shapeGeometry;
+    delete this.host.dataset.shapeVolume;
+    delete this.host.dataset.renderer;
+    this.moveQueue = [];
+    this.activeTurn = null;
+  }
+}
