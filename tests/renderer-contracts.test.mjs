@@ -76,3 +76,37 @@ test("Redi Cube restores pivot-parented pieces before reset or algorithm replace
   assert.match(source, /reset\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
   assert.match(source, /dispose\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
 });
+
+test("shape-mod and Ghost Cube drags share canonical slice-direction mapping", async () => {
+  const shape = await read("shape-mod-engine.js");
+  const ghost = await read("ghost-cube-engine.js");
+  const input = await read("turn-input.js");
+  assert.match(shape, /resolveCubeLayerDragToken\(axisIndex, coordinate, axisMatch\.signedDot\)/);
+  assert.match(shape, /normalAlignment = Math\.abs\(pick\.normal\.dot\(axis\)\)/);
+  assert.match(ghost, /resolveCubeLayerDragToken\(axisIndex, coordinate, tangentialDistance\)/);
+  assert.match(ghost, /if \(this\.isAligned\(\)\)[\s\S]*?isSideSticker/);
+  assert.match(input, /const SLICE_DIRECTIONS = Object\.freeze\(\[1, 1, -1\]\)/);
+});
+
+test("cubing.js Turn mode preserves native pointer drags and accounts for appended turns", async () => {
+  const source = await read("app.js");
+  const moveStart = source.indexOf("const onPointerMove =");
+  const moveEnd = source.indexOf("const onPointerUp =", moveStart);
+  assert.ok(moveStart >= 0 && moveEnd > moveStart);
+  const moveHandler = source.slice(moveStart, moveEnd);
+  const turnStart = moveHandler.indexOf("if (turnPointer && turnPointer.pointerId === event.pointerId)");
+  assert.ok(turnStart >= 0);
+  const turnBranch = moveHandler.slice(turnStart);
+  assert.doesNotMatch(turnBranch, /preventDefault|stopPropagation|stopImmediatePropagation/);
+  assert.match(source, /pendingNativeTurnSync = true/);
+  assert.match(source, /pendingNativeTurnSync && isAppend/);
+  assert.match(source, /state\.sessionMoves \+= appendedMoves/);
+  assert.match(source, /pendingNativeTurnSync\) return/);
+});
+
+test("shape-mod and Ghost Cube clear new drag diagnostics on disposal", async () => {
+  const shape = await read("shape-mod-engine.js");
+  const ghost = await read("ghost-cube-engine.js");
+  assert.match(shape, /"mouseLastNormalAlignment"/);
+  assert.match(ghost, /"mouseLastDragAction"/);
+});
