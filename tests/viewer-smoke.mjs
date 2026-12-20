@@ -297,8 +297,16 @@ try {
       const x = bounds.x + bounds.width * fx;
       const y = bounds.y + bounds.height * fy;
       await page.mouse.move(x, y);
+      const historyBefore = Number(await page.locator("#history-count").textContent());
       await page.mouse.down();
       await page.mouse.move(x + 32, y + 4, { steps: 4 });
+      await page.waitForTimeout(55);
+      const preview = await page.locator("#viewer-host").evaluate((host) => ({
+        progress: Number(host.dataset.mousePreviewProgress || 0),
+        move: host.dataset.mouseLastPreviewMove || "",
+        angle: Number(host.dataset.mousePreviewAngle || 0),
+        history: Number(document.querySelector("#history-count")?.textContent || 0),
+      }));
       await page.mouse.up();
       await page.waitForTimeout(240);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
@@ -307,7 +315,11 @@ try {
         move: host.dataset.mouseLastGeneratedMove || "",
         alignment: Number(host.dataset.mouseLastDragAlignment || 0),
       }));
-      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+      result.previewProgress = preview.progress;
+      result.previewMove = preview.move;
+      result.previewAngle = preview.angle;
+      result.historyBeforeRelease = preview.history;
+      if (Number(await page.locator("#history-count").textContent()) > historyBefore) return result;
     }
     return false;
   };
@@ -415,14 +427,16 @@ try {
     for (const [fx, fy] of fractions) {
       const bounds = await canvas.boundingBox();
       if (!bounds) return false;
-      await page.mouse.click(bounds.x + bounds.width * fx, bounds.y + bounds.height * fy);
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.click(x, y);
       await page.waitForTimeout(250);
       const result = await page.locator("#viewer-host").evaluate((host) => ({
         token: host.dataset.mouseLastCornerMove || "",
         picked: host.dataset.mouseLastPointerPick === "picked",
         corners: host.dataset.rediCorners || "",
       }));
-      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+      if (Number(await page.locator("#history-count").textContent()) > 0) return { ...result, x, y };
     }
     return false;
   };
@@ -1011,7 +1025,9 @@ try {
       Number.isNaN(ghostDrag.layer) ||
       (ghostDrag.layer === 2 && !ghostDrag.move.startsWith("U45")) ||
       (ghostDrag.layer === 1 && !ghostDrag.move.startsWith("E30")) ||
-      (ghostDrag.layer === 0 && !ghostDrag.move.startsWith("D90"))) {
+      (ghostDrag.layer === 0 && !ghostDrag.move.startsWith("D90")) ||
+      ghostDrag.previewProgress < 0.2 || ghostDrag.previewMove !== ghostDrag.move ||
+      ghostDrag.historyBeforeRelease !== 0 || Math.abs(ghostDrag.previewAngle) < 0.05) {
     throw new Error("Ghost Cube drag must follow the picked offset layer and its rotational tangent: " + JSON.stringify(ghostDrag));
   }
   await page.locator("#reset-btn").click();
@@ -1071,7 +1087,27 @@ try {
   if (await page.locator("#viewer-host").getAttribute("data-ghost-offsets") !== "U:45,E:30,D:90") {
     throw new Error("Ghost Cube reset did not restore its initial offset state.");
   }
-  console.log("Ghost Cube layer-specific mouse drag, offset logic, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify({ ghost, ghostDrag }));
+  await page.locator("#alg-input").fill("U45' E30' D90' R");
+  await page.locator("#apply-alg").click();
+  await page.waitForFunction(
+    () => document.querySelector("#history-count")?.textContent === "4",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.ghostAligned === "true",
+    null,
+    { timeout: 8_000 },
+  );
+  await page.waitForTimeout(850);
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.ghostOffsets === "U:45,E:30,D:90",
+    null,
+    { timeout: 8_000 },
+  );
+  await page.locator("#reset-btn").click();
+  console.log("Ghost Cube live drag preview, queued offset validation, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify({ ghost, ghostDrag }));
 
     // Square-1: sixteen sector pieces, legal 30-degree turns and a gated slash.
   const square1 = await waitForSquare1Renderer();
@@ -1402,7 +1438,22 @@ try {
   await page.locator("#solve-btn").click();
   await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rediSolved === "true", null, { timeout: 5_000 });
   await page.locator("#reset-btn").click();
-  if (!await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-redi"]').first())) {
+  const rediHistoryBeforeCancel = Number(await page.locator("#history-count").textContent());
+  const rediCanvas = page.locator('#viewer-host canvas[data-engine="three.js-redi"]').first();
+  await page.mouse.move(rediMouse.x, rediMouse.y);
+  await page.mouse.down();
+  await page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js-redi"]');
+    canvas.dispatchEvent(new PointerEvent("pointercancel", {
+      pointerId: 1, button: 0, bubbles: true, clientX: x, clientY: y,
+    }));
+  }, { x: rediMouse.x, y: rediMouse.y });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  if (Number(await page.locator("#history-count").textContent()) !== rediHistoryBeforeCancel) {
+    throw new Error("Redi Cube pointer cancellation must not commit a corner click.");
+  }
+  if (!await verifyOrbitMode(rediCanvas)) {
     throw new Error("Redi Cube Orbit mode did not rotate the camera.");
   }
   console.log("Redi Cube geometry, corner-click turn history/inverse and Orbit mode tests passed:", JSON.stringify({ redi, rediMouse }));

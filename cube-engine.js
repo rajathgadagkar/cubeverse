@@ -388,6 +388,7 @@ export class CubeRenderer {
     this.moveQueue = [];
     this.activeTurn = null;
     this.pointerTurn = null;
+    this.dragState = null;
     this.createSolvedState();
     if (animate) {
       this.moveQueue.push(...tokens.map((token) => this.parseMove(token)));

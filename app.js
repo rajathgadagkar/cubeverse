@@ -191,6 +191,10 @@ let toastTimer = null;
 const $ = (id) => document.getElementById(id);
 const currentPuzzle = () => puzzles.find((puzzle) => puzzle.id === state.selected) || puzzles[1];
 
+function isViewerReady() {
+  return $("viewer-host")?.dataset.rendererReady === "true";
+}
+
 function toast(message) {
   const node = $("toast");
   node.textContent = message;
@@ -391,8 +395,24 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
+  const onPointerCancel = (event) => {
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      orbitDrag = null;
+      player.releasePointerCapture?.(event.pointerId);
+      applyPlayerInputMode();
+      return;
+    }
+    // A cancelled turn gesture must never be interpreted as a cubing.js press.
+    // Leave the native pointercancel event untouched so its DragTracker can discard it.
+    if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      turnPointer = null;
+    }
+  };
   player.addEventListener("pointerup", onPointerUp, true);
-  player.addEventListener("pointercancel", onPointerUp, true);
+  player.addEventListener("pointercancel", onPointerCancel, true);
   player.addEventListener("contextmenu", onContextMenu);
   // cubing.js native raycast turns update its own Alg prop. Mirror those
   // pointer-generated moves into Cubeverse history so Undo / Solve / trainer
@@ -414,7 +434,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     player.removeEventListener("pointerdown", onPointerDown, true);
     player.removeEventListener("pointermove", onPointerMove, true);
     player.removeEventListener("pointerup", onPointerUp, true);
-    player.removeEventListener("pointercancel", onPointerUp, true);
+    player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
   };
   host.dataset.interactionMode = state.interactionMode;
@@ -630,12 +650,13 @@ async function openLessonTrainer() {
   const revision = state.playerRevision;
   $("trainer-alg-input").value = algorithm;
   $("algorithm-trainer").scrollIntoView({ behavior: "smooth", block: "center" });
-  // Wait for the selected puzzle's actual engine, not just the catalogue click.
-  let ready = Boolean(state.player || state.cubeRenderer);
+  // A renderer instance is created before its first visible frame is verified.
+  // Wait for the explicit readiness flag, not merely state.player/state.cubeRenderer.
+  let ready = isViewerReady() && Boolean(state.player || state.cubeRenderer);
   for (let frame = 0; !ready && frame < 1500; frame += 1) {
     if (revision !== state.playerRevision || state.selected !== trackId) return;
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    ready = Boolean(state.player || state.cubeRenderer);
+    ready = isViewerReady() && Boolean(state.player || state.cubeRenderer);
   }
   if (!ready) {
     toast("The puzzle engine did not become ready. Retry after checking the viewer.");
@@ -793,7 +814,7 @@ function loadGhostCubeEngineModule() {
 function updatePuzzleControls(ready) {
   const puzzle = currentPuzzle();
   const hasEngine = Boolean(state.player || state.cubeRenderer);
-  const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
+  const enabled = Boolean(ready && isViewerReady() && hasEngine && puzzle.status === "ready");
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
@@ -1738,7 +1759,7 @@ function describeTrainerMove(move, index, total) {
 
 function renderAlgorithmTrainer() {
   const view = getAlgorithmTimelineState(state.trainer.timeline);
-  const ready = Boolean(state.player || state.cubeRenderer) && currentPuzzle().status === "ready";
+  const ready = isViewerReady() && Boolean(state.player || state.cubeRenderer) && currentPuzzle().status === "ready";
   $("trainer-position").textContent = view.total ? view.index + " / " + view.total : "0 / 0";
   $("trainer-progress-fill").style.width = view.percentage + "%";
   $("trainer-current").textContent = view.currentMove || "—";
@@ -1766,7 +1787,7 @@ function clearAlgorithmTrainer() {
 }
 
 function applyAlgorithmTrainerPosition(index, { pause = true } = {}) {
-  if (!state.trainer.timeline || (!state.player && !state.cubeRenderer)) return;
+  if (!state.trainer.timeline || !isViewerReady() || (!state.player && !state.cubeRenderer)) return;
   if (pause) stopAlgorithmTrainerPlayback();
   state.trainer.timeline = seekAlgorithmTimeline(state.trainer.timeline, index);
   const view = getAlgorithmTimelineState(state.trainer.timeline);
@@ -1787,7 +1808,7 @@ function stepAlgorithmTrainer(direction) {
 async function loadAlgorithmTrainer() {
   const source = $("trainer-alg-input").value.trim();
   if (!source) return toast("Enter an algorithm before loading the trainer.");
-  if (!state.player && !state.cubeRenderer) return toast("Load a puzzle model before starting the trainer.");
+  if (!isViewerReady() || (!state.player && !state.cubeRenderer)) return toast("Wait for the puzzle model to finish loading before starting the trainer.");
   const revision = state.playerRevision;
   try {
     let tokens;
@@ -1924,7 +1945,7 @@ function updateHistory() {
 function applyMove(move, options = {}) {
   if (state.trainer.timeline) clearAlgorithmTrainer();
   const puzzle = currentPuzzle();
-  if (puzzle.status !== "ready" || (!state.cubeRenderer && !state.player)) return;
+  if (puzzle.status !== "ready" || !isViewerReady() || (!state.cubeRenderer && !state.player)) return;
   try {
     if (state.cubeRenderer) {
       if (!options.rendererHandled) state.cubeRenderer.applyMove(move);
@@ -1957,7 +1978,7 @@ async function scramble() {
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
     puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
-  if ((!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
+  if (!isViewerReady() || (!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
   button.disabled = true;
@@ -2019,6 +2040,8 @@ async function scramble() {
           ? "Legal cuboid practice scramble generated."
           : puzzle.engine === "mirror"
           ? "Mirror Cube scramble generated."
+          : puzzle.engine === "baby-fto"
+            ? "Baby FTO practice scramble generated (local preliminary sequence)."
           : puzzle.event
             ? "Random-state scramble generated."
             : "Local move scramble generated. This is not an official random-state scramble.");
@@ -2030,8 +2053,10 @@ async function scramble() {
       const scrambleText = algorithm.toString();
       state.history = [scrambleText];
       state.solutionApplied = false;
+      state.sessionMoves += countMoves(scrambleText);
       setAlgorithm(scrambleText);
       updateHistory();
+      renderProgress();
       toast("Fresh " + puzzle.name + " scramble ready.");
     }
   } catch (error) {
@@ -2048,7 +2073,7 @@ async function scramble() {
 
 async function solve() {
   if (state.trainer.timeline) clearAlgorithmTrainer();
-  if ((!state.player && !state.cubeRenderer) || state.history.length === 0 || state.solutionApplied) {
+  if (!isViewerReady() || (!state.player && !state.cubeRenderer) || state.history.length === 0 || state.solutionApplied) {
     toast("Scramble or apply a move first.");
     return;
   }
@@ -2113,7 +2138,7 @@ function undo() {
 async function applyCustom() {
   if (state.trainer.timeline) clearAlgorithmTrainer();
   const text = $("alg-input").value.trim();
-  if (!text || (!state.player && !state.cubeRenderer)) return;
+  if (!text || !isViewerReady() || (!state.player && !state.cubeRenderer)) return;
   const revision = state.playerRevision;
 
   if (state.cubeRenderer) {
