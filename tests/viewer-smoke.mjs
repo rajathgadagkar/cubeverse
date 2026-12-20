@@ -66,6 +66,30 @@ try {
   });
   if (duplicateIds.length) throw new Error("Duplicate puzzle catalogue IDs: " + duplicateIds.join(", "));
 
+  const attemptMouseLayerTurn = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
+    const bounds = await canvas.boundingBox();
+    if (!bounds) return false;
+    const before = Number(await page.locator("#history-count").textContent());
+    const fractions = [
+      [0.4, 0.4], [0.5, 0.4], [0.6, 0.4],
+      [0.4, 0.5], [0.5, 0.5], [0.6, 0.5],
+      [0.4, 0.6], [0.5, 0.6], [0.6, 0.6],
+      [0.3, 0.45], [0.7, 0.45], [0.3, 0.55], [0.7, 0.55],
+    ];
+    for (const [fx, fy] of fractions) {
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 20, y, { steps: 3 });
+      await page.mouse.up();
+      await page.waitForTimeout(210);
+      if (Number(await page.locator("#history-count").textContent()) > before) return true;
+      await page.locator("#reset-view").click();
+    }
+    return false;
+  };
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
@@ -322,6 +346,11 @@ try {
   await page.waitForTimeout(250);
   const wideTurn = await page.locator("#move-log").textContent();
   if (!wideTurn?.includes("Rw")) throw new Error("The 3×3 wide move did not enter move history.");
+  if (!await attemptMouseLayerTurn()) {
+    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn.");
+  }
+  await page.locator("#reset-btn").click();
+  console.log("Mouse sticker-drag turning test passed.");
 
   await page.locator('[data-puzzle="20x"]').click();
   await page.waitForFunction(
@@ -426,6 +455,16 @@ try {
     await page.locator("#reset-btn").click();
     await page.waitForTimeout(80);
     if (id === "axis") {
+      if (!await attemptMouseLayerTurn()) {
+        throw new Error("Axis Cube sticker drag did not produce a mechanism-layer turn.");
+      }
+      await page.locator("#solve-btn").click();
+      await page.waitForTimeout(250);
+      if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
+        throw new Error("Axis Cube mouse turn could not be reversed.");
+      }
+      await page.locator("#reset-btn").click();
+    }
       await page.locator("#scramble-btn").click();
       await page.waitForFunction(
         () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
