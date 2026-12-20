@@ -1055,7 +1055,7 @@ function renderMovePad(puzzle) {
     }
     return;
   }
-  } else if (puzzle.status === "preview") {
+  if (puzzle.status === "preview") {
     $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
   }
