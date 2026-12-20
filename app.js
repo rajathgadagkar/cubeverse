@@ -45,7 +45,7 @@ const puzzles = [
   { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
   { id: "fisher", name: "Fisher Cube", subtitle: "A 3×3 shape mod with a 45° rotated internal cut grid.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
-  { id: "ghost", name: "Ghost Cube", subtitle: "An orientation-sensitive 3×3 preview; exact piece geometry is in development.", family: "Shape mod", category: "shape", glyph: "✧", engine: "shape-preview", status: "preview" },
+  { id: "ghost", name: "Ghost Cube", subtitle: "Experimental offset-layer 3×3 model with angle-specific layer turns and alignment-gated side turns.", family: "Shape mod", category: "shape", glyph: "✧", engine: "ghost", status: "ready" },
   { id: "cuboid223", name: "2×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [2, 2, 3], status: "ready" },
   { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
   { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 3, 4], status: "ready" },
@@ -89,6 +89,7 @@ const state = {
 let viewerModulePromise = null;
 let cubeEngineModulePromise = null;
 let shapeModEngineModulePromise = null;
+let ghostCubeEngineModulePromise = null;
 let algModulePromise = null;
 let scrambleModulePromise = null;
 let toastTimer = null;
@@ -294,12 +295,27 @@ function loadShapeModEngineModule() {
   return shapeModEngineModulePromise;
 }
 
+function loadGhostCubeEngineModule() {
+  if (!ghostCubeEngineModulePromise) {
+    ghostCubeEngineModulePromise = import("./ghost-cube-engine.js").then((module) => {
+      if (typeof module.GhostCubeRenderer !== "function") {
+        throw new Error("The Ghost Cube engine module did not expose GhostCubeRenderer.");
+      }
+      return module;
+    }).catch((error) => {
+      ghostCubeEngineModulePromise = null;
+      throw error;
+    });
+  }
+  return ghostCubeEngineModulePromise;
+}
+
 function updatePuzzleControls(ready) {
   const puzzle = currentPuzzle();
   const hasEngine = Boolean(state.player || state.cubeRenderer);
   const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
   const scrambleSupported = puzzle.category === "cube" ||
-    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || Boolean(puzzle.event);
+    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || puzzle.engine === "ghost" || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
@@ -369,7 +385,30 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.engine === "shape-mod") {
+    if (puzzle.engine === "ghost") {
+      const module = await loadGhostCubeEngineModule();
+      if (revision !== state.playerRevision) return;
+      const renderer = new module.GhostCubeRenderer(host, {
+        onStateChange: () => {
+          if (revision === state.playerRevision && state.selected === puzzle.id) {
+            renderMovePad(puzzle);
+          }
+        },
+      });
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";
+      $("engine-tag").classList.add("live");
+      $("viewer-puzzle-code").textContent = "OFFSET LAYERS · U45 / E30 / D90";
+      $("family-tag").textContent = "SHAPE MOD";
+      renderMovePad(puzzle);
+      updatePuzzleControls(true);
+      updateHistory();
+    } else if (puzzle.engine === "shape-mod") {
       const module = await loadShapeModEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.ShapeModRenderer(host, puzzle.id);
@@ -524,7 +563,22 @@ function selectPuzzle(id) {
 }
 
 function renderMovePad(puzzle) {
-  if (puzzle.status === "preview") {
+  if (puzzle.engine === "ghost") {
+    const renderer = state.cubeRenderer;
+    const status = renderer?.getStatus?.() || {
+      aligned: false,
+      offsets: { U: 45, E: 30, D: 90 },
+    };
+    const moves = renderer?.getAvailableMoves?.() ||
+      ["U45", "U45'", "E30", "E30'", "E60", "E60'", "D90", "D90'"];
+    const statusText = status.aligned
+      ? "LAYERS ALIGNED · SIDE TURNS UNLOCKED"
+      : "OFFSET SETUP · ALIGN U, E AND D TO UNLOCK SIDE TURNS";
+    $("move-grid").innerHTML =
+      '<div class="ghost-move-status tag">' + statusText +
+      '<small>U ' + status.offsets.U + '° · E ' + status.offsets.E + '° · D ' + status.offsets.D + '°</small></div>' +
+      moves.map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
+  } else if (puzzle.status === "preview") {
     $("move-grid").innerHTML = '<div class="tag">3D shape preview only · exact cuts and legal turns are in development.</div>';
     return;
   }
@@ -603,6 +657,7 @@ function applyMove(move) {
     state.solutionApplied = false;
     state.sessionMoves += 1;
     updateHistory();
+    if (currentPuzzle().engine === "ghost") renderMovePad(currentPuzzle());
     renderProgress();
   } catch (error) {
     toast("Move not supported for this cube: " + error.message);
@@ -621,7 +676,9 @@ async function scramble() {
   try {
     if (state.cubeRenderer) {
       let tokens;
-      if (puzzle.engine === "cuboid") {
+      if (puzzle.engine === "ghost") {
+        tokens = state.cubeRenderer.generateScramble(24);
+      } else if (puzzle.engine === "cuboid") {
         tokens = generateRandomCuboidScramble(puzzle.dimensions);
       } else if (puzzle.event) {
         const module = await loadScrambleModule();
@@ -638,9 +695,11 @@ async function scramble() {
       state.sessionMoves += tokens.length;
       updateHistory();
       renderProgress();
-      toast(puzzle.engine === "cuboid"
-        ? "Legal cuboid practice scramble generated."
-        : puzzle.engine === "mirror"
+      toast(puzzle.engine === "ghost"
+        ? "Experimental Ghost Cube scramble generated. Side turns unlock only when the layers align."
+        : puzzle.engine === "cuboid"
+          ? "Legal cuboid practice scramble generated."
+          : puzzle.engine === "mirror"
           ? "Mirror Cube scramble generated."
           : puzzle.event
             ? "Random-state scramble generated."
@@ -678,7 +737,9 @@ async function solve() {
   const source = state.history.join(" ");
   try {
     if (state.cubeRenderer) {
-      const inverse = invertCubeAlgorithm(state.history);
+      const inverse = typeof state.cubeRenderer.invertAlgorithm === "function"
+        ? state.cubeRenderer.invertAlgorithm(state.history)
+        : invertCubeAlgorithm(state.history);
       if (!inverse.length) return;
       state.history = [...state.history, ...inverse];
       state.solutionApplied = true;
@@ -686,6 +747,7 @@ async function solve() {
       updateHistory();
       $("scramble-text").textContent = "Solution applied: " + inverse.join(" ");
       $("move-log").textContent = "Original: " + source + "\nInverse: " + inverse.join(" ");
+      if (currentPuzzle().engine === "ghost") renderMovePad(currentPuzzle());
       toast("The tracked cube moves have been reversed.");
       return;
     }
@@ -713,6 +775,7 @@ function resetCube() {
   else setAlgorithm("");
   $("alg-input").value = "";
   updateHistory();
+  if (currentPuzzle().engine === "ghost") renderMovePad(currentPuzzle());
   toast("Puzzle state reset.");
 }
 
@@ -723,6 +786,7 @@ function undo() {
   if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(state.history);
   else setAlgorithm(state.history.join(" "));
   updateHistory();
+  if (currentPuzzle().engine === "ghost") renderMovePad(currentPuzzle());
 }
 
 async function applyCustom() {
@@ -733,9 +797,14 @@ async function applyCustom() {
   if (state.cubeRenderer) {
     try {
       const tokens = state.cubeRenderer.parseAlgorithm(text);
-      for (const token of tokens) {
-        state.cubeRenderer.applyMove(token);
-        state.history.push(token);
+      if (typeof state.cubeRenderer.applyAlgorithm === "function") {
+        state.cubeRenderer.applyAlgorithm(tokens);
+        state.history.push(...tokens);
+      } else {
+        for (const token of tokens) {
+          state.cubeRenderer.applyMove(token);
+          state.history.push(token);
+        }
       }
       state.solutionApplied = false;
       state.sessionMoves += tokens.length;
