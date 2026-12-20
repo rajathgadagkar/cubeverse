@@ -31,7 +31,7 @@ const puzzles = [
   { id: "megaminx", name: "Megaminx", subtitle: "A dodecahedral challenge with twelve faces.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "megaminx", event: "minx", status: "ready" },
   { id: "skewb", name: "Skewb", subtitle: "Corner-turning mechanics.", family: "Polyhedral", category: "poly", glyph: "◇", viewer: "skewb", event: "skewb", status: "ready" },
   { id: "square1", name: "Square-1", subtitle: "A shape-shifting 12-sector puzzle with piece-aware layer turns and a legal 180° slash operation.", family: "Shape-shifting", category: "shape", glyph: "◩", engine: "square1", event: "sq1", status: "ready" },
-  { id: "clock", name: "Clock", subtitle: "Twelve dials, pins and wheels; a reliable renderer is still in development.", family: "Other", category: "other", glyph: "◷", viewer: "clock", event: "clock", status: "planned" },
+  { id: "clock", name: "Clock", subtitle: "A two-sided 18-dial puzzle with four linked pins, corner wheels and WCA notation.", family: "Other", category: "other", glyph: "◷", engine: "clock", event: "clock", status: "ready" },
   { id: "fto", name: "Face-Turning Octahedron", subtitle: "A face-turning octahedral puzzle.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "fto", event: "fto", status: "ready" },
   { id: "babyfto", name: "Baby FTO", subtitle: "A compact face-turning octahedron; this CDN build does not yet render it reliably.", family: "Polyhedral", category: "poly", glyph: "⬡", viewer: "baby_fto", status: "planned" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
@@ -91,6 +91,7 @@ let cubeEngineModulePromise = null;
 let shapeModEngineModulePromise = null;
 let ghostCubeEngineModulePromise = null;
 let square1EngineModulePromise = null;
+let clockEngineModulePromise = null;
 let algModulePromise = null;
 let scrambleModulePromise = null;
 let toastTimer = null;
@@ -296,6 +297,21 @@ function loadShapeModEngineModule() {
   return shapeModEngineModulePromise;
 }
 
+function loadClockEngineModule() {
+  if (!clockEngineModulePromise) {
+    clockEngineModulePromise = import("./clock-engine.js").then((module) => {
+      if (typeof module.ClockRenderer !== "function") {
+        throw new Error("The Clock engine module did not expose ClockRenderer.");
+      }
+      return module;
+    }).catch((error) => {
+      clockEngineModulePromise = null;
+      throw error;
+    });
+  }
+  return clockEngineModulePromise;
+}
+
 function loadSquare1EngineModule() {
   if (!square1EngineModulePromise) {
     square1EngineModulePromise = import("./square1-engine.js").then((module) => {
@@ -332,7 +348,8 @@ function updatePuzzleControls(ready) {
   const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
-    puzzle.engine === "ghost" || puzzle.engine === "square1" || Boolean(puzzle.event);
+    puzzle.engine === "ghost" || puzzle.engine === "square1" ||
+    puzzle.engine === "clock" || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
@@ -402,7 +419,30 @@ async function makePlayer(puzzle, revision) {
   updatePuzzleControls(false);
 
   try {
-    if (puzzle.engine === "square1") {
+    if (puzzle.engine === "clock") {
+      const module = await loadClockEngineModule();
+      if (revision !== state.playerRevision) return;
+      const renderer = new module.ClockRenderer(host, {
+        onStateChange: () => {
+          if (revision === state.playerRevision && state.selected === puzzle.id) {
+            renderMovePad(puzzle);
+          }
+        },
+      });
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      state.cubeRenderer = renderer;
+      state.player = null;
+      $("engine-tag").textContent = "● CLOCK ENGINE READY";
+      $("engine-tag").classList.add("live");
+      $("viewer-puzzle-code").textContent = "18 DIALS · 14 INDEPENDENT · TWO SIDES";
+      $("family-tag").textContent = "CLOCK";
+      renderMovePad(puzzle);
+      updatePuzzleControls(true);
+      updateHistory();
+    } else if (puzzle.engine === "square1") {
       const module = await loadSquare1EngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.Square1Renderer(host, {
@@ -603,6 +643,61 @@ function selectPuzzle(id) {
 }
 
 function renderMovePad(puzzle) {
+  if (puzzle.engine === "clock") {
+    const renderer = state.cubeRenderer;
+    const status = renderer?.getStatus?.() || {
+      side: "front",
+      solved: true,
+      pins: [false, false, false, false],
+      selectedPreset: null,
+      visibleDials: Array(9).fill(0),
+      independentDialCount: 14,
+    };
+    const presets = renderer?.getAvailablePinPresets?.() ||
+      ["UR", "DR", "DL", "UL", "U", "R", "D", "L", "ALL"].map((name) => ({ name }));
+    const turnAmounts = [-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6];
+    const visibleDials = status.visibleDials.map((value) => value === 0 ? "12" : String(value)).join(" · ");
+    const pinsText = status.pins.map((up) => up ? "UP" : "DOWN").join(" / ");
+    const statusText = status.solved ? "ALL DIALS AT 12" : "CLOCK STATE ACTIVE";
+    $("move-grid").innerHTML =
+      '<div class="clock-move-status tag">' + status.side.toUpperCase() + ' · ' + statusText +
+      '<small>Visible dials: ' + visibleDials + ' · Pins UL/UR/DL/DR: ' + pinsText + '</small></div>' +
+      '<div class="clock-presets">' +
+      presets.map((preset) =>
+        '<button class="move-key clock-pin-key' +
+        (status.selectedPreset === preset.name ? ' active' : '') +
+        '" data-clock-preset="' + preset.name + '">' + preset.name + '</button>'
+      ).join("") +
+      '</div><div class="clock-turns">' +
+      turnAmounts.map((amount) =>
+        '<button class="move-key clock-turn-key" data-clock-turn="' + amount + '">' +
+        (amount > 0 ? "+" : "−") + Math.abs(amount) + '</button>'
+      ).join("") +
+      '<button class="move-key clock-flip-key" data-move="y2">y2 · Flip</button></div>';
+    document.querySelectorAll("[data-clock-preset]").forEach((button) => {
+      button.addEventListener("click", () => {
+        try {
+          renderer.setPinPreset(button.dataset.clockPreset);
+          renderMovePad(puzzle);
+        } catch (error) {
+          toast("Could not set Clock pins: " + error.message);
+        }
+      });
+    });
+    document.querySelectorAll("[data-clock-turn]").forEach((button) => {
+      button.addEventListener("click", () => {
+        try {
+          applyMove(renderer.makeMoveToken(Number(button.dataset.clockTurn)));
+        } catch (error) {
+          toast("Choose a Clock pin preset first: " + error.message);
+        }
+      });
+    });
+    document.querySelectorAll("[data-move]").forEach((button) => {
+      button.addEventListener("click", () => applyMove(button.dataset.move));
+    });
+    return;
+  }
   if (puzzle.engine === "square1") {
     const renderer = state.cubeRenderer;
     const status = renderer?.getStatus?.() || {
@@ -726,7 +821,7 @@ function applyMove(move) {
     state.solutionApplied = false;
     state.sessionMoves += 1;
     updateHistory();
-    if (["ghost", "square1"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+    if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
     renderProgress();
   } catch (error) {
     toast("Move not supported for this cube: " + error.message);
@@ -746,7 +841,19 @@ async function scramble() {
   try {
     if (state.cubeRenderer) {
       let tokens;
-      if (puzzle.engine === "square1") {
+      let usedOfficialClockScramble = false;
+      if (puzzle.engine === "clock") {
+        try {
+          const module = await loadScrambleModule();
+          if (revision !== state.playerRevision || !state.cubeRenderer) return;
+          const algorithm = await module.randomScrambleForEvent("clock");
+          tokens = state.cubeRenderer.parseAlgorithm(algorithm.toString());
+          usedOfficialClockScramble = true;
+        } catch {
+          if (revision !== state.playerRevision || !state.cubeRenderer) return;
+          tokens = state.cubeRenderer.generateScramble();
+        }
+      } else if (puzzle.engine === "square1") {
         tokens = state.cubeRenderer.generateScramble(18);
       } else if (puzzle.engine === "ghost") {
         tokens = state.cubeRenderer.generateScramble(24);
@@ -767,7 +874,11 @@ async function scramble() {
       state.sessionMoves += tokens.length;
       updateHistory();
       renderProgress();
-      toast(puzzle.engine === "square1"
+      toast(puzzle.engine === "clock"
+        ? usedOfficialClockScramble
+          ? "Official Clock random-state scramble generated."
+          : "Clock WCA-notation practice scramble generated; random-state support was unavailable."
+        : puzzle.engine === "square1"
         ? "Legal Square-1 piece-aware scramble generated."
         : puzzle.engine === "ghost"
           ? "Experimental Ghost Cube scramble generated. Side turns unlock only when the layers align."
@@ -821,7 +932,7 @@ async function solve() {
       updateHistory();
       $("scramble-text").textContent = "Solution applied: " + inverse.join(" ");
       $("move-log").textContent = "Original: " + source + "\nInverse: " + inverse.join(" ");
-      if (["ghost", "square1"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+      if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
       toast("The tracked cube moves have been reversed.");
       return;
     }
@@ -849,7 +960,7 @@ function resetCube() {
   else setAlgorithm("");
   $("alg-input").value = "";
   updateHistory();
-  if (["ghost", "square1"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
   toast("Puzzle state reset.");
 }
 
@@ -860,7 +971,7 @@ function undo() {
   if (state.cubeRenderer) state.cubeRenderer.setAlgorithm(state.history);
   else setAlgorithm(state.history.join(" "));
   updateHistory();
-  if (["ghost", "square1"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
+  if (["ghost", "square1", "clock"].includes(currentPuzzle().engine)) renderMovePad(currentPuzzle());
 }
 
 async function applyCustom() {
