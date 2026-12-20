@@ -116,6 +116,7 @@ try {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
     await canvas.scrollIntoViewIfNeeded();
     const before = Number(await page.locator("#history-count").textContent());
+    const attempts = [];
     const fractions = [
       [0.25, 0.25], [0.5, 0.25], [0.75, 0.25],
       [0.25, 0.4], [0.4, 0.4], [0.5, 0.4], [0.6, 0.4], [0.75, 0.4],
@@ -126,7 +127,7 @@ try {
     for (const [fx, fy] of fractions) {
       await canvas.scrollIntoViewIfNeeded();
       const bounds = await canvas.boundingBox();
-      if (!bounds) return false;
+      if (!bounds) return { failed: true, reason: "no canvas bounds", attempts };
       const x = bounds.x + bounds.width * fx;
       const y = bounds.y + bounds.height * fy;
       await page.mouse.move(x, y);
@@ -136,31 +137,39 @@ try {
       const preview = await page.locator("#viewer-host").evaluate((host) => ({
         angle: Number(host.dataset.mousePreviewAngle || 0),
         token: host.dataset.mouseLastPreviewMove || "",
-        historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+        generated: host.dataset.mouseLastGeneratedMove || "",
+        picked: host.dataset.mouseLastPointerPick || "",
+        axis: host.dataset.mouseLastSelectedAxis || "",
+        layer: host.dataset.mouseLastSelectedLayer || "",
+        alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+        normalAlignment: Number(host.dataset.mouseLastNormalAlignment || 0),
+        dot: Number(host.dataset.mouseLastDragDot || 0),
+        grid: host.dataset.mouseLastPickedGrid || "",
+        normal: host.dataset.mouseLastPickedNormal || "",
       }));
       await page.mouse.up();
       await page.waitForTimeout(210);
-      if (Number(await page.locator("#history-count").textContent()) > before) {
-        const result = await page.locator("#viewer-host").evaluate((host) => {
-          const move = host.dataset.mouseLastGeneratedMove || "";
-          const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
-          const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
-          return {
-            move,
-            axis: host.dataset.mouseLastSelectedAxis || "",
-            layer: host.dataset.mouseLastSelectedLayer || "",
-            dragDot: Number(host.dataset.mouseLastDragDot || 0),
-            moveAxis,
-            pickedGrid: host.dataset.mouseLastPickedGrid || "",
-            pickedNormal: host.dataset.mouseLastPickedNormal || "",
-          };
-        });
-        return { ...result, previewAngle: preview.angle, previewMove: preview.token,
-          historyBeforeRelease: preview.historyBeforeRelease, historyBefore: before, fx, fy };
+      const history = Number(await page.locator("#history-count").textContent());
+      attempts.push({ fx, fy, ...preview, after: history });
+      if (history > before) {
+        return {
+          move: preview.generated,
+          axis: preview.axis,
+          layer: preview.layer,
+          alignment: preview.alignment,
+          pickedGrid: preview.grid,
+          pickedNormal: preview.normal,
+          previewAngle: preview.angle,
+          previewMove: preview.token,
+          historyBeforeRelease: before,
+          historyBefore: before,
+          fx, fy,
+          attempts,
+        };
       }
       await page.locator("#reset-view").click();
     }
-    return false;
+    return { failed: true, attempts };
   };
 
   const attemptTopLayerDrag = async () => {
