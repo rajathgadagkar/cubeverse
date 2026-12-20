@@ -270,26 +270,27 @@ try {
       [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
       [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
     ];
-    const takeScreenshot = async () => player.evaluate(async (element) => {
-      if (typeof element.experimentalScreenshot !== "function") return "";
-      try {
-        return await element.experimentalScreenshot({ width: 360, height: 240 });
-      } catch {
-        return "";
-      }
-    });
+    const readAlgorithm = async () => player.evaluate(async (element) =>
+      (await element.experimentalGet.alg()).toString()
+    );
     for (const [fx, fy] of points) {
-      const before = await takeScreenshot();
+      const before = await readAlgorithm();
       const x = bounds.x + bounds.width * fx;
       const y = bounds.y + bounds.height * fy;
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 26, y + 3, { steps: 4 });
       await page.mouse.up();
-      await page.waitForTimeout(300);
-      const after = await takeScreenshot();
-      if (before && after && before !== after) {
-        return { changed: true, x: Math.round(fx * 100), y: Math.round(fy * 100) };
+      await page.waitForTimeout(350);
+      const after = await readAlgorithm();
+      if (after !== before) {
+        return {
+          changed: true,
+          before,
+          after,
+          x: Math.round(fx * 100),
+          y: Math.round(fy * 100),
+        };
       }
     }
     return false;
