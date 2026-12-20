@@ -13,7 +13,11 @@ test("Baby FTO exposes the four independent fixed-face turn axes", () => {
   assert.deepEqual(getBabyFTOMoveFaces(), ["L", "R", "D", "B"]);
 });
 
-test("Baby FTO notation accepts clockwise and counterclockwise 120-degree turns", () => {
+test("Baby FTO notation accepts all eight triangular faces and inverse 120-degree turns", () => {
+  assert.deepEqual(
+    parseBabyFTOAlgorithm("U F L R B BL BR D U' F' L' R' B' BL' BR' D'"),
+    ["U", "F", "L", "R", "B", "BL", "BR", "D", "U'", "F'", "L'", "R'", "B'", "BL'", "BR'", "D'"],
+  );
   assert.deepEqual(
     parseBabyFTOAlgorithm("L R D B L' R' D' B'"),
     ["L", "R", "D", "B", "L'", "R'", "D'", "B'"],
@@ -25,13 +29,17 @@ test("Baby FTO notation accepts clockwise and counterclockwise 120-degree turns"
 });
 
 test("opposite face turns are not exposed as separate axes", () => {
-  for (const invalid of ["U", "F", "x", "y", "L2", "R3", "UR", "Lw"]) {
-    assert.throws(() => parseBabyFTOAlgorithm(invalid), /Baby FTO uses L, R, D and B/);
+  for (const invalid of ["x", "y", "L2", "R3", "UR", "Lw"]) {
+    assert.throws(() => parseBabyFTOAlgorithm(invalid), /Baby FTO uses the eight face names/);
   }
 });
 
 test("each 120-degree turn is inverted by its prime and vice versa", () => {
   for (const face of getBabyFTOMoveFaces()) {
+    assert.equal(invertBabyFTOMove(face), face + "'");
+    assert.equal(invertBabyFTOMove(face + "'"), face);
+  }
+  for (const face of ["U", "F", "BL", "BR"]) {
     assert.equal(invertBabyFTOMove(face), face + "'");
     assert.equal(invertBabyFTOMove(face + "'"), face);
   }
