@@ -181,7 +181,13 @@ export function invertSquare1Algorithm(algorithm) {
     if (token === "/") return "/";
     const match = /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/.exec(token);
     if (!match) throw new SyntaxError("Unsupported Square-1 move: " + token);
-    return "(" + -Number(match[1]) + "," + -Number(match[2]) + ")";
+    const inverseAmount = (amount) => {
+      let value = -Number(amount);
+      while (value < -5) value += 12;
+      while (value > 6) value -= 12;
+      return value;
+    };
+    return "(" + inverseAmount(match[1]) + "," + inverseAmount(match[2]) + ")";
   });
 }
 
