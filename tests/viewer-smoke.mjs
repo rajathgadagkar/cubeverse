@@ -1005,10 +1005,14 @@ try {
   }
   const square1SlashDrag = await attemptSquare1SlashDrag();
   if (!square1SlashDrag || !square1SlashDrag.picked ||
-      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/" ||
-      square1SlashDrag.equator !== "flipped") {
-    throw new Error("Square-1 vertical equator drag did not perform the legal slash operation: " + JSON.stringify(square1SlashDrag));
+      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/") {
+    throw new Error("Square-1 vertical equator drag did not generate the legal slash operation: " + JSON.stringify(square1SlashDrag));
   }
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.square1Equator === "flipped",
+    null,
+    { timeout: 5_000 },
+  );
   await page.locator("#solve-btn").click();
   await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.square1Equator === "square", null, { timeout: 5_000 });
   await page.locator("#reset-btn").click();
