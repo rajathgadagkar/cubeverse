@@ -161,6 +161,7 @@ const state = {
   playerRevision: 0,
   sessionMoves: 0,
   activeLesson: 0,
+  activeLessonStep: 0,
   activeLessonPuzzle: "3x",
   timerMode: "idle",
   timerFrame: null,
@@ -518,6 +519,29 @@ function isLessonComplete(trackId, index) {
   ) || (trackId === "3x" && completed.includes(index));
 }
 
+function renderLessonSteps(trackId = state.activeLessonPuzzle || "3x", index = state.activeLessonStep || 0) {
+  const track = lessonsForPuzzle(trackId);
+  const lesson = track.lessons[state.activeLesson];
+  const steps = lesson?.[5] || [];
+  const safeIndex = Math.max(0, Math.min(steps.length - 1, index));
+  state.activeLessonStep = safeIndex;
+  $("lesson-steps").innerHTML = steps.map((step, stepIndex) =>
+    '<li class="' + (stepIndex === safeIndex ? "active" : "") +
+    '" data-lesson-step="' + stepIndex + '" aria-current="' +
+    (stepIndex === safeIndex ? "step" : "false") + '">' + step + '</li>'
+  ).join("");
+  $("lesson-step-count").textContent = "STEP " + (safeIndex + 1) + " / " + steps.length;
+  $("lesson-step-back").disabled = safeIndex === 0;
+  $("lesson-step-next").disabled = safeIndex >= steps.length - 1;
+  $("lesson-step-next").textContent = safeIndex >= steps.length - 1 ? "Steps complete" : "Next step";
+  const algorithm = lesson?.[2] || "";
+  const genericSequences = ["", "—", "(0,0)"];
+  $("lesson-load-trainer").disabled = genericSequences.includes(algorithm);
+  $("lesson-load-trainer").textContent = genericSequences.includes(algorithm)
+    ? "No algorithm for this lesson"
+    : "Load sequence into Trainer";
+}
+
 function renderLessons() {
   const trackId = state.activeLessonPuzzle || "3x";
   const track = lessonsForPuzzle(trackId);
@@ -542,6 +566,7 @@ function showLesson(index, trackId = state.activeLessonPuzzle || "3x") {
   if (!Number.isInteger(index) || index < 0 || index >= track.lessons.length) return;
   state.activeLesson = index;
   state.activeLessonPuzzle = trackId;
+  state.activeLessonStep = 0;
   const lesson = track.lessons[index];
   $("lesson-heading").textContent = "Lesson " + (index + 1) + " of " + track.lessons.length;
   $("lesson-name").textContent = lesson[0];
@@ -549,7 +574,8 @@ function showLesson(index, trackId = state.activeLessonPuzzle || "3x") {
   $("lesson-objective").textContent = lesson[4];
   $("lesson-alg").textContent = lesson[2];
   $("lesson-notation").textContent = track.notation;
-  $("lesson-steps").innerHTML = lesson[5].map((step) => "<li>" + step + "</li>").join("");
+  state.activeLessonStep = 0;
+  renderLessonSteps(trackId, 0);
   const complete = isLessonComplete(trackId, index);
   $("lesson-complete").textContent = complete ? "Completed ✓" : "Mark complete ✓";
   $("lesson-complete").disabled = complete;
@@ -577,6 +603,45 @@ function openLessonPuzzle() {
   } else {
     toast("Puzzle opened. Follow the lesson objective and use its native controls.");
   }
+}
+
+function moveLessonStep(delta) {
+  const track = lessonsForPuzzle(state.activeLessonPuzzle || "3x");
+  const lesson = track.lessons[state.activeLesson];
+  if (!lesson) return;
+  const next = Math.max(0, Math.min(lesson[5].length - 1, state.activeLessonStep + delta));
+  renderLessonSteps(state.activeLessonPuzzle, next);
+}
+
+async function openLessonTrainer() {
+  const trackId = state.activeLessonPuzzle || "3x";
+  const lesson = lessonsForPuzzle(trackId).lessons[state.activeLesson];
+  const puzzle = puzzles.find((candidate) => candidate.id === trackId);
+  const algorithm = lesson?.[2] || "";
+  if (!puzzle || !algorithm || ["—", "(0,0)"].includes(algorithm)) {
+    toast("This lesson is about puzzle observation and has no trainer sequence.");
+    return;
+  }
+  if (puzzle.status !== "ready") {
+    toast("This puzzle does not have a ready practice engine yet.");
+    return;
+  }
+  if (state.selected !== trackId) selectPuzzle(trackId);
+  const revision = state.playerRevision;
+  $("trainer-alg-input").value = algorithm;
+  $("algorithm-trainer").scrollIntoView({ behavior: "smooth", block: "center" });
+  // Wait for the selected puzzle's actual engine, not just the catalogue click.
+  let ready = Boolean(state.player || state.cubeRenderer);
+  for (let frame = 0; !ready && frame < 240; frame += 1) {
+    if (revision !== state.playerRevision || state.selected !== trackId) return;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    ready = Boolean(state.player || state.cubeRenderer);
+  }
+  if (!ready) {
+    toast("The puzzle engine did not become ready. Retry after checking the viewer.");
+    return;
+  }
+  await loadAlgorithmTrainer();
 }
 
 function completeActiveLesson() {
@@ -2380,6 +2445,9 @@ function init() {
   $("timer-reset").addEventListener("click", resetTimer);
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", openLessonPuzzle);
+  $("lesson-step-back").addEventListener("click", () => moveLessonStep(-1));
+  $("lesson-step-next").addEventListener("click", () => moveLessonStep(1));
+  $("lesson-load-trainer").addEventListener("click", openLessonTrainer);
   $("lesson-complete").addEventListener("click", completeActiveLesson);
   $("academy-track").addEventListener("change", (event) => {
     const trackId = event.target.value;
