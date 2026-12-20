@@ -265,48 +265,104 @@ function setInteractionMode(mode) {
   $("interaction-orbit")?.setAttribute("aria-pressed", String(mode === "orbit"));
   const embeddedPlayer = state.player || state.cubeRenderer?.player || null;
   if (embeddedPlayer) {
+    // cubing.js separates camera drags from puzzle presses. Turn mode uses its
+    // raycast "basic" press path; Orbit mode uses our own camera gesture.
     embeddedPlayer.experimentalDragInput = mode === "turn" ? "auto" : "none";
+    embeddedPlayer.experimentalMovePressInput = mode === "turn" ? "basic" : "none";
   }
   renderInteractionCoach();
 }
 
 function attachTwistyPlayerMouseOrbit(player, host) {
-  let drag = null;
+  let orbitDrag = null;
+  let turnPointer = null;
   let longitude = 35;
   let latitude = 32;
-  player.experimentalDragInput = state.interactionMode === "turn" ? "auto" : "none";
+
+  const applyPlayerInputMode = () => {
+    const turnMode = state.interactionMode === "turn";
+    // DragInputProp enables the canvas DragTracker. In Turn mode we suppress
+    // its pointermove events below so pointerup becomes a "basic" press at the
+    // release point (cubing.js then raycasts the correct puzzle move).
+    player.experimentalDragInput = turnMode ? "auto" : "none";
+    player.experimentalMovePressInput = turnMode ? "basic" : "none";
+  };
+  applyPlayerInputMode();
 
   const onPointerDown = (event) => {
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     const forceOrbit = state.interactionMode === "orbit" || event.shiftKey ||
       event.button === 1 || event.button === 2;
-    if (!forceOrbit || (event.button !== 0 && event.button !== 1 && event.button !== 2)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation?.();
-    player.experimentalDragInput = "none";
-    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    player.setPointerCapture?.(event.pointerId);
+    if (forceOrbit) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      player.experimentalDragInput = "none";
+      player.experimentalMovePressInput = "none";
+      turnPointer = null;
+      orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      player.setPointerCapture?.(event.pointerId);
+      return;
+    }
+    // Let pointerdown reach the cubing.js canvas so its DragTracker can capture
+    // the pointer. We will stop only pointermove, making the eventual pointerup
+    // resolve to a puzzle press at the point where the user released.
+    turnPointer = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+    orbitDrag = null;
   };
-  const onPointerMove = (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    longitude = (longitude - dx * 0.45 + 360) % 360;
-    latitude = Math.max(-80, Math.min(80, latitude + dy * 0.4));
-    player.cameraLongitude = longitude;
-    player.cameraLatitude = latitude;
-    host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
-  };
-  const onPointerUp = (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    drag = null;
-    player.releasePointerCapture?.(event.pointerId);
-    player.experimentalDragInput = state.interactionMode === "turn" ? "auto" : "none";
-  };
-  const onContextMenu = (event) => event.preventDefault();
 
+  const onPointerMove = (event) => {
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      const dx = event.clientX - orbitDrag.x;
+      const dy = event.clientY - orbitDrag.y;
+      orbitDrag.x = event.clientX;
+      orbitDrag.y = event.clientY;
+      longitude = (longitude - dx * 0.45 + 360) % 360;
+      latitude = Math.max(-80, Math.min(80, latitude + dy * 0.4));
+      player.cameraLongitude = longitude;
+      player.cameraLatitude = latitude;
+      host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
+      return;
+    }
+    if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      const distance = Math.hypot(
+        event.clientX - turnPointer.startX,
+        event.clientY - turnPointer.startY,
+      );
+      if (distance >= 4) {
+        turnPointer.moved = true;
+        // Native DragTracker sees the down and up but not the move, so it emits
+        // the supported "press" event; Twisty3DSceneWrapper performs the
+        // puzzle-specific raycast instead of orbiting the camera.
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+      }
+    }
+  };
+
+  const onPointerUp = (event) => {
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      orbitDrag = null;
+      player.releasePointerCapture?.(event.pointerId);
+      applyPlayerInputMode();
+      return;
+    }
+    if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      turnPointer = null;
+      // Deliberately allow pointerup to reach cubing.js. Since its DragTracker
+      // did not receive pointermove, it interprets this as a press at the drop
+      // position and applies the nearest legal face/sector move.
+    }
+  };
+
+  const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
   player.addEventListener("pointerup", onPointerUp, true);
