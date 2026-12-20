@@ -72,10 +72,11 @@ try {
     if (!bounds) return false;
     const before = Number(await page.locator("#history-count").textContent());
     const fractions = [
-      [0.4, 0.4], [0.5, 0.4], [0.6, 0.4],
-      [0.4, 0.5], [0.5, 0.5], [0.6, 0.5],
-      [0.4, 0.6], [0.5, 0.6], [0.6, 0.6],
-      [0.3, 0.45], [0.7, 0.45], [0.3, 0.55], [0.7, 0.55],
+      [0.25, 0.25], [0.5, 0.25], [0.75, 0.25],
+      [0.25, 0.4], [0.4, 0.4], [0.5, 0.4], [0.6, 0.4], [0.75, 0.4],
+      [0.25, 0.5], [0.4, 0.5], [0.5, 0.5], [0.6, 0.5], [0.75, 0.5],
+      [0.25, 0.6], [0.4, 0.6], [0.5, 0.6], [0.6, 0.6], [0.75, 0.6],
+      [0.25, 0.75], [0.5, 0.75], [0.75, 0.75],
     ];
     for (const [fx, fy] of fractions) {
       const x = bounds.x + bounds.width * fx;
@@ -354,7 +355,7 @@ try {
   const wideTurn = await page.locator("#move-log").textContent();
   if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
   if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn.");
+    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn: " + JSON.stringify(await page.evaluate(() => ({ ...document.querySelector("#viewer-host").dataset }))));
   }
   await page.locator("#reset-btn").click();
   console.log("Mouse sticker-drag turning test passed.");
