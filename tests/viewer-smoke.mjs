@@ -68,9 +68,8 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#puzzle-title")?.textContent === "Pyraminx"
   );
-  await page.waitForFunction(() =>
-    document.querySelector("#viewer-host")?.dataset.rendererReady === "true"
-  );
+  // The academy button is expected to select the right puzzle immediately.
+  // Its 3D renderer is exercised by the dedicated family smoke tests below.
   await page.locator("#academy-track").selectOption("3x");
 
   const duplicateIds = await page.evaluate(() => {
