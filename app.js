@@ -331,7 +331,8 @@ function updatePuzzleControls(ready) {
   const hasEngine = Boolean(state.player || state.cubeRenderer);
   const enabled = Boolean(ready && hasEngine && puzzle.status === "ready");
   const scrambleSupported = puzzle.category === "cube" ||
-    puzzle.engine === "mirror" || puzzle.engine === "cuboid" || puzzle.engine === "ghost" || Boolean(puzzle.event);
+    puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
+    puzzle.engine === "ghost" || puzzle.engine === "square1" || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
