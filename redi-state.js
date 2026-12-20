@@ -32,7 +32,11 @@ export function normalizeRediQuaternion(quaternion) {
   }
   const length = Math.hypot(...quaternion);
   if (length < EPSILON) throw new RangeError("A Redi edge orientation cannot be a zero quaternion.");
-  return quaternion.map((value) => value / length);
+  const normalised = quaternion.map((value) => value / length);
+  // q and -q encode the same 3D rotation. Keep one stable representation so
+  // a full 360-degree corner cycle returns bitwise-close to the identity state.
+  if (normalised[3] < 0) return normalised.map((value) => -value);
+  return normalised;
 }
 
 export function multiplyRediQuaternions(left, right) {
