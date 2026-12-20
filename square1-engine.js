@@ -629,6 +629,7 @@ export class Square1Renderer {
         mode: orbit || !pick ? "orbit" : "pending-turn",
       };
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
+      this.host.dataset.mouseLastPickedKind = pick?.kind || "";
       if (pick?.layer) this.host.dataset.mouseLastPickedLayer = pick.layer;
       canvas.setPointerCapture?.(event.pointerId);
       if (event.button === 2) event.preventDefault();
