@@ -268,10 +268,11 @@ function makeLayerPlacementMap(state) {
 }
 
 export class Square1Renderer {
-  constructor(host, { onStateChange = null } = {}) {
+  constructor(host, { onStateChange = null, onMove = null } = {}) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
     this.host = host;
     this.onStateChange = typeof onStateChange === "function" ? onStateChange : () => {};
+    this.onMove = typeof onMove === "function" ? onMove : () => {};
     this.initialState = createSolvedSquare1State();
     this.state = createSolvedSquare1State();
     this.initialPieces = new Map();
@@ -660,8 +661,7 @@ export class Square1Renderer {
           event.clientY - drag.startY,
         );
         this.host.dataset.mouseLastGeneratedMove = token || "none";
-        if (token) this.onStateChange({ ...this.getStatus(), mouseMove: token });
-        if (token) this.host.dispatchEvent(new CustomEvent("cubeverse-mouse-move", { detail: { token } }));
+        if (token) this.onMove(token);
       }
       canvas.releasePointerCapture?.(event.pointerId);
     };
