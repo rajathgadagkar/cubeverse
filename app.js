@@ -1514,7 +1514,7 @@ function formatAlgorithmBreakdown(analysis) {
     const number = String(move.index).padStart(2, "0");
     return number + "  " + move.token.padEnd(6, " ") + move.layer +
       " · " + move.direction + " · " + move.kind;
-  }).join("\\n");
+  }).join("\n");
 }
 
 function updateAnalysisMetrics(prefix, analysis) {
