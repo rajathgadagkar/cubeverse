@@ -198,6 +198,36 @@ try {
     return false;
   };
 
+  const attemptSquare1SlashDrag = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js-square1"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const fractions = [
+      [0.25, 0.44], [0.75, 0.44], [0.25, 0.50], [0.75, 0.50],
+      [0.30, 0.56], [0.70, 0.56], [0.36, 0.48], [0.64, 0.48],
+    ];
+    for (const [fx, fy] of fractions) {
+      await page.locator("#reset-btn").click();
+      await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 34, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(240);
+      const result = await page.locator("#viewer-host").evaluate((host) => ({
+        picked: host.dataset.mouseLastPointerPick === "picked",
+        kind: host.dataset.mouseLastPickedKind || "",
+        move: host.dataset.mouseLastGeneratedMove || "",
+        equator: host.dataset.square1Equator || "",
+      }));
+      if (Number(await page.locator("#history-count").textContent()) > 0) return result;
+    }
+    return false;
+  };
+
   const attemptGhostLayerDrag = async () => {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js-ghost-cube"]').first();
     await canvas.scrollIntoViewIfNeeded();
@@ -973,7 +1003,16 @@ try {
   if (!await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-square1"]').first())) {
     throw new Error("Square-1 Orbit mode did not rotate its camera.");
   }
-  console.log("Square-1 drag-to-turn, inverse, and orbit mode tests passed:", JSON.stringify(square1Drag));
+  const square1SlashDrag = await attemptSquare1SlashDrag();
+  if (!square1SlashDrag || !square1SlashDrag.picked ||
+      square1SlashDrag.kind !== "equator" || square1SlashDrag.move !== "/" ||
+      square1SlashDrag.equator !== "flipped") {
+    throw new Error("Square-1 vertical equator drag did not perform the legal slash operation: " + JSON.stringify(square1SlashDrag));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.square1Equator === "square", null, { timeout: 5_000 });
+  await page.locator("#reset-btn").click();
+  console.log("Square-1 wedge turns, drag-to-slash, inverse and orbit mode tests passed:", JSON.stringify({ square1Drag, square1SlashDrag }));
 
   await page.locator("#scramble-btn").click();
   await page.waitForFunction(
