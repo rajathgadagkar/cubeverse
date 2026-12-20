@@ -32,7 +32,7 @@ export class BabyFTORenderer {
       hintFacelets: "none",
       backView: "top-right",
       background: "none",
-      controlPanel: "none",
+      controlPanel: "bottom-row",
       viewerLink: "none",
     });
 
