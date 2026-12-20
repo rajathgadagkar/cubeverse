@@ -236,18 +236,18 @@ function interactionCoachCopy(puzzle, mode) {
     return "Turn pieces mode: drag a top or bottom wedge tangentially around the circle to rotate that layer. Drag the middle equator vertically to perform / when the slash is legal. Hold Shift or choose Orbit to rotate the camera.";
   }
   if (puzzle.engine === "ghost") {
-    return "Turn pieces mode: swipe tangentially along a visible piece to rotate its U, E or D offset layer. The direction follows the circular layer, not the screen's left/right direction. Side turns remain locked until the three offsets align.";
+    return "Before alignment, drag tangentially to turn a U, E or D offset layer. Once the three layers align, drag a side sticker tangentially to turn R/L/F/B or the M/S slice. Hold Shift or choose Orbit to rotate the view.";
   }
   if (puzzle.engine === "mirror") {
     return "Turn pieces mode: drag a metallic sticker along the direction the selected layer naturally rotates. The piece you pick determines the layer; Shift-drag or Orbit mode rotates the view.";
   }
   if (puzzle.category === "poly") {
-    return "Turn pieces mode uses cubing.js drag input on the visible puzzle. Switch to Orbit mode to rotate the camera with a normal drag; Shift-drag also orbits.";
+    return "Turn pieces mode uses the puzzle's native directional drag: start on a facelet and drag across it in the direction you want the layer to turn. Clicks remain available for a basic face turn. Switch to Orbit or hold Shift to rotate the camera.";
   }
   if (puzzle.engine === "shape-mod") {
-    return "Turn pieces mode: drag a sticker in the direction its cut layer should rotate. The engine resolves the rotated internal cut axes. Shift-drag or Orbit mode rotates the view.";
+    return "Drag tangentially across a sticker to turn its nearest cut layer. The picked sticker helps choose the mechanism axis, and the drag direction chooses clockwise or inverse. Middle slices follow M/E/S notation. Shift-drag or Orbit rotates the view.";
   }
-  return "Turn pieces mode: drag a visible sticker to turn its layer. Switch to Orbit mode to rotate the whole view; Shift-drag or a right-button drag also orbits.";
+  return "Turn pieces mode: drag a visible sticker along its natural rotational tangent. The picked piece selects the layer and the drag direction selects the turn. Switch to Orbit or hold Shift to rotate the view.";
 }
 
 function renderInteractionCoach() {
@@ -281,30 +281,44 @@ function setInteractionMode(mode) {
 function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   let orbitDrag = null;
   let turnPointer = null;
+  let pendingNativeTurnSync = false;
   let longitude = 35;
   let latitude = 32;
 
   const syncNativeAlgorithm = async () => {
-    // cubing.js completes its press/raycast asynchronously after pointerup.
-    // Read back its canonical Alg after two frames so mouse turns can enter
-    // Cubeverse history and remain undoable/solvable.
+    // cubing.js resolves the puzzle-specific drag after pointerup. Read its
+    // canonical Alg after two frames so history and session stats stay aligned.
     await new Promise((resolve) => requestAnimationFrame(() =>
       requestAnimationFrame(resolve)
     ));
-    if (!player.isConnected) return;
+    if (!player.isConnected) {
+      pendingNativeTurnSync = false;
+      return;
+    }
     try {
       const algorithm = await player.experimentalGet.alg();
-      const source = algorithm?.toString?.() || "";
-      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
+      const text = algorithm?.toString?.() || "";
+      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
+      const previous = [...state.history];
+      const isAppend = tokens.length > previous.length &&
+        previous.every((token, index) => tokens[index] === token);
+      const appendedMoves = pendingNativeTurnSync && isAppend
+        ? countMoves(tokens.slice(previous.length).join(" "))
+        : 0;
+      if (appendedMoves) state.sessionMoves += appendedMoves;
+
       if (typeof onNativeAlgorithm === "function") {
         onNativeAlgorithm(tokens);
-      } else if (state.player === player && tokens.join(" ") !== state.history.join(" ")) {
+      } else if (state.player === player && tokens.join(" ") !== previous.join(" ")) {
         state.history = tokens;
         state.solutionApplied = false;
         updateHistory();
       }
+      if (appendedMoves) renderProgress();
     } catch (error) {
       host.dataset.nativeMoveSyncError = error?.message || "Unable to read native algorithm.";
+    } finally {
+      pendingNativeTurnSync = false;
     }
   };
 
@@ -363,13 +377,10 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       );
       if (distance >= 4) {
         turnPointer.moved = true;
-        // Native DragTracker sees the down and up but not the move, so it emits
-        // the supported "press" event; Twisty3DSceneWrapper performs the
-        // puzzle-specific raycast instead of orbiting the camera.
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation?.();
+        host.dataset.nativeGesture = "drag";
       }
+      // Keep the native pointermove intact. cubing.js uses the full drag path
+      // to determine the correct face, layer and direction of the requested turn.
     }
   };
 
@@ -384,10 +395,10 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      host.dataset.nativeGesture = turnPointer.moved ? "drag" : "press";
       turnPointer = null;
-      // Deliberately allow pointerup to reach cubing.js. Since its DragTracker
-      // did not receive pointermove, it interprets this as a press at the drop
-      // position and applies the nearest legal face/sector move.
+      pendingNativeTurnSync = true;
+      // Allow pointerup through; cubing.js owns the drag/press resolution.
       void syncNativeAlgorithm();
     }
   };
@@ -409,6 +420,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     // Leave the native pointercancel event untouched so its DragTracker can discard it.
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
       turnPointer = null;
+      pendingNativeTurnSync = false;
     }
   };
   player.addEventListener("pointerup", onPointerUp, true);
@@ -420,9 +432,9 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   const algorithmProp = player.experimentalModel?.alg;
   if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
     algorithmProp.addFreshListener((algorithm) => {
-      if (state.player !== player) return;
-      const source = algorithm?.toString?.() || "";
-      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
+      if (state.player !== player || pendingNativeTurnSync) return;
+      const text = algorithm?.toString?.() || "";
+      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
       if (tokens.join(" ") === state.history.join(" ")) return;
       state.history = tokens;
       state.solutionApplied = false;
@@ -1598,7 +1610,7 @@ function renderMovePad(puzzle) {
         : ["megaminx", "kilominx", "gigaminx"].includes(puzzle.id)
           ? "R++ / R-- and D++ / D-- turn pentagonal layers; U / U' adjusts the top."
           : puzzle.id === "fto"
-            ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
+            ? "Eight face axes · drag a facelet in the direction you want it to turn; buttons provide exact clockwise and inverse moves."
             : "Four corner-turning axes · clockwise and inverse turns.";
       $("move-grid").innerHTML =
         '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
@@ -1636,7 +1648,7 @@ function renderMovePad(puzzle) {
               ? size + "×" + size + "×" + size + " · Outer turns, arbitrary inner slices and wide turns."
               : "3×3 SHAPE MOD · Outer, inner-slice and wide-layer turns.";
     let html = '<div class="cube-move-status tag">' + variantNote +
-      '<small>Drag a sticker to turn its layer. Drag empty space or hold Shift while dragging to orbit. Scroll to zoom.</small></div>' +
+      '<small>Drag tangentially across a sticker; the picked piece selects the layer and the drag direction selects the turn. Drag empty space or hold Shift to orbit. Scroll to zoom.</small></div>' +
       '<div class="move-pad-section"><div class="move-pad-section-title">Outer face turns</div>' +
       '<div class="cube-outer-moves">' + outerMoves.map((move) =>
         '<button class="move-key" data-move="' + move + '">' + move + '</button>'
