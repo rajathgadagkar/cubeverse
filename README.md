@@ -42,7 +42,7 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 
 - **Interactive 3D studio:** orbit, zoom, and reset the view.
 - **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences.
-- **Scramble generation:** event-based random-state scrambles for supported WCA events; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
@@ -75,7 +75,9 @@ The notation parser rejects a quarter turn whenever rotating the cross-section w
 
 ## Shape-mod status
 
-Square-1 uses a dedicated shape-shifting engine with sixteen individually tracked corner/edge pieces, piece-aware layer turns, slash legality, a toggling equator, generated scrambles and inverse-sequence playback. The renderer displays 12 angular sectors per layer and changes the outer profile as pieces move. Its cut-piece geometry is a visual sector-prism approximation rather than a dimensionally certified reproduction of a specific manufacturer's mould.\n\nMirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost now has an experimental 27-piece offset-layer model. The prototype builds each piece as the convex intersection of a horizontal slice, two rotated in-layer grid cuts, and the cubic envelope. It starts with U45°, E30°, and D90° reference offsets; horizontal layer turns update those offsets, and ordinary R/L/F/B/M/S turns are only enabled when all three layers share an aligned orientation. This reproduces the distinctive setup/alignment mechanic as an explicit simulation, but it is not yet a certified replica of Meffert's exact proprietary cut profile.
+Square-1 uses a dedicated shape-shifting engine with sixteen individually tracked corner/edge pieces, piece-aware layer turns, slash legality, a toggling equator, generated scrambles and inverse-sequence playback. The renderer displays 12 angular sectors per layer and changes the outer profile as pieces move. Its cut-piece geometry is a visual sector-prism approximation rather than a dimensionally certified reproduction of a specific manufacturer's mould.
+
+Mirror Cube is implemented as a metallic 3×3 model with variable piece dimensions and tracked 3×3 turns. Axis, Windmill and Fisher now use a shared convex-clipping geometry builder. Axis tilts the mechanism frame so one turning axis follows a body diagonal; Windmill rotates the internal frame 26.565° around the vertical axis; Fisher rotates it 45° around the vertical axis. The renderer tracks piece positions in mechanism coordinates, animates layer turns, and supports standard 3×3 notation, random-state scrambles, undo/reset, and inverse-sequence playback. Ghost now has an experimental 27-piece offset-layer model. The prototype builds each piece as the convex intersection of a horizontal slice, two rotated in-layer grid cuts, and the cubic envelope. It starts with U45°, E30°, and D90° reference offsets; horizontal layer turns update those offsets, and ordinary R/L/F/B/M/S turns are only enabled when all three layers share an aligned orientation. This reproduces the distinctive setup/alignment mechanic as an explicit simulation, but it is not yet a certified replica of Meffert's exact proprietary cut profile.
 
 ## Quick start
 
@@ -149,7 +151,9 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Axis Cube and Windmill Cube convex cut geometry and move engines.
 - [x] Fisher Cube convex cut geometry and move engine.
 - [x] Experimental Ghost Cube offset-layer geometry and alignment-gated move state.
+- [x] Square-1 piece-aware state, 30° layer turns, slash legality and 3D sector renderer.
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
+- [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
