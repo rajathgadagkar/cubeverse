@@ -10,7 +10,7 @@ try {
   const pageErrors = [];
   const moduleResponses = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.evaluate(() => {
+  await page.addInitScript(() => {
     window.__cubeversePointerDebug = [];
     document.addEventListener("pointerdown", (event) => {
       window.__cubeversePointerDebug.push({
