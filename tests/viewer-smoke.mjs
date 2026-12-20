@@ -84,6 +84,9 @@ try {
   });
   if (duplicateIds.length) throw new Error("Duplicate puzzle catalogue IDs: " + duplicateIds.join(", "));
 
+  const invertMoveToken = (token) =>
+    token.endsWith("2") ? token : token.endsWith("'") ? token.slice(0, -1) : token + "'";
+
   const attemptMouseLayerTurn = async () => {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
     await canvas.scrollIntoViewIfNeeded();
@@ -104,10 +107,16 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 20, y, { steps: 3 });
+      await page.waitForTimeout(45);
+      const preview = await page.locator("#viewer-host").evaluate((host) => ({
+        angle: Number(host.dataset.mousePreviewAngle || 0),
+        token: host.dataset.mouseLastPreviewMove || "",
+        historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+      }));
       await page.mouse.up();
       await page.waitForTimeout(210);
       if (Number(await page.locator("#history-count").textContent()) > before) {
-        return page.locator("#viewer-host").evaluate((host) => {
+        const result = await page.locator("#viewer-host").evaluate((host) => {
           const move = host.dataset.mouseLastGeneratedMove || "";
           const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
           const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
@@ -115,12 +124,14 @@ try {
             move,
             axis: host.dataset.mouseLastSelectedAxis || "",
             layer: host.dataset.mouseLastSelectedLayer || "",
-            alignment: host.dataset.mouseLastDragAlignment || "",
+            dragDot: Number(host.dataset.mouseLastDragDot || 0),
             moveAxis,
             pickedGrid: host.dataset.mouseLastPickedGrid || "",
             pickedNormal: host.dataset.mouseLastPickedNormal || "",
           };
         });
+        return { ...result, previewAngle: preview.angle, previewMove: preview.token,
+          historyBeforeRelease: preview.historyBeforeRelease, fx, fy };
       }
       await page.locator("#reset-view").click();
     }
@@ -749,8 +760,10 @@ try {
       mirrorFit.centres.join(",") !== "-0.97,0,0.97") {
     throw new Error("Mirror Cube piece dimensions or sticker coverage are incorrect: " + JSON.stringify(mirrorFit));
   }
-  if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mirror Cube mouse drag did not turn the selected metallic layer.");
+  const mirrorDrag = await attemptMouseLayerTurn();
+  if (!mirrorDrag || !mirrorDrag.move || Math.abs(mirrorDrag.previewAngle) < 0.1 ||
+      mirrorDrag.historyBeforeRelease !== 0) {
+    throw new Error("Mirror Cube must preview the picked metallic layer before release: " + JSON.stringify(mirrorDrag));
   }
   await page.locator("#solve-btn").click();
   await page.waitForTimeout(250);
@@ -770,8 +783,10 @@ try {
   );
   const wideTurn = await page.locator("#move-log").textContent();
   if (!wideTurn?.includes("2Rw")) throw new Error("The 3×3 wide-turn selector did not enter 2Rw into move history.");
-  if (!await attemptMouseLayerTurn()) {
-    throw new Error("Mouse drag on a 3×3 sticker did not produce a layer turn: " + JSON.stringify(await page.evaluate(() => {
+  const standardDrag = await attemptMouseLayerTurn();
+  if (!standardDrag || !standardDrag.move || Math.abs(standardDrag.previewAngle) < 0.1 ||
+      standardDrag.historyBeforeRelease !== 0) {
+    throw new Error("Mouse drag on a 3×3 sticker must preview a layer turn before release: " + JSON.stringify(standardDrag) + " / " + JSON.stringify(await page.evaluate(() => {
       const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js"]');
       const rect = canvas?.getBoundingClientRect();
       const x = rect ? rect.left + rect.width * 0.5 : 0;
