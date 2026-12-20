@@ -464,7 +464,6 @@ try {
         throw new Error("Axis Cube mouse turn could not be reversed.");
       }
       await page.locator("#reset-btn").click();
-    }
       await page.locator("#scramble-btn").click();
       await page.waitForFunction(
         () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
