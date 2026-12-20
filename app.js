@@ -881,6 +881,7 @@ async function makePlayer(puzzle, revision) {
       const module = await loadRediEngineModule();
       if (revision !== state.playerRevision) return;
       const renderer = new module.RediCubeRenderer(host, {
+        onMove: applyMove,
         onStateChange: () => {
           if (revision === state.playerRevision && state.selected === puzzle.id) {
             renderMovePad(puzzle);
