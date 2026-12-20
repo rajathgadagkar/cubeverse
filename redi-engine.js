@@ -151,10 +151,11 @@ function edgePosition(state, pieceId) {
 }
 
 export class RediCubeRenderer {
-  constructor(host, { onStateChange = null } = {}) {
+  constructor(host, { onStateChange = null, onMove = null } = {}) {
     if (!(host instanceof HTMLElement)) throw new TypeError("A viewer host element is required.");
     this.host = host;
     this.onStateChange = typeof onStateChange === "function" ? onStateChange : () => {};
+    this.onMove = typeof onMove === "function" ? onMove : (move) => this.applyMove(move);
     this.initialState = createSolvedRediState();
     this.state = createSolvedRediState();
     this.moveQueue = [];
@@ -444,20 +445,27 @@ export class RediCubeRenderer {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    this.camera.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const intersections = this.raycaster.intersectObjects(this.cornerMeshes, true);
     if (!intersections.length) return false;
     let object = intersections[0].object;
     while (object && object.userData.cornerIndex === undefined) object = object.parent;
     if (!object) return false;
-    this.applyMove(object.userData.cornerLabel);
+    const token = object.userData.cornerLabel;
+    this.host.dataset.mouseLastPointerPick = "picked";
+    this.host.dataset.mouseLastCornerMove = token;
+    this.onMove(token);
     return true;
   }
 
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -465,8 +473,10 @@ export class RediCubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         moved: false,
+        mode: orbit ? "orbit" : "corner-click",
       };
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -477,18 +487,20 @@ export class RediCubeRenderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      if (this.dragState.moved) {
+      if (this.dragState.mode === "orbit" && this.dragState.moved) {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const moved = this.dragState.moved;
+      const mode = this.dragState.mode;
       this.dragState = null;
       canvas.releasePointerCapture?.(event.pointerId);
-      if (!moved) this.applyCornerFromPointer(event);
+      if (mode === "corner-click" && !moved) this.applyCornerFromPointer(event);
     };
     this.handleWheel = (event) => {
       event.preventDefault();
@@ -500,6 +512,8 @@ export class RediCubeRenderer {
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.handleContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   resetView() {
@@ -533,6 +547,7 @@ export class RediCubeRenderer {
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
     canvas.removeEventListener("wheel", this.handleWheel);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.root.traverse((child) => {
       child.geometry?.dispose();
       if (Array.isArray(child.material)) child.material.forEach((material) => material.dispose());

@@ -179,6 +179,7 @@ export class GhostCubeRenderer {
         const sticker = new THREE.Mesh(stickerGeometry, this.stickerMaterial);
         sticker.renderOrder = 2;
         sticker.userData.pieceIndex = this.pieces.length;
+        sticker.userData.faceNormal = [...face.normal];
         group.add(sticker);
       }
 
@@ -477,20 +478,47 @@ export class GhostCubeRenderer {
     const hit = this.raycaster.intersectObjects(stickers, false)[0];
     if (!hit) return null;
     const piece = this.pieces[hit.object.userData.pieceIndex];
-    return piece ? { pieceIndex: hit.object.userData.pieceIndex, layer: piece.layer } : null;
+    if (!piece) return null;
+    const normal = new THREE.Vector3(...(hit.object.userData.faceNormal || [0, 1, 0]))
+      .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+      .normalize();
+    return {
+      pieceIndex: hit.object.userData.pieceIndex,
+      layer: piece.layer,
+      point: hit.point.clone(),
+      normal,
+    };
   }
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
-    if (!pick || Math.hypot(deltaX, deltaY) < 8 || Math.abs(deltaX) < Math.abs(deltaY) * 0.6) return null;
+    if (!pick || Math.hypot(deltaX, deltaY) < 10) return null;
+    this.camera.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
+    dragWorld.y = 0;
+    const radial = pick.point.clone();
+    radial.y = 0;
+    const tangent = new THREE.Vector3(0, 1, 0).cross(radial).normalize();
+    if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
+    const tangentialDistance = dragWorld.dot(tangent);
+    if (Math.abs(tangentialDistance) < 12) return null;
     const layer = pick.layer === 2 ? "U45" : pick.layer === 1 ? "E30" : "D90";
-    return deltaX < 0 ? layer + "'" : layer;
+    const token = tangentialDistance < 0 ? layer + "'" : layer;
+    this.host.dataset.mouseLastPickedLayer = String(pick.layer);
+    this.host.dataset.mouseLastDragAlignment = Math.abs(
+      dragWorld.clone().normalize().dot(tangent),
+    ).toFixed(3);
+    return token;
   }
 
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
-      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
+      const pick = orbit ? null : this.pickSticker(event.clientX, event.clientY);
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -498,9 +526,12 @@ export class GhostCubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
-        mode: pick ? "pending-turn" : "orbit",
+        mode: orbit || !pick ? "orbit" : "pending-turn",
       };
+      this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
+      if (pick) this.host.dataset.mouseLastPickedLayer = String(pick.layer);
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -513,6 +544,7 @@ export class GhostCubeRenderer {
       if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
       this.dragState.x = event.clientX;
@@ -528,6 +560,7 @@ export class GhostCubeRenderer {
           event.clientX - drag.startX,
           event.clientY - drag.startY,
         );
+        this.host.dataset.mouseLastGeneratedMove = token || "none";
         if (token) this.onMove(token);
       }
       canvas.releasePointerCapture?.(event.pointerId);
@@ -542,6 +575,8 @@ export class GhostCubeRenderer {
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.handleContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   resetView() {
@@ -579,6 +614,7 @@ export class GhostCubeRenderer {
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
     canvas.removeEventListener("wheel", this.handleWheel);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     for (const piece of this.pieces) {
       piece.group.traverse((child) => {
         if (child.geometry) child.geometry.dispose();

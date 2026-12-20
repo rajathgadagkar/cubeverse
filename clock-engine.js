@@ -570,9 +570,17 @@ export class ClockRenderer {
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
-      this.dragState = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
+      this.dragState = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        mode: orbit ? "orbit" : "controls",
+      };
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -580,9 +588,12 @@ export class ClockRenderer {
       const dy = event.clientY - this.dragState.y;
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
-      this.theta -= dx * 0.008;
-      this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
-      this.updateCamera();
+      if (this.dragState.mode === "orbit") {
+        this.theta -= dx * 0.008;
+        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
+        this.updateCamera();
+      }
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -599,6 +610,8 @@ export class ClockRenderer {
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.handleContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   resetView() {
@@ -632,6 +645,7 @@ export class ClockRenderer {
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
     canvas.removeEventListener("wheel", this.handleWheel);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.root.traverse((child) => {
       child.geometry?.dispose();
       if (Array.isArray(child.material)) child.material.forEach((material) => material.dispose());

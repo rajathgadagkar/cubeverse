@@ -155,6 +155,7 @@ export class CubeRenderer {
     if (this.isMirror) {
       host.dataset.mirrorLayerWidths = this.layerWidths[0].join(",");
       host.dataset.mirrorLayerCentres = this.layerCenters[0].join(",");
+      host.dataset.mirrorStickerInset = "0.94";
     }
   }
 
@@ -279,17 +280,18 @@ export class CubeRenderer {
 
         const axis = Math.abs(sticker.normal.x) > 0.5 ? 0 : Math.abs(sticker.normal.y) > 0.5 ? 1 : 2;
         const tangentAxes = [0, 1, 2].filter((candidate) => candidate !== axis);
+        const stickerInset = this.isMirror ? 0.94 : 0.82;
         const stickerScale = new THREE.Vector3(
-          Math.max(0.08, cubie.scale.x * 0.82),
-          Math.max(0.08, cubie.scale.y * 0.82),
+          Math.max(0.08, cubie.scale.x * stickerInset),
+          Math.max(0.08, cubie.scale.y * stickerInset),
           1,
         );
         if (axis === 0) {
-          stickerScale.set(cubie.scale.y * 0.82, cubie.scale.z * 0.82, 1);
+          stickerScale.set(cubie.scale.y * stickerInset, cubie.scale.z * stickerInset, 1);
         } else if (axis === 1) {
-          stickerScale.set(cubie.scale.x * 0.82, cubie.scale.z * 0.82, 1);
+          stickerScale.set(cubie.scale.x * stickerInset, cubie.scale.z * stickerInset, 1);
         } else {
-          stickerScale.set(cubie.scale.x * 0.82, cubie.scale.y * 0.82, 1);
+          stickerScale.set(cubie.scale.x * stickerInset, cubie.scale.y * stickerInset, 1);
         }
         const normalHalfSize = cubie.scale.getComponent(axis) * 0.5 + 0.018;
         const worldPosition = position.clone().addScaledVector(worldNormal, normalHalfSize);
@@ -507,8 +509,10 @@ export class CubeRenderer {
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
-      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
+      const pick = orbit ? null : this.pickSticker(event.clientX, event.clientY);
       this.host.dataset.mouseLastPointerPick = pick ? "picked" : "empty";
       if (pick) {
         const pickedCubie = this.cubies[pick.cubieIndex];
@@ -526,9 +530,10 @@ export class CubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
-        mode: pick ? "pending-turn" : "orbit",
+        mode: orbit || !pick ? "orbit" : "pending-turn",
       };
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -541,6 +546,7 @@ export class CubeRenderer {
       if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
       this.dragState.x = event.clientX;
@@ -574,6 +580,8 @@ export class CubeRenderer {
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.handleContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   resetView() {
@@ -608,6 +616,7 @@ export class CubeRenderer {
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
     canvas.removeEventListener("wheel", this.handleWheel);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.renderer.dispose();
     this.cubieGeometry.dispose();
     this.cubieMaterial.dispose();
@@ -622,6 +631,7 @@ export class CubeRenderer {
     delete this.host.dataset.engineVariant;
     delete this.host.dataset.mirrorLayerWidths;
     delete this.host.dataset.mirrorLayerCentres;
+    delete this.host.dataset.mirrorStickerInset;
     delete this.host.dataset.mouseLastPointerPick;
     delete this.host.dataset.mouseLastPickedGrid;
     delete this.host.dataset.mouseLastPickedNormal;

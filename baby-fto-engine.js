@@ -35,12 +35,17 @@ export class BabyFTORenderer {
       controlPanel: "bottom-row",
       viewerLink: "none",
     });
-
     this.player.style.width = "100%";
     this.player.style.height = "100%";
     this.player.style.minHeight = "100%";
     this.player.style.display = "block";
     this.player.style.flex = "1 1 auto";
+    if (this.player.contentWrapper?.style) {
+      this.player.contentWrapper.style.width = "100%";
+      this.player.contentWrapper.style.height = "100%";
+      this.player.contentWrapper.style.minWidth = "0";
+      this.player.contentWrapper.style.minHeight = "0";
+    }
     host.replaceChildren(this.player);
 
     host.dataset.renderer = "cubing.js-baby-fto";
@@ -55,6 +60,16 @@ export class BabyFTORenderer {
     host.dataset.babyFtoAlgorithm = "";
     host.dataset.babyFtoSolved = "true";
     this.publishState();
+  }
+
+  async syncAlgorithmFromPlayer() {
+    if (this.disposed) return;
+    const algorithm = await this.player.experimentalGet.alg();
+    const nextTokens = tokenizeBabyFTOAlgorithm(algorithm?.toString?.() || "");
+    if (nextTokens.join(" ") !== this.tokens.join(" ")) {
+      this.tokens = nextTokens;
+      this.publishState();
+    }
   }
 
   parseAlgorithm(algorithm) {

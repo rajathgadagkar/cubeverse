@@ -395,8 +395,10 @@ export class ShapeModRenderer {
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
-      if (event.button !== 0) return;
-      const pick = event.shiftKey ? null : this.pickSticker(event.clientX, event.clientY);
+      if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      const orbit = event.button !== 0 || event.shiftKey ||
+        this.host.dataset.interactionMode === "orbit";
+      const pick = orbit ? null : this.pickSticker(event.clientX, event.clientY);
       if (pick) {
         const pickedPiece = this.pieces[pick.pieceIndex];
         this.host.dataset.mouseLastPickedGrid = pickedPiece?.gridPosition.toArray().map((value) => Math.round(value)).join(",") || "";
@@ -414,9 +416,10 @@ export class ShapeModRenderer {
         startX: event.clientX,
         startY: event.clientY,
         pick,
-        mode: pick ? "pending-turn" : "orbit",
+        mode: orbit || !pick ? "orbit" : "pending-turn",
       };
       canvas.setPointerCapture?.(event.pointerId);
+      if (event.button === 2) event.preventDefault();
     };
     this.handlePointerMove = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -429,6 +432,7 @@ export class ShapeModRenderer {
       if (this.dragState.mode === "orbit") {
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
       this.dragState.x = event.clientX;
@@ -459,6 +463,8 @@ export class ShapeModRenderer {
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerUp);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
+    this.handleContextMenu = (event) => event.preventDefault();
+    canvas.addEventListener("contextmenu", this.handleContextMenu);
   }
 
   resetView() {
@@ -493,6 +499,7 @@ export class ShapeModRenderer {
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerUp);
     canvas.removeEventListener("wheel", this.handleWheel);
+    canvas.removeEventListener("contextmenu", this.handleContextMenu);
     for (const piece of this.pieces) {
       piece.group.traverse((child) => {
         if (child.geometry) child.geometry.dispose();

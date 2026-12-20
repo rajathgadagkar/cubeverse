@@ -94,6 +94,18 @@
 .analysis-breakdown pre{margin:0;max-height:155px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:9px/1.8 "DM Mono";color:var(--muted)}
 .analysis-use{margin-top:8px}
 @media(max-width:560px){.analysis-inputs,.analysis-results-grid{grid-template-columns:1fr}.analysis-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.analysis-lab-heading{flex-direction:column}}
+
+.viewer-mode-switch{position:absolute;top:10px;right:12px;z-index:5;display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #7890a533;border-radius:10px;background:#101923dd;backdrop-filter:blur(8px)}
+.viewer-mode-switch button{border:1px solid transparent;border-radius:7px;background:transparent;color:#aabccc;padding:7px 11px;font-size:10px;font-weight:800}
+.viewer-mode-switch button:hover{color:#f0f6fc}
+.viewer-mode-switch button.active{background:#294057;border-color:#5d9ac8;color:#d9efff}
+.interaction-coach{margin-top:12px;padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}
+.interaction-coach-heading{display:flex;align-items:center;gap:9px}
+.interaction-coach-heading strong{font:600 13px "Space Grotesk"}
+.interaction-coach-status{font:9px "DM Mono";letter-spacing:.08em;color:var(--blue2);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.interaction-coach p{font-size:10px;line-height:1.55;color:var(--muted);margin:5px 0 0;max-width:660px}
+.interaction-coach-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:760px){.viewer-mode-switch{top:8px;right:8px}.viewer-mode-switch button{padding:6px 8px;font-size:9px}.interaction-coach{grid-template-columns:1fr}.interaction-coach-actions{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -128,9 +140,23 @@
     </div>
     <div class="viewer">
       <div class="viewer-label">CUBEVERSE / LIVE SIMULATOR</div>
+      <div class="viewer-mode-switch" role="group" aria-label="Mouse interaction mode">
+        <button id="interaction-turn" class="active" type="button" aria-pressed="true">Turn pieces</button>
+        <button id="interaction-orbit" type="button" aria-pressed="false">Orbit view</button>
+      </div>
       <div class="viewer-host" id="viewer-host"><div class="viewer-empty"><div class="cube-icon">◈</div><h3>Loading your cube</h3><p>Preparing the 3D puzzle engine…</p></div></div>
-      <div class="viewer-help"><span>DRAG A STICKER TO TURN · SHIFT+DRAG TO ORBIT · SCROLL TO ZOOM</span><span id="viewer-puzzle-code">333</span></div>
+      <div class="viewer-help"><span>TURN: DRAG A PIECE · ORBIT: DRAG ANYWHERE · SHIFT+DRAG ALWAYS ORBITS · SCROLL TO ZOOM</span><span id="viewer-puzzle-code">333</span></div>
     </div>
+    <section class="interaction-coach" id="interaction-coach" aria-label="Guided mouse interaction coach">
+      <div>
+        <div class="interaction-coach-heading"><strong>Interaction Coach</strong><span class="tag">UNIVERSAL MOUSE CONTROLS</span><span class="interaction-coach-status" id="interaction-coach-status">TURN PIECES</span></div>
+        <p id="interaction-coach-tip">Drag a visible sticker to turn its layer. Switch to Orbit mode to rotate the whole view; Shift-drag also orbits.</p>
+      </div>
+      <div class="interaction-coach-actions">
+        <button class="btn small" id="interaction-coach-turn" type="button">Practise a turn</button>
+        <button class="btn small quiet" id="interaction-coach-orbit" type="button">Practise orbit</button>
+      </div>
+    </section>
     <div class="control-row">
       <div class="button-group"><button class="btn primary" id="scramble-btn">⤨ &nbsp; Scramble</button><button class="btn" id="solve-btn">✦ &nbsp; Solve</button><button class="btn quiet" id="reset-btn">↺ &nbsp; Reset</button></div>
       <div class="button-group"><button class="btn small quiet" id="copy-scramble">Copy scramble</button></div>
