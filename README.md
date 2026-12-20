@@ -47,6 +47,12 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
 
+## Redi Cube engine
+
+Redi Cube is modeled as eight fixed corner pieces and twelve edge pieces, with no movable centres. A corner turn rotates one vertex mechanism by 120° or 240° and cycles its three adjacent edge pieces. The dedicated renderer shows corner and edge cubies, animates a turn around the vertex-to-opposite-vertex axis, and supports direct corner picking, corner controls, custom notation, scrambles, inverse playback and reset. Cubeverse notation uses face-based corner labels such as `URF`, `URF'`, `ULF`, and `DLB2`; the face letters identify the three faces meeting at the turned corner.
+
+The displayed geometry is a stylised cubie approximation of the Redi mechanism, not a dimensionally exact reconstruction of a manufacturer's internal mould.
+
 ## Clock engine
 
 Clock is a two-sided puzzle with nine visible dials on each face, four pins and four corner wheels. The engine stores the coupled front/back dial state, maps the visible pin layout across a y2 flip, and applies the 14-independent-dial wheel mechanism. WCA notation supports the nine pin presets (UR, DR, DL, UL, U, R, D, L, ALL), signed 0–6 hour turns, and y2. The 3D renderer shows both dial faces, hands, pins and corner wheels; controls expose pin presets and wheel-turn increments. Generated local Clock scrambles use valid two-sided WCA notation and are labelled practice scrambles when the installed scramble library does not provide an official random-state scramble.
@@ -158,6 +164,7 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Square-1 piece-aware state, 30° layer turns, slash legality and 3D sector renderer.
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
+- [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
