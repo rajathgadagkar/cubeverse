@@ -627,6 +627,7 @@ export class Square1Renderer {
     )[0];
     this.host.dataset.mouseLastDragAction = pick.layer + "-layer";
     this.host.dataset.mouseLastPickedLayer = pick.layer;
+    this.host.dataset.mouseLastDragDot = tangentialDistance.toFixed(4);
     this.host.dataset.mouseLastDragSteps = String(Math.abs(chosen));
     this.host.dataset.mouseLastRequestedSteps = String(requestedSteps);
     return layerPrefix(chosen);
