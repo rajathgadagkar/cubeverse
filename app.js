@@ -826,6 +826,23 @@ async function inspectTwistyImage(dataUrl) {
   };
 }
 
+function prepareTwistyPlayerLayout(player) {
+  // TwistyPlayer's shadow-root grid does not size itself from the host's
+  // external height alone. Give its public content wrapper an explicit size
+  // so Twisty3DVantage and its canvases get a real interactive viewport.
+  player.style.width = "100%";
+  player.style.height = "100%";
+  player.style.minHeight = "100%";
+  player.style.display = "block";
+  player.style.flex = "1 1 auto";
+  if (player.contentWrapper?.style) {
+    player.contentWrapper.style.width = "100%";
+    player.contentWrapper.style.height = "100%";
+    player.contentWrapper.style.minWidth = "0";
+    player.contentWrapper.style.minHeight = "0";
+  }
+}
+
 async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   if (!player || typeof player.getBoundingClientRect !== "function") {
     throw new TypeError("A cubing.js player element is required for renderer readiness.");
@@ -833,12 +850,35 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   const deadline = performance.now() + timeoutMs;
   let lastCanvasError = null;
   let lastScreenshotError = null;
+  let lastVantageError = null;
   let nextScreenshotAt = 0;
   while (performance.now() < deadline) {
     if (revision !== state.playerRevision || !player.isConnected) return null;
     const rect = player.getBoundingClientRect();
     const hasLayout = rect.width >= 200 && rect.height >= 180;
-    if (hasLayout && typeof player.experimentalCurrentCanvases === "function") {
+    let vantageBounds = [];
+    let hasInteractiveVantage = false;
+    if (hasLayout && typeof player.experimentalCurrentVantages === "function") {
+      try {
+        const vantages = Array.from(await player.experimentalCurrentVantages());
+        vantageBounds = vantages.map((vantage) => {
+          const vantageRect = vantage.getBoundingClientRect();
+          return {
+            width: Math.round(vantageRect.width),
+            height: Math.round(vantageRect.height),
+          };
+        });
+        hasInteractiveVantage = vantageBounds.some((vantage) =>
+          vantage.width >= 200 && vantage.height >= 120
+        );
+        if (!hasInteractiveVantage) {
+          lastVantageError = new Error("3D vantages have no usable viewport: " + JSON.stringify(vantageBounds));
+        }
+      } catch (error) {
+        lastVantageError = error;
+      }
+    }
+    if (hasLayout && hasInteractiveVantage && typeof player.experimentalCurrentCanvases === "function") {
       try {
         const canvases = await player.experimentalCurrentCanvases();
         const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
@@ -856,7 +896,7 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
     }
     // Canvas enumeration is experimental and is absent on some valid renderer paths.
     // The documented screenshot API is the fallback that verifies actual rendered pixels.
-    if (hasLayout && typeof player.experimentalScreenshot === "function" && performance.now() >= nextScreenshotAt) {
+    if (hasLayout && hasInteractiveVantage && typeof player.experimentalScreenshot === "function" && performance.now() >= nextScreenshotAt) {
       nextScreenshotAt = performance.now() + 500;
       try {
         const screenshot = await player.experimentalScreenshot({ width: 480, height: 320 });
@@ -876,6 +916,7 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   }
   const details = [
     "layout=" + Math.round(player.getBoundingClientRect().width) + "×" + Math.round(player.getBoundingClientRect().height),
+    lastVantageError ? "3D viewport: " + lastVantageError.message : "3D viewport: unavailable",
     lastCanvasError ? "canvas API: " + lastCanvasError.message : "canvas API: no visible canvas reported",
     lastScreenshotError ? "screenshot API: " + lastScreenshotError.message : "screenshot API: no valid frame returned",
   ].join("; ");
@@ -1144,11 +1185,7 @@ async function makePlayer(puzzle, revision) {
         experimentalDragInput: state.interactionMode === "turn" ? "auto" : "none",
         viewerLink: "none",
       });
-      player.style.width = "100%";
-      player.style.height = "100%";
-      player.style.minHeight = "100%";
-      player.style.display = "block";
-      player.style.flex = "1 1 auto";
+      prepareTwistyPlayerLayout(player);
       host.replaceChildren(player);
       state.player = player;
       const renderResult = await waitForTwistyRender(player, revision);
