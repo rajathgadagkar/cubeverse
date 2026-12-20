@@ -253,6 +253,8 @@ export class ShapeModRenderer {
   }
 
   resetPieces() {
+    this.pointerTurn = null;
+    this.dragState = null;
     this.moveQueue = [];
     this.activeTurn = null;
     for (const piece of this.pieces) {
