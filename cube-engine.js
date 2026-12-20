@@ -460,29 +460,19 @@ export class CubeRenderer {
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
     if (!pick || Math.hypot(deltaX, deltaY) < 8) return null;
-    this.camera.updateMatrixWorld(true);
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
-    const drag = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
-    drag.addScaledVector(pick.normal, -drag.dot(pick.normal));
-    if (drag.lengthSq() < 1e-8) return null;
-    const turnAxis = pick.normal.clone().cross(drag).normalize();
-    const axisVectors = [axisVector(0), axisVector(1), axisVector(2)];
-    const axis = axisVectors
-      .map((vector, index) => ({ index, score: Math.abs(turnAxis.dot(vector)) }))
+    const axis = [0, 1, 2]
+      .map((index) => ({ index, score: Math.abs(pick.normal.getComponent(index)) }))
       .sort((a, b) => b.score - a.score)[0];
-    if (!axis || axis.score < 0.35) return null;
-
+    if (!axis || axis.score < 0.7) return null;
     const cubie = this.cubies[pick.cubieIndex];
     if (!cubie) return null;
     const dimension = this.dimensions[axis.index];
     const coordinate = cubie.grid[axis.index];
-    const side = coordinate >= dimension / 2 ? 1 : -1;
+    const side = pick.normal.getComponent(axis.index) >= 0 ? 1 : -1;
     const depth = side > 0 ? dimension - coordinate : coordinate + 1;
     if (this.isCuboid && depth !== 1) return null;
-
     const face = side > 0 ? ["R", "U", "F"][axis.index] : ["L", "D", "B"][axis.index];
-    const positiveRotation = turnAxis.dot(axisVectors[axis.index]) > 0;
+    const positiveRotation = Math.abs(deltaX) >= Math.abs(deltaY) ? deltaX < 0 : deltaY > 0;
     const prime = positiveRotation === (side > 0);
     return (depth > 1 ? String(depth) : "") + face + (prime ? "'" : "");
   }
