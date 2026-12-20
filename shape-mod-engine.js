@@ -606,6 +606,7 @@ export class ShapeModRenderer {
     delete this.host.dataset.mouseLastSelectedAxis;
     delete this.host.dataset.mouseLastSelectedLayer;
     delete this.host.dataset.mouseLastDragAlignment;
+    delete this.host.dataset.mouseLastNormalAlignment;
     delete this.host.dataset.mouseLastPickedGrid;
     delete this.host.dataset.mouseLastPickedNormal;
     delete this.host.dataset.mouseLastGeneratedMove;
