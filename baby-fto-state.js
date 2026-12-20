@@ -1,5 +1,5 @@
 const MOVE_FACES = Object.freeze(["L", "R", "D", "B"]);
-const MOVE_PATTERN = /^([LRDB])('?)(?:)$/;
+const MOVE_PATTERN = /^(BL|BR|[LRDUFB])('?)(?:)$/;
 
 export function tokenizeBabyFTOAlgorithm(algorithm) {
   const source = Array.isArray(algorithm)
@@ -11,7 +11,7 @@ export function tokenizeBabyFTOAlgorithm(algorithm) {
     const match = MOVE_PATTERN.exec(token.toUpperCase());
     if (!match) {
       throw new SyntaxError(
-        "Baby FTO uses L, R, D and B face turns, with an optional prime (for example: L R' D B).",
+        "Baby FTO uses the eight face names U, F, L, R, B, BL, BR and D, with an optional prime.",
       );
     }
     return match[1] + match[2];
