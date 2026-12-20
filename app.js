@@ -592,6 +592,7 @@ async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs =
     throw new Error(puzzle.name + " did not provide a Three.js WebGL renderer.");
   }
   const deadline = performance.now() + timeoutMs;
+  let lastCanvasError = null;
   while (performance.now() < deadline) {
     if (revision !== state.playerRevision) return null;
     const context = webglRenderer.getContext();
@@ -626,7 +627,8 @@ async function waitForThreeRendererFrame(renderer, puzzle, revision, timeoutMs =
     }
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
-  throw new Error(puzzle.name + " created a canvas but did not complete a WebGL render frame within " + timeoutMs + " ms.");
+  throw new Error(puzzle.name + " did not produce a visible WebGL frame within " + timeoutMs + " ms. " +
+    (lastCanvasError?.message || "No multi-colour pixel output was detected."));
 }
 
 async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
@@ -700,6 +702,7 @@ async function makePlayer(puzzle, revision) {
         renderer.dispose();
         return;
       }
+      host.dataset.rendererReady = "false";
       const renderResult = await waitForTwistyRender(renderer.player, revision);
       if (revision !== state.playerRevision) {
         renderer.dispose();
