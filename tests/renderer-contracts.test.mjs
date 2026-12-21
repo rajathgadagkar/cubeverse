@@ -39,12 +39,15 @@ test("Redi Cube pointer cancellation never falls through to its click-to-turn ha
   assert.match(source, /reset\(\)[\s\S]*?this\.dragState = null;/);
 });
 
-test("cubing.js pointer cancellation is distinct from pointerup algorithm synchronization", async () => {
+test("cubing.js pointer cancellation discards an unfinished app-owned turn gesture", async () => {
   const source = await read("app.js");
   const cancelStart = source.indexOf("const onPointerCancel =");
-  const cancelEnd = source.indexOf('player.addEventListener("pointerup", onPointerUp', cancelStart);
+  const cancelEnd = source.indexOf('player.addEventListener("pointercancel", onPointerCancel', cancelStart);
   assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
-  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /syncNativeAlgorithm/);
+  const cancelHandler = source.slice(cancelStart, cancelEnd);
+  assert.doesNotMatch(cancelHandler, /dispatchPuzzlePress|syncNativeAlgorithm/);
+  assert.match(cancelHandler, /turnPointer = null/);
+  assert.match(cancelHandler, /pendingNativeTurnSync = false/);
   assert.match(source, /addEventListener\("pointercancel", onPointerCancel, true\)/);
   assert.match(source, /removeEventListener\("pointercancel", onPointerCancel, true\)/);
 });
@@ -88,7 +91,7 @@ test("shape-mod and Ghost Cube drags share canonical slice-direction mapping", a
   assert.match(input, /const SLICE_DIRECTIONS = Object\.freeze\(\[1, 1, -1\]\)/);
 });
 
-test("cubing.js Turn mode preserves native pointer drags and accounts for appended turns", async () => {
+test("cubing.js Turn mode resolves app-owned drags through the selected 3D vantage", async () => {
   const source = await read("app.js");
   const moveStart = source.indexOf("const onPointerMove =");
   const moveEnd = source.indexOf("const onPointerUp =", moveStart);
@@ -97,8 +100,11 @@ test("cubing.js Turn mode preserves native pointer drags and accounts for append
   const turnStart = moveHandler.indexOf("if (turnPointer && turnPointer.pointerId === event.pointerId)");
   assert.ok(turnStart >= 0);
   const turnBranch = moveHandler.slice(turnStart);
-  assert.doesNotMatch(turnBranch, /preventDefault|stopPropagation|stopImmediatePropagation/);
-  assert.match(source, /pendingNativeTurnSync = true/);
+  assert.doesNotMatch(turnBranch, /stopPropagation|stopImmediatePropagation/);
+  assert.match(source, /player\.experimentalDragInput = "none"/);
+  assert.match(source, /player\.experimentalMovePressInput = "none"/);
+  assert.match(source, /dispatchPuzzlePress\(gesture\.startX/);
+  assert.match(source, /vantage\.dispatchEvent\(new CustomEvent\("press"/);
   assert.match(source, /pendingNativeTurnSync && isAppend/);
   assert.match(source, /state\.sessionMoves \+= appendedMoves/);
   assert.match(source, /pendingNativeTurnSync\) return/);
