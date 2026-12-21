@@ -201,3 +201,21 @@ test("cubing.js viewer bridge zooms with wheel input and removes the listener on
   assert.match(source, /addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
   assert.match(source, /removeEventListener\("wheel", onWheel\)/);
 });
+
+
+test("cubing.js camera controls provide touch pinch zoom and damped orbit inertia", async () => {
+  const app = await read("app.js");
+  const input = await read("viewer-input.js");
+  assert.match(app, /orbitVelocityFromDrag\(/);
+  assert.match(app, /advanceOrbitWithInertia\(/);
+  assert.match(app, /zoomCameraFromPinch\(/);
+  assert.match(app, /const beginTouchPinch = \(event\) =>/);
+  assert.match(app, /touchGesture\.mode === "pinch"/);
+  assert.match(app, /touchGesture\.mode === "orbit"/);
+  assert.match(app, /restoreCubingDragPreview\(turnPointer\)/);
+  assert.match(app, /host\.dataset\.mouseOrbitInertiaFrames/);
+  assert.match(app, /stopOrbitInertia\(\);[\s\S]*?touchPointers\.clear\(\)/);
+  assert.match(input, /export function orbitVelocityFromDrag/);
+  assert.match(input, /export function advanceOrbitWithInertia/);
+  assert.match(input, /export function zoomCameraFromPinch/);
+});
