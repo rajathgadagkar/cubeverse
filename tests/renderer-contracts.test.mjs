@@ -34,7 +34,7 @@ test("Redi Cube pointer cancellation never falls through to its click-to-turn ha
   const cancelEnd = source.indexOf("this.handleWheel =", cancelStart);
   assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
   assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /applyCornerFromPointer|this\.onMove\(/);
-  assert.match(source, /if \(this\.activeMove \|\| this\.moveQueue\.length\) return false;/);
+  assert.match(source, /if \(this\.activeMove \|\| this\.moveQueue\.length\) return null;/);
   assert.match(source, /setAlgorithm\(algorithm\)[\s\S]*?this\.dragState = null;/);
   assert.match(source, /reset\(\)[\s\S]*?this\.dragState = null;/);
 });
