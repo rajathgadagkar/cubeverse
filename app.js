@@ -19,8 +19,10 @@ import {
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
 import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, shouldOrbitOnDrag, zoomCameraFromWheel } from "./viewer-input.js";
+import { withTimeout } from "./renderer-load-guard.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
+const ENGINE_MODULE_TIMEOUT_MS = 20_000;
 const puzzles = [
   ...Array.from({ length: 19 }, (_, i) => {
     const n = i + 2;
@@ -1051,7 +1053,7 @@ function completeActiveLesson() {
 
 function loadViewerModule() {
   if (!viewerModulePromise) {
-    viewerModulePromise = import(CUBING_CDN + "twisty").then((module) => {
+    viewerModulePromise = withTimeout(() => import(CUBING_CDN + "twisty"), ENGINE_MODULE_TIMEOUT_MS, "cubing.js viewer module").then((module) => {
       if (typeof module.TwistyPlayer !== "function") {
         throw new Error("The cubing.js viewer module did not expose TwistyPlayer.");
       }
@@ -1066,7 +1068,7 @@ function loadViewerModule() {
 
 function loadAlgModule() {
   if (!algModulePromise) {
-    algModulePromise = import(CUBING_CDN + "alg").then((module) => {
+    algModulePromise = withTimeout(() => import(CUBING_CDN + "alg"), ENGINE_MODULE_TIMEOUT_MS, "cubing.js algorithm module").then((module) => {
       if (typeof module.Alg !== "function") throw new Error("The algorithm module did not expose Alg.");
       return module;
     }).catch((error) => {
@@ -1079,7 +1081,7 @@ function loadAlgModule() {
 
 function loadScrambleModule() {
   if (!scrambleModulePromise) {
-    scrambleModulePromise = import(CUBING_CDN + "scramble").then((module) => {
+    scrambleModulePromise = withTimeout(() => import(CUBING_CDN + "scramble"), ENGINE_MODULE_TIMEOUT_MS, "cubing.js scramble module").then((module) => {
       if (typeof module.randomScrambleForEvent !== "function") {
         throw new Error("The scramble module did not expose randomScrambleForEvent.");
       }
@@ -1094,7 +1096,7 @@ function loadScrambleModule() {
 
 function loadShapeModEngineModule() {
   if (!shapeModEngineModulePromise) {
-    shapeModEngineModulePromise = import("./shape-mod-engine.js").then((module) => {
+    shapeModEngineModulePromise = withTimeout(() => import("./shape-mod-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Shape-mod renderer module").then((module) => {
       if (typeof module.ShapeModRenderer !== "function") {
         throw new Error("The shape-mod renderer module did not expose ShapeModRenderer.");
       }
@@ -1109,7 +1111,7 @@ function loadShapeModEngineModule() {
 
 function loadBabyFTOEngineModule() {
   if (!babyFTOEngineModulePromise) {
-    babyFTOEngineModulePromise = import("./baby-fto-engine.js").then((module) => {
+    babyFTOEngineModulePromise = withTimeout(() => import("./baby-fto-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Baby FTO renderer module").then((module) => {
       if (typeof module.BabyFTORenderer !== "function") {
         throw new Error("The Baby FTO module did not expose BabyFTORenderer.");
       }
@@ -1124,7 +1126,7 @@ function loadBabyFTOEngineModule() {
 
 function loadRediEngineModule() {
   if (!rediEngineModulePromise) {
-    rediEngineModulePromise = import("./redi-engine.js").then((module) => {
+    rediEngineModulePromise = withTimeout(() => import("./redi-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Redi Cube renderer module").then((module) => {
       if (typeof module.RediCubeRenderer !== "function") {
         throw new Error("The Redi Cube module did not expose RediCubeRenderer.");
       }
@@ -1139,7 +1141,7 @@ function loadRediEngineModule() {
 
 function loadClockEngineModule() {
   if (!clockEngineModulePromise) {
-    clockEngineModulePromise = import("./clock-engine.js").then((module) => {
+    clockEngineModulePromise = withTimeout(() => import("./clock-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Clock renderer module").then((module) => {
       if (typeof module.ClockRenderer !== "function") {
         throw new Error("The Clock engine module did not expose ClockRenderer.");
       }
@@ -1154,7 +1156,7 @@ function loadClockEngineModule() {
 
 function loadSquare1EngineModule() {
   if (!square1EngineModulePromise) {
-    square1EngineModulePromise = import("./square1-engine.js").then((module) => {
+    square1EngineModulePromise = withTimeout(() => import("./square1-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Square-1 renderer module").then((module) => {
       if (typeof module.Square1Renderer !== "function") {
         throw new Error("The Square-1 engine module did not expose Square1Renderer.");
       }
@@ -1169,7 +1171,7 @@ function loadSquare1EngineModule() {
 
 function loadGhostCubeEngineModule() {
   if (!ghostCubeEngineModulePromise) {
-    ghostCubeEngineModulePromise = import("./ghost-cube-engine.js").then((module) => {
+    ghostCubeEngineModulePromise = withTimeout(() => import("./ghost-cube-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "Ghost Cube renderer module").then((module) => {
       if (typeof module.GhostCubeRenderer !== "function") {
         throw new Error("The Ghost Cube engine module did not expose GhostCubeRenderer.");
       }
@@ -1234,7 +1236,7 @@ function showViewerError(puzzle, error, revision) {
 
 function loadCubeEngineModule() {
   if (!cubeEngineModulePromise) {
-    cubeEngineModulePromise = import("./cube-engine.js").then((module) => {
+    cubeEngineModulePromise = withTimeout(() => import("./cube-engine.js"), ENGINE_MODULE_TIMEOUT_MS, "NxN/cuboid renderer module").then((module) => {
       if (typeof module.CubeRenderer !== "function" || typeof module.CuboidRenderer !== "function") {
         throw new Error("The local puzzle renderer module is missing required renderer classes.");
       }
