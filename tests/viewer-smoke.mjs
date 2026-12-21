@@ -1560,7 +1560,7 @@ try {
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
       babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
-      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-press-bridge" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
