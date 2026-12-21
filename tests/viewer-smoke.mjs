@@ -507,7 +507,16 @@ try {
 
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
-    await page.locator("#viewer-host").scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      () => document.querySelector("#viewer-host twisty-player") ||
+        document.querySelector("#viewer-host canvas") ||
+        document.querySelector("#viewer-host .viewer-error-detail"),
+      null,
+      { timeout: 20_000 },
+    );
+    const lifecyclePlayer = page.locator("#viewer-host twisty-player");
+    if (await lifecyclePlayer.count()) await lifecyclePlayer.scrollIntoViewIfNeeded();
+    else await page.locator("#viewer-host").scrollIntoViewIfNeeded();
     await page.waitForFunction(
       () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
       null,
