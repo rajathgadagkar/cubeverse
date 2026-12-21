@@ -443,6 +443,25 @@ try {
     return after > before && mode === "orbit";
   };
 
+  const verifyAutoBackgroundOrbit = async (stageLocator) => {
+    await page.locator("#interaction-turn").click();
+    const beforeOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const beforeHistory = await page.locator("#history-count").textContent();
+    const bounds = await stageLocator.boundingBox();
+    if (!bounds || bounds.width < 100 || bounds.height < 100) return false;
+    const x = bounds.x + Math.min(8, bounds.width * 0.02);
+    const y = bounds.y + Math.min(8, bounds.height * 0.02);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 32, y + 22, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    const afterOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const afterHistory = await page.locator("#history-count").textContent();
+    const mode = await page.locator("#viewer-host").getAttribute("data-interaction-mode");
+    return afterOrbit > beforeOrbit && afterHistory === beforeHistory && mode === "turn";
+  };
+
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
@@ -853,7 +872,10 @@ try {
     })));
   }
   await page.locator("#reset-btn").click();
-  console.log("Mouse sticker-drag turning test passed.");
+  if (!await verifyAutoBackgroundOrbit(page.locator('#viewer-host canvas[data-engine="three.js"]').first())) {
+    throw new Error("3×3 empty-stage drag should orbit automatically without changing puzzle history.");
+  }
+  console.log("Mouse sticker-drag and automatic background-orbit tests passed.");
 
   await page.locator('[data-puzzle="20x"]').click();
   await page.waitForFunction(
@@ -886,6 +908,21 @@ try {
   await page.locator("[data-layer-action='wide'][data-turn='ccw']").click();
   await page.waitForFunction(() => (document.querySelector("#move-log")?.textContent || "").includes("10Uw'"));
   console.log("20×20 arbitrary-depth inner and wide-slice controls passed.");
+
+  // Every supported NxN size must initialise and produce its expected geometry.
+  for (let size = 2; size <= 19; size += 1) {
+    const model = await waitForLocalRenderer(size + "x");
+    const expectedPieces = size ** 3;
+    const expectedStickers = 6 * size ** 2;
+    if (model.rendererOutputKind !== "webgl-frame" ||
+        model.puzzle !== size + "x" + size + "x" + size ||
+        model.cubies !== expectedPieces ||
+        model.stickers !== expectedStickers ||
+        model.width < 200 || model.height < 200) {
+      throw new Error(size + "×" + size + " failed its full catalogue load check: " + JSON.stringify(model));
+    }
+  }
+  console.log("NxN size sweep passed for 2×2 through 20×20 (including the dedicated 20×20 control test).");
 
   // Mirror Cube is an interactive metallic 3×3 shape mod.
   await page.locator('[data-puzzle="mirror"]').click();
@@ -1267,6 +1304,9 @@ try {
         !model.status?.includes(expectedVisualization + " MODEL READY")) {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
+    if (!await verifyAutoBackgroundOrbit(page.locator("#viewer-host twisty-player"))) {
+      throw new Error(id + " transparent-stage drag did not orbit in default Turn mode.");
+    }
     const nativeDrag = await attemptPolyhedralStickerDrag();
     if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag") {
       throw new Error(id + " native Turn mode did not register a move on sticker drag: " + JSON.stringify(nativeDrag));
@@ -1362,6 +1402,9 @@ try {
       "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0") {
     throw new Error("Clock reset did not restore all eighteen dial positions.");
   }
+  if (!await verifyAutoBackgroundOrbit(page.locator('#viewer-host canvas[data-engine="three.js-clock"]').first())) {
+    throw new Error("Clock should orbit on a normal canvas drag while Turn mode is active.");
+  }
   const clockOrbit = await verifyOrbitMode(page.locator('#viewer-host canvas[data-engine="three.js-clock"]').first());
   if (!clockOrbit) throw new Error("Clock Orbit mode did not rotate the model.");
   console.log("Clock two-sided 18-dial engine, WCA pin/wheel controls, explicit Orbit mode, scramble and inverse-solve tests passed:", JSON.stringify(clock));
@@ -1442,6 +1485,9 @@ try {
   if (Number(await page.locator("#history-count").textContent()) !== rediHistoryBeforeCancel) {
     throw new Error("Redi Cube pointer cancellation must not commit a corner click.");
   }
+  if (!await verifyAutoBackgroundOrbit(rediCanvas)) {
+    throw new Error("Redi Cube should orbit when the user drags the empty canvas in Turn mode.");
+  }
   if (!await verifyOrbitMode(rediCanvas)) {
     throw new Error("Redi Cube Orbit mode did not rotate the camera.");
   }
@@ -1467,6 +1513,9 @@ try {
     }
   }
 
+  if (!await verifyAutoBackgroundOrbit(page.locator("#viewer-host twisty-player"))) {
+    throw new Error("Baby FTO transparent-stage drag did not orbit in Turn mode.");
+  }
   const babyMouse = await attemptPolyhedralStickerDrag();
   if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag") {
     throw new Error("Baby FTO native pointer drag/click did not add a move: " + JSON.stringify(babyMouse));
