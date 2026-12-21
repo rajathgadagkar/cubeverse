@@ -100,6 +100,9 @@ export class CubeRenderer {
         Math.PI - 0.16, this.phi + delta.latitude * Math.PI / 180,
       ));
       this.updateCamera();
+      this.host.dataset.mouseOrbitInertiaFrames = String(
+        Number(this.host.dataset.mouseOrbitInertiaFrames || 0) + 1,
+      );
     });
     this.initialDistance = this.maxDimension * (this.isCuboid ? 2.9 : 2.45);
     this.distance = this.initialDistance;
