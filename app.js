@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, shouldOrbitOnDrag, zoomCameraFromWheel } from "./viewer-input.js";
+import { dragProgressAlongTangent, dragRequestsInverse, orbitCameraFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
@@ -294,7 +294,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   ]).then(([three, puzzleObject]) => {
     const targets = puzzleObject?.experimentalGetControlTargets?.();
     if (!Array.isArray(targets) || targets.length === 0) return null;
-    return { raycaster: new three.Raycaster(), targets };
+    return { raycaster: new three.Raycaster(), targets, puzzleObject, three };
   }).catch((error) => {
     host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-testing unavailable.";
     return null;
@@ -420,7 +420,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     if (!vantage) return null;
     const rect = vantage.getBoundingClientRect();
     const camera = await vantage.camera();
-    return hitTestTwistyTargets(
+    const intersection = raycastTwistyTargets(
       hitTester.raycaster,
       hitTester.targets,
       camera,
@@ -428,6 +428,145 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       clientY,
       rect,
     );
+    if (intersection === null) return null;
+    return {
+      surfaceHit: intersection !== false,
+      intersection: intersection || null,
+      vantage,
+      camera,
+      rect,
+      puzzleObject: hitTester.puzzleObject,
+      three: hitTester.three,
+    };
+  };
+
+  // cubing.js PG3D keeps the moving pieces in one mesh. These internals are
+  // capability-checked; renderers without them retain the legal press fallback.
+  const createCubingDragPreview = (hitResult) => {
+    const puzzleObject = hitResult?.puzzleObject;
+    const three = hitResult?.three;
+    const intersection = hitResult?.intersection;
+    const camera = hitResult?.camera;
+    const rect = hitResult?.rect;
+    const vantage = hitResult?.vantage;
+    if (!puzzleObject || !three?.Quaternion || !intersection?.point ||
+        typeof puzzleObject.getClosestMoveToAxis !== "function") return null;
+    try {
+      puzzleObject.updateMatrixWorld?.(true);
+      camera.updateMatrixWorld?.(true);
+      const candidate = puzzleObject.getClosestMoveToAxis(intersection.point, {
+        invert: false,
+        depth: "none",
+      });
+      const baseMove = candidate?.move;
+      const unswizzled = baseMove && puzzleObject.stickerDat?.unswizzle?.(baseMove);
+      const axisInfo = unswizzled && puzzleObject.axesInfo?.[unswizzled.family];
+      const movingObject = puzzleObject.movingObj;
+      if (!baseMove || typeof baseMove.invert !== "function" ||
+          !axisInfo?.axis || !Number.isFinite(axisInfo.order) ||
+          !movingObject?.quaternion || typeof puzzleObject.getWorldQuaternion !== "function") {
+        return null;
+      }
+      const startQuaternion = movingObject.quaternion.clone();
+      if (startQuaternion.angleTo(new three.Quaternion()) > 0.025) return null;
+      const axisLocal = axisInfo.axis.clone().normalize();
+      const worldQuaternion = puzzleObject.getWorldQuaternion(new three.Quaternion());
+      const axisWorld = axisLocal.clone().applyQuaternion(worldQuaternion).normalize();
+      const origin = puzzleObject.getWorldPosition(new three.Vector3());
+      const epsilon = 0.002;
+      const point = intersection.point.clone();
+      const startNdc = point.clone().project(camera);
+      const rotatedNdc = point.clone().sub(origin)
+        .applyAxisAngle(axisWorld, epsilon)
+        .add(origin)
+        .project(camera);
+      const tangentPerRadian = {
+        x: ((rotatedNdc.x - startNdc.x) * rect.width) / (2 * epsilon),
+        y: -((rotatedNdc.y - startNdc.y) * rect.height) / (2 * epsilon),
+      };
+      const baseAngle = -(Number(unswizzled.amount) || 1) * Math.PI * 2 / axisInfo.order;
+      const tangent = {
+        x: tangentPerRadian.x * baseAngle,
+        y: tangentPerRadian.y * baseAngle,
+      };
+      if (!Number.isFinite(tangent.x) || !Number.isFinite(tangent.y) ||
+          tangent.x * tangent.x + tangent.y * tangent.y < 0.25) return null;
+      return {
+        puzzleObject,
+        three,
+        movingObject,
+        axisLocal,
+        baseMove,
+        startQuaternion,
+        tangent,
+        vantage,
+        move: null,
+        fraction: 0,
+        angle: 0,
+      };
+    } catch (error) {
+      host.dataset.mousePreviewError = error?.message || "cubing.js drag preview unavailable.";
+      return null;
+    }
+  };
+
+  const updateCubingDragPreview = (gesture, clientX, clientY) => {
+    if (!gesture.hitResult?.surfaceHit) return false;
+    gesture.preview ||= createCubingDragPreview(gesture.hitResult);
+    const preview = gesture.preview;
+    if (!preview) return false;
+    const signedFraction = dragProgressAlongTangent(
+      clientX - gesture.startX,
+      clientY - gesture.startY,
+      preview.tangent,
+    );
+    const fraction = Math.min(1, Math.abs(signedFraction));
+    const move = signedFraction < 0 ? preview.baseMove.invert() : preview.baseMove;
+    const unswizzled = preview.puzzleObject.stickerDat.unswizzle(move);
+    const axisInfo = preview.puzzleObject.axesInfo[unswizzled.family];
+    const angle = -(Number(unswizzled.amount) || 1) * Math.PI * 2 /
+      axisInfo.order * fraction;
+    preview.movingObject.quaternion.setFromAxisAngle(preview.axisLocal, angle);
+    preview.movingObject.updateMatrix?.();
+    preview.puzzleObject.updateMatrixWorld?.(true);
+    preview.move = move;
+    preview.fraction = fraction;
+    preview.angle = angle;
+    preview.vantage?.scheduleRender?.();
+    host.dataset.mousePreviewMode = "live-cubing-pg3d";
+    host.dataset.mousePreviewProgress = fraction.toFixed(3);
+    host.dataset.mousePreviewMove = move.toString();
+    host.dataset.mousePreviewAngle = angle.toFixed(4);
+    return true;
+  };
+
+  const restoreCubingDragPreview = (gesture) => {
+    const preview = gesture?.preview;
+    if (!preview) return;
+    preview.movingObject.quaternion.copy(preview.startQuaternion);
+    preview.movingObject.updateMatrix?.();
+    preview.puzzleObject.updateMatrixWorld?.(true);
+    preview.vantage?.scheduleRender?.();
+    delete host.dataset.mousePreviewMode;
+    delete host.dataset.mousePreviewProgress;
+    delete host.dataset.mousePreviewMove;
+    delete host.dataset.mousePreviewAngle;
+  };
+
+  const commitCubingDragPreview = async (move) => {
+    const before = await readNativeAlgorithm();
+    player.experimentalAddMove(move);
+    const deadline = performance.now() + 900;
+    let current = before;
+    while (performance.now() < deadline && current === before) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      current = await readNativeAlgorithm();
+    }
+    if (current === before) throw new Error("cubing.js did not append the previewed legal move.");
+    // The preview already showed the move. Commit at the completed timeline
+    // position so it is not replayed from zero after the pointer is released.
+    player.jumpToEnd();
+    return true;
   };
 
   const activateOrbitFromTurnPointer = (gesture, hitTestUnavailable = false) => {
@@ -492,9 +631,11 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     // pointer movement while it resolves so a blank-stage drag still begins
     // orbiting from the exact original pointer-down position.
     gesture.hitPromise = hitTestPuzzleSurface(event.clientX, event.clientY)
-      .then((surfaceHit) => {
+      .then((surfaceHitResult) => {
         if (turnPointer !== gesture) return;
+        const surfaceHit = surfaceHitResult?.surfaceHit ?? null;
         gesture.surfaceHit = surfaceHit;
+        gesture.hitResult = surfaceHitResult;
         gesture.hitResolved = true;
         host.dataset.mouseLastSurfaceHit = surfaceHit === true
           ? "puzzle" : surfaceHit === false ? "background" : "unknown";
@@ -502,6 +643,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
           activateOrbitFromTurnPointer(gesture, surfaceHit === null);
         } else if (surfaceHit === true) {
           host.dataset.mouseGestureTarget = "puzzle";
+          if (gesture.moved) updateCubingDragPreview(gesture, gesture.lastX, gesture.lastY);
         }
       })
       .catch((error) => {
@@ -547,6 +689,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       event.preventDefault();
       if (gesture.hitResolved && shouldOrbitOnDrag(gesture.surfaceHit) && gesture.moved) {
         activateOrbitFromTurnPointer(gesture, gesture.surfaceHit === null);
+      } else if (gesture.hitResolved && gesture.surfaceHit === true && gesture.moved) {
+        updateCubingDragPreview(gesture, event.clientX, event.clientY);
       }
     }
   };
@@ -578,6 +722,28 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
           rect,
         )
       : false;
+
+    if (gesture.preview) {
+      if (gesture.preview.fraction >= 0.12 && gesture.preview.move) {
+        host.dataset.mouseLastGeneratedMove = gesture.preview.move.toString();
+        void commitCubingDragPreview(gesture.preview.move)
+          .then(() => syncNativeAlgorithm())
+          .catch((error) => {
+            host.dataset.nativeMoveSyncError = error?.message || "Unable to commit the previewed turn.";
+            restoreCubingDragPreview(gesture);
+            return dispatchPuzzlePress(
+              gesture.startX, gesture.startY, rightClick, gesture,
+            ).then(() => syncNativeAlgorithm());
+          })
+          .finally(() => player.releasePointerCapture?.(event.pointerId));
+      } else {
+        restoreCubingDragPreview(gesture);
+        pendingNativeTurnSync = false;
+        player.releasePointerCapture?.(event.pointerId);
+      }
+      return;
+    }
+
     void dispatchPuzzlePress(
       gesture.startX,
       gesture.startY,
@@ -605,7 +771,9 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      const gesture = turnPointer;
       turnPointer = null;
+      restoreCubingDragPreview(gesture);
       pendingNativeTurnSync = false;
       player.releasePointerCapture?.(event.pointerId);
     }
@@ -633,6 +801,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
     player.removeEventListener("wheel", onWheel);
+    restoreCubingDragPreview(turnPointer);
     turnPointer = null;
     orbitDrag = null;
     pendingNativeTurnSync = false;
