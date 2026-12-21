@@ -139,7 +139,7 @@ test("Cubing.js face-press direction uses the selected front/back vantage", asyn
   assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
   assert.match(source, /hitTestTwistyTargets\(/);
   assert.match(source, /hitTestPuzzleSurface\(/);
-  assert.match(source, /activateOrbitFromTurnPointer\(gesture\)/);
+  assert.match(source, /activateOrbitFromTurnPointer\(gesture(?:,\s*[^)]*)?\)/);
 });
 
 test("Redi Cube auto-orbits on background drag but keeps corner turns click-based", async () => {
