@@ -117,3 +117,14 @@ test("Shape-mod renderer restores all pointer-down transforms before preview and
   assert.match(source, /this\.restorePointerPreview\(drag\);[\s\S]*?const startsByPiece = new Map/);
   assert.match(source, /handlePointerCancel = \(event\) => \{[\s\S]*?this\.restorePointerPreview\(drag\)/);
 });
+
+test("polyhedral Turn mode dispatches direction-aware native face presses without orbiting", async () => {
+  const source = await read("app.js");
+  assert.match(source, /player\.experimentalDragInput = "none"/);
+  assert.match(source, /player\.experimentalMovePressInput = "none"/);
+  assert.match(source, /player\.experimentalCurrentVantages\(\)/);
+  assert.match(source, /vantage\.dispatchEvent\(new CustomEvent\("press"/);
+  assert.match(source, /tangentialDirection = radialX \* dy - radialY \* dx/);
+  assert.match(source, /const rightClick = gesture\.moved \? tangentialDirection < 0 : false/);
+  assert.match(source, /player\.setPointerCapture\?\.\(event\.pointerId\)/);
+});

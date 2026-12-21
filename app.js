@@ -284,10 +284,15 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   let pendingNativeTurnSync = false;
   let longitude = 35;
   let latitude = 32;
+  player.style.touchAction = "none";
+
+  const readNativeAlgorithm = async () =>
+    (await player.experimentalGet.alg()).toString();
 
   const syncNativeAlgorithm = async () => {
-    // cubing.js resolves the puzzle-specific drag after pointerup. Read its
-    // canonical Alg after two frames so history and session stats stay aligned.
+    // The supported face-press event resolves asynchronously through the
+    // puzzle-specific raycaster. Wait two frames after it has settled before
+    // mirroring cubing.js's canonical Alg into Cubeverse history.
     await new Promise((resolve) => requestAnimationFrame(() =>
       requestAnimationFrame(resolve)
     ));
@@ -298,7 +303,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     try {
       const algorithm = await player.experimentalGet.alg();
       const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
+      const tokens = text.trim() ? text.trim().split(/\\s+/).filter(Boolean) : [];
       const previous = [...state.history];
       const isAppend = tokens.length > previous.length &&
         previous.every((token, index) => tokens[index] === token);
@@ -322,12 +327,54 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     }
   };
 
+  const dispatchPuzzlePress = async (clientX, clientY, rightClick, keys = {}) => {
+    const vantages = Array.from(await player.experimentalCurrentVantages());
+    const vantage = vantages.find((candidate) => {
+      const rect = candidate.getBoundingClientRect();
+      return clientX >= rect.left && clientX <= rect.right &&
+        clientY >= rect.top && clientY <= rect.bottom;
+    }) || vantages[0];
+    if (!vantage) throw new Error("The 3D puzzle view did not expose an interactive vantage.");
+
+    const rect = vantage.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      throw new Error("The selected 3D puzzle view has zero dimensions.");
+    }
+    const pressInfo = {
+      normalizedX: ((clientX - rect.left) / rect.width) * 2 - 1,
+      normalizedY: 1 - ((clientY - rect.top) / rect.height) * 2,
+      rightClick: Boolean(rightClick),
+      keys: {
+        altKey: Boolean(keys.altKey),
+        ctrlOrMetaKey: Boolean(keys.ctrlOrMetaKey),
+        shiftKey: Boolean(keys.shiftKey),
+      },
+    };
+    const before = await readNativeAlgorithm();
+    // Twisty3DSceneWrapper listens for this documented-in-source event on each
+    // vantage and delegates the hit test/move selection to cubing.js itself.
+    vantage.dispatchEvent(new CustomEvent("press", {
+      detail: { pressInfo, cameraPromise: vantage.camera() },
+    }));
+
+    // The event listener is async and EventTarget does not await it. Poll the
+    // canonical algorithm briefly so the history sync does not race raycasting.
+    const deadline = performance.now() + 450;
+    while (performance.now() < deadline) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const current = await readNativeAlgorithm();
+      if (current !== before) return true;
+    }
+    return false;
+  };
+
   const applyPlayerInputMode = () => {
-    const turnMode = state.interactionMode === "turn";
-    // Turn mode leaves cubing.js's native drag tracker enabled; it receives the
-    // complete pointer path to resolve the selected face, layer and direction.
-    player.experimentalDragInput = turnMode ? "auto" : "none";
-    player.experimentalMovePressInput = turnMode ? "basic" : "none";
+    // cubing.js uses DragInput "auto" for camera orbit. Its "basic" press path
+    // only fires for a stationary click. Turn mode is therefore app-owned:
+    // disable both native trackers and dispatch a puzzle-specific press after
+    // we resolve the user gesture below.
+    player.experimentalDragInput = "none";
+    player.experimentalMovePressInput = "none";
   };
   applyPlayerInputMode();
 
@@ -339,17 +386,22 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
-      player.experimentalDragInput = "none";
-      player.experimentalMovePressInput = "none";
       turnPointer = null;
       orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       player.setPointerCapture?.(event.pointerId);
       return;
     }
-    // Keep pointerdown, pointermove and pointerup available to cubing.js. This
-    // capture-phase handler only records the gesture for later history sync.
-    turnPointer = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+    turnPointer = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      ctrlOrMetaKey: event.ctrlKey || event.metaKey,
+    };
     orbitDrag = null;
+    player.setPointerCapture?.(event.pointerId);
   };
 
   const onPointerMove = (event) => {
@@ -377,8 +429,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
         turnPointer.moved = true;
         host.dataset.nativeGesture = "drag";
       }
-      // Keep the native pointermove intact. cubing.js uses the full drag path
-      // to determine the correct face, layer and direction of the requested turn.
+      event.preventDefault();
     }
   };
 
@@ -393,17 +444,40 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
-      host.dataset.nativeGesture = turnPointer.moved ? "drag" : "press";
+      const gesture = turnPointer;
       turnPointer = null;
+      host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
       pendingNativeTurnSync = true;
-      // Allow pointerup through; cubing.js owns the drag/press resolution.
-      void syncNativeAlgorithm();
+
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      // A face turn follows the tangent around the puzzle's projected centre.
+      // Cross-product sign selects the inverse while the start point selects
+      // the exact face/sector using cubing.js's own geometry and raycaster.
+      const playerRect = player.getBoundingClientRect();
+      const radialX = gesture.startX - (playerRect.left + playerRect.width / 2);
+      const radialY = gesture.startY - (playerRect.top + playerRect.height / 2);
+      const tangentialDirection = radialX * dy - radialY * dx;
+      const rightClick = gesture.moved ? tangentialDirection < 0 : false;
+
+      void dispatchPuzzlePress(
+        gesture.startX,
+        gesture.startY,
+        rightClick,
+        gesture,
+      ).then(() => syncNativeAlgorithm()).catch((error) => {
+        host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
+        return syncNativeAlgorithm();
+      }).finally(() => {
+        player.releasePointerCapture?.(event.pointerId);
+      });
     }
   };
 
   const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
+  player.addEventListener("pointerup", onPointerUp, true);
   const onPointerCancel = (event) => {
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
       event.preventDefault();
@@ -414,25 +488,21 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       applyPlayerInputMode();
       return;
     }
-    // A cancelled turn gesture must never be interpreted as a cubing.js press.
-    // Leave the native pointercancel event untouched so its DragTracker can discard it.
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
       turnPointer = null;
       pendingNativeTurnSync = false;
+      player.releasePointerCapture?.(event.pointerId);
     }
   };
-  player.addEventListener("pointerup", onPointerUp, true);
   player.addEventListener("pointercancel", onPointerCancel, true);
   player.addEventListener("contextmenu", onContextMenu);
-  // cubing.js native raycast turns update its own Alg prop. Mirror those
-  // pointer-generated moves into Cubeverse history so Undo / Solve / trainer
-  // state stay in sync with the visible puzzle.
+
   const algorithmProp = player.experimentalModel?.alg;
   if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
     algorithmProp.addFreshListener((algorithm) => {
       if (state.player !== player || pendingNativeTurnSync) return;
       const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
+      const tokens = text.trim() ? text.trim().split(/\\s+/).filter(Boolean) : [];
       if (tokens.join(" ") === state.history.join(" ")) return;
       state.history = tokens;
       state.solutionApplied = false;
@@ -446,8 +516,10 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     player.removeEventListener("pointerup", onPointerUp, true);
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
+    turnPointer = null;
+    orbitDrag = null;
+    pendingNativeTurnSync = false;
   };
-  host.dataset.interactionMode = state.interactionMode;
 }
 
 function countMoves(algorithm) {
