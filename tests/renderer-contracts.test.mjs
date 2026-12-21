@@ -123,3 +123,43 @@ test("browser smoke checks require true polyhedral drags with native trackers di
   assert.match(source, /restoredNativeDrag\.gesture !== "drag"/);
   assert.match(source, /babyMouse\.gesture !== "drag"/);
 });
+
+test("Cubing.js canvas hit-testing supports both 2D and WebGL render surfaces", async () => {
+  const source = await read("viewer-input.js");
+  assert.match(source, /getContext\("2d"/);
+  assert.match(source, /getContext\("webgl2"\)/);
+  assert.match(source, /gl\.readPixels/);
+  assert.match(source, /visibleSamples >= 2/);
+});
+
+test("Cubing.js face-press direction uses the selected front/back vantage", async () => {
+  const source = await read("app.js");
+  assert.match(source, /const vantage = vantageAt\(gesture\.startX, gesture\.startY\)/);
+  assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
+  assert.match(source, /hitTestTwistyCanvas\(canvases, event\.clientX, event\.clientY\)/);
+});
+
+test("Redi Cube auto-orbits on background drag but keeps corner turns click-based", async () => {
+  const source = await read("redi-engine.js");
+  assert.match(source, /pickCornerFromPointer\(clientX, clientY\)/);
+  assert.match(source, /const pickedCorner = forceOrbit \? null :\s*this\.pickCornerFromPointer/);
+  assert.match(source, /mode: forceOrbit \|\| !pickedCorner \? "orbit" : "corner-click"/);
+  assert.match(source, /if \(mode === "corner-click" && !moved && pickedCorner\)/);
+});
+
+test("Clock canvas pointer cancellation clears its independent orbit gesture", async () => {
+  const source = await read("clock-engine.js");
+  assert.match(source, /mode: "orbit"/);
+  assert.match(source, /this\.handlePointerCancel = \(event\) =>/);
+  assert.match(source, /removeEventListener\("pointercancel", this\.handlePointerCancel\)/);
+});
+
+test("cubing.js turn and background gestures use one pointer bridge from initialisation", async () => {
+  const source = await read("app.js");
+  assert.match(source, /experimentalDragInput: "none"/);
+  assert.match(source, /experimentalMovePressInput: "none"/);
+  assert.match(source, /surfaceHit === false/);
+  assert.match(source, /host\.dataset\.mouseGestureTarget = "background"/);
+  assert.match(source, /host\.dataset\.mouseGestureTarget = "puzzle"/);
+  assert.match(source, /cameraCoordinates = await player\.experimentalModel/);
+});
