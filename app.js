@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { dragRequestsInverse, hitTestTwistyCanvas, orbitCameraFromDrag, zoomCameraFromWheel } from "./viewer-input.js";
+import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, zoomCameraFromWheel } from "./viewer-input.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -285,8 +285,18 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   let turnPointer = null;
   let pendingNativeTurnSync = false;
   const vantages = Array.from(renderContext.vantages || []);
-  const canvases = Array.from(renderContext.canvases || []);
   const initialOrbit = renderContext.cameraCoordinates || {};
+  const puzzleHitTestPromise = Promise.all([
+    import("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"),
+    player.experimentalCurrentThreeJSPuzzleObject(),
+  ]).then(([three, puzzleObject]) => {
+    const targets = puzzleObject?.experimentalGetControlTargets?.();
+    if (!Array.isArray(targets) || targets.length === 0) return null;
+    return { raycaster: new three.Raycaster(), targets };
+  }).catch((error) => {
+    host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-testing unavailable.";
+    return null;
+  });
   let longitude = Number.isFinite(initialOrbit.longitude) ? initialOrbit.longitude : 26.565;
   let latitude = Number.isFinite(initialOrbit.latitude) ? initialOrbit.latitude : 41.81;
   let cameraDistance = Number.isFinite(initialOrbit.distance) ? initialOrbit.distance : 6;
@@ -401,30 +411,97 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.setPointerCapture?.(event.pointerId);
   };
 
+  const hitTestPuzzleSurface = async (clientX, clientY) => {
+    const hitTester = await puzzleHitTestPromise;
+    if (!hitTester) return null;
+    const vantage = vantageAt(clientX, clientY);
+    if (!vantage) return null;
+    const rect = vantage.getBoundingClientRect();
+    const camera = await vantage.camera();
+    return hitTestTwistyTargets(
+      hitTester.raycaster,
+      hitTester.targets,
+      camera,
+      clientX,
+      clientY,
+      rect,
+    );
+  };
+
+  const activateOrbitFromTurnPointer = (gesture) => {
+    if (turnPointer !== gesture) return;
+    turnPointer = null;
+    orbitDrag = {
+      pointerId: gesture.pointerId,
+      x: gesture.lastX,
+      y: gesture.lastY,
+    };
+    host.dataset.mouseGestureTarget = "background";
+    setOrbit(gesture.lastX - gesture.startX, gesture.lastY - gesture.startY);
+  };
+
+  const finishOrbit = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    orbitDrag = null;
+    player.releasePointerCapture?.(event.pointerId);
+  };
+
   const onPointerDown = (event) => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     const forceOrbit = state.interactionMode === "orbit" || event.shiftKey ||
       event.button === 1 || event.button === 2;
-    const surfaceHit = forceOrbit ? false :
-      hitTestTwistyCanvas(canvases, event.clientX, event.clientY);
-    host.dataset.mouseLastSurfaceHit = surfaceHit === true
-      ? "puzzle" : surfaceHit === false ? "background" : "unknown";
-    if (forceOrbit || surfaceHit === false) {
+    if (forceOrbit) {
+      host.dataset.mouseLastSurfaceHit = "forced-orbit";
       beginOrbit(event);
       return;
     }
-    turnPointer = {
+
+    const gesture = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       moved: false,
+      surfaceHit: null,
+      hitResolved: false,
       shiftKey: event.shiftKey,
       altKey: event.altKey,
       ctrlOrMetaKey: event.ctrlKey || event.metaKey,
+      hitPromise: null,
     };
+    turnPointer = gesture;
     orbitDrag = null;
-    host.dataset.mouseGestureTarget = "puzzle";
+    host.dataset.mouseGestureTarget = "resolving";
+    host.dataset.mouseLastSurfaceHit = "unknown";
     player.setPointerCapture?.(event.pointerId);
+
+    // Raycasting may need one async camera/module lookup on first use. Buffer
+    // pointer movement while it resolves so a blank-stage drag still begins
+    // orbiting from the exact original pointer-down position.
+    gesture.hitPromise = hitTestPuzzleSurface(event.clientX, event.clientY)
+      .then((surfaceHit) => {
+        if (turnPointer !== gesture) return;
+        gesture.surfaceHit = surfaceHit;
+        gesture.hitResolved = true;
+        host.dataset.mouseLastSurfaceHit = surfaceHit === true
+          ? "puzzle" : surfaceHit === false ? "background" : "unknown";
+        if (surfaceHit === false && gesture.moved) {
+          activateOrbitFromTurnPointer(gesture);
+        } else if (surfaceHit === true) {
+          host.dataset.mouseGestureTarget = "puzzle";
+        }
+      })
+      .catch((error) => {
+        if (turnPointer !== gesture) return;
+        gesture.hitResolved = true;
+        gesture.surfaceHit = null;
+        host.dataset.mouseLastSurfaceHit = "unknown";
+        host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-test failed.";
+        host.dataset.mouseGestureTarget = "puzzle";
+      });
   };
 
   const onPointerMove = (event) => {
@@ -440,55 +517,63 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
+      const gesture = turnPointer;
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
       const distance = Math.hypot(
-        event.clientX - turnPointer.startX,
-        event.clientY - turnPointer.startY,
+        event.clientX - gesture.startX,
+        event.clientY - gesture.startY,
       );
       if (distance >= 4) {
-        turnPointer.moved = true;
+        gesture.moved = true;
         host.dataset.nativeGesture = "drag";
       }
       event.preventDefault();
+      if (gesture.surfaceHit === false && gesture.moved) {
+        activateOrbitFromTurnPointer(gesture);
+      }
     }
   };
 
-  const onPointerUp = (event) => {
+  const onPointerUp = async (event) => {
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      orbitDrag = null;
-      player.releasePointerCapture?.(event.pointerId);
+      finishOrbit(event);
       return;
     }
-    if (turnPointer && turnPointer.pointerId === event.pointerId) {
-      const gesture = turnPointer;
-      turnPointer = null;
-      host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
-      pendingNativeTurnSync = true;
-      const vantage = vantageAt(gesture.startX, gesture.startY);
-      const rect = vantage?.getBoundingClientRect?.() || player.getBoundingClientRect();
-      const rightClick = gesture.moved
-        ? dragRequestsInverse(
-            gesture.startX, gesture.startY,
-            event.clientX, event.clientY,
-            rect,
-          )
-        : false;
-      void dispatchPuzzlePress(
-        gesture.startX,
-        gesture.startY,
-        rightClick,
-        gesture,
-      ).then(() => syncNativeAlgorithm()).catch((error) => {
-        host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
-        return syncNativeAlgorithm();
-      }).finally(() => {
-        player.releasePointerCapture?.(event.pointerId);
-      });
-    }
-  };
+    if (!turnPointer || turnPointer.pointerId !== event.pointerId) return;
 
+    const gesture = turnPointer;
+    if (gesture.hitPromise) await gesture.hitPromise;
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      finishOrbit(event);
+      return;
+    }
+    if (turnPointer !== gesture) return;
+
+    turnPointer = null;
+    host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
+    pendingNativeTurnSync = true;
+    const vantage = vantageAt(gesture.startX, gesture.startY);
+    const rect = vantage?.getBoundingClientRect?.() || player.getBoundingClientRect();
+    const rightClick = gesture.moved
+      ? dragRequestsInverse(
+          gesture.startX, gesture.startY,
+          event.clientX, event.clientY,
+          rect,
+        )
+      : false;
+    void dispatchPuzzlePress(
+      gesture.startX,
+      gesture.startY,
+      rightClick,
+      gesture,
+    ).then(() => syncNativeAlgorithm()).catch((error) => {
+      host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
+      return syncNativeAlgorithm();
+    }).finally(() => {
+      player.releasePointerCapture?.(event.pointerId);
+    });
+  };
   const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
@@ -1291,7 +1376,7 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
             try {
               cameraCoordinates = await player.experimentalModel?.twistySceneModel?.orbitCoordinates?.get?.();
             } catch { /* Keep the matching default camera orientation. */ }
-            return { kind: "canvas", ...visual, vantages: currentVantages, canvases: currentCanvases, cameraCoordinates };
+            return { kind: "canvas", ...visual, vantages: currentVantages, cameraCoordinates };
           }
           lastCanvasError = new Error("Canvas frame is blank or lacks puzzle colour detail (" +
             visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
@@ -1313,7 +1398,7 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
             try {
               cameraCoordinates = await player.experimentalModel?.twistySceneModel?.orbitCoordinates?.get?.();
             } catch { /* Keep the matching default camera orientation. */ }
-            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual, vantages: currentVantages, canvases: currentCanvases, cameraCoordinates };
+            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual, vantages: currentVantages, cameraCoordinates };
           }
           lastScreenshotError = new Error("Screenshot contains no clear puzzle image (" +
             visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");

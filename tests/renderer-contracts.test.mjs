@@ -124,19 +124,22 @@ test("browser smoke checks require true polyhedral drags with native trackers di
   assert.match(source, /babyMouse\.gesture !== "drag"/);
 });
 
-test("Cubing.js canvas hit-testing supports both 2D and WebGL render surfaces", async () => {
+test("Cubing.js puzzle hits use its native legal-move control targets", async () => {
   const source = await read("viewer-input.js");
-  assert.match(source, /getContext\("2d"/);
-  assert.match(source, /getContext\("webgl2"\)/);
-  assert.match(source, /gl\.readPixels/);
-  assert.match(source, /visibleSamples >= 2/);
+  const app = await read("app.js");
+  assert.match(source, /raycaster\.intersectObjects\(targets\)/);
+  assert.match(app, /experimentalCurrentThreeJSPuzzleObject\(\)/);
+  assert.match(app, /experimentalGetControlTargets\?\.\(\)/);
+  assert.match(app, /three\.Raycaster/);
 });
 
 test("Cubing.js face-press direction uses the selected front/back vantage", async () => {
   const source = await read("app.js");
   assert.match(source, /const vantage = vantageAt\(gesture\.startX, gesture\.startY\)/);
   assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
-  assert.match(source, /hitTestTwistyCanvas\(canvases, event\.clientX, event\.clientY\)/);
+  assert.match(source, /hitTestTwistyTargets\(/);
+  assert.match(source, /hitTestPuzzleSurface\(/);
+  assert.match(source, /activateOrbitFromTurnPointer\(gesture\)/);
 });
 
 test("Redi Cube auto-orbits on background drag but keeps corner turns click-based", async () => {
@@ -159,6 +162,7 @@ test("cubing.js turn and background gestures use one pointer bridge from initial
   assert.match(source, /experimentalDragInput: "none"/);
   assert.match(source, /experimentalMovePressInput: "none"/);
   assert.match(source, /surfaceHit === false/);
+  assert.match(source, /gesture\.hitPromise = hitTestPuzzleSurface/);
   assert.match(source, /host\.dataset\.mouseGestureTarget = "background"/);
   assert.match(source, /host\.dataset\.mouseGestureTarget = "puzzle"/);
   assert.match(source, /cameraCoordinates = await player\.experimentalModel/);

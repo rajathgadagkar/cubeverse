@@ -354,65 +354,22 @@ try {
     const canvasBounds = playerDiagnostics.canvasBounds;
     const targetBounds = canvasBounds.find((rect) => rect.width > 200 && rect.height > 100) ||
       vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
-    // Select actual coloured pixels from the displayed canvas rather than
-    // guessing where a cube-like face should be. This works for triangular,
-    // dodecahedral and other non-cubic silhouettes as well.
-    const surfacePoints = await player.evaluate(async (element) => {
-      const canvases = await element.experimentalCurrentCanvases();
-      const canvas = canvases.find((candidate) => {
-        const rect = candidate.getBoundingClientRect();
-        return rect.width > 200 && rect.height > 100;
-      });
-      if (!canvas) return [];
-      const rect = canvas.getBoundingClientRect();
-      const sample = document.createElement("canvas");
-      sample.width = canvas.width;
-      sample.height = canvas.height;
-      const context = sample.getContext("2d", { willReadFrequently: true });
-      context.drawImage(canvas, 0, 0);
-      const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
-      const step = Math.max(6, Math.floor(Math.min(sample.width, sample.height) / 55));
-      const candidates = [];
-      for (let y = Math.floor(sample.height * 0.12); y < sample.height * 0.9; y += step) {
-        for (let x = Math.floor(sample.width * 0.12); x < sample.width * 0.9; x += step) {
-          const offset = (y * sample.width + x) * 4;
-          const red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2];
-          const alpha = pixels[offset + 3];
-          const chroma = Math.max(red, green, blue) - Math.min(red, green, blue);
-          if (alpha < 120 || chroma < 45) continue;
-          candidates.push({
-            x: rect.left + (x + 0.5) * rect.width / sample.width,
-            y: rect.top + (y + 0.5) * rect.height / sample.height,
-            score: chroma + alpha * 0.05,
-          });
-        }
-      }
-      candidates.sort((a, b) => b.score - a.score);
-      const selected = [];
-      for (const candidate of candidates) {
-        if (selected.every((point) => Math.hypot(point.x - candidate.x, point.y - candidate.y) > 26)) {
-          selected.push({ x: candidate.x, y: candidate.y });
-          if (selected.length >= 24) break;
-        }
-      }
-      return selected;
-    });
+    const points = [
+      [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
+      [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
+      [0.30, 0.32], [0.70, 0.32], [0.30, 0.68], [0.70, 0.68],
+    ];
     const readAlgorithm = async () => player.evaluate(async (element) =>
       (await element.experimentalGet.alg()).toString()
     );
     const attempts = [];
-    for (const point of surfacePoints) {
+    for (const [fx, fy] of points) {
       const before = await readAlgorithm();
-      const x = point.x;
-      const y = point.y;
-      const radialX = x - (targetBounds.x + targetBounds.width / 2);
-      const radialY = y - (targetBounds.y + targetBounds.height / 2);
-      const length = Math.hypot(radialX, radialY) || 1;
-      const dx = -radialY / length * 26;
-      const dy = radialX / length * 26;
+      const x = targetBounds.x + targetBounds.width * fx;
+      const y = targetBounds.y + targetBounds.height * fy;
       await page.mouse.move(x, y);
       await page.mouse.down();
-      await page.mouse.move(x + dx, y + dy, { steps: 4 });
+      await page.mouse.move(x + 26, y + 3, { steps: 4 });
       await page.mouse.up();
       await page.waitForTimeout(350);
       const after = await readAlgorithm();
@@ -420,6 +377,7 @@ try {
         surfaceHit: host.dataset.mouseLastSurfaceHit || null,
         target: host.dataset.mouseGestureTarget || null,
         orbitMoves: Number(host.dataset.mouseOrbitMoves || 0),
+        hitTestError: host.dataset.puzzleHitTestError || null,
         syncError: host.dataset.nativeMoveSyncError || null,
       }));
       attempts.push({ x: Math.round(x), y: Math.round(y), before, after, ...gestureDebug });
@@ -429,8 +387,8 @@ try {
           gesture: "drag",
           before,
           after,
-          x: Math.round(x),
-          y: Math.round(y),
+          x: Math.round(fx * 100),
+          y: Math.round(fy * 100),
           targetBounds,
           vantageBounds,
           ...gestureDebug,
@@ -442,7 +400,6 @@ try {
       playerBounds: bounds,
       targetBounds,
       playerDiagnostics,
-      surfacePointCount: surfacePoints.length,
       finalGestureDebug: await page.locator("#viewer-host").evaluate((host) => ({
         surfaceHit: host.dataset.mouseLastSurfaceHit || null,
         target: host.dataset.mouseGestureTarget || null,

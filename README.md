@@ -182,7 +182,7 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Inspection, +2/DNF, per-puzzle results, Ao5 and Ao12.
 - [ ] Named/configurable solve sessions and session targets.
 - [x] Shared mouse contract: drag a puzzle surface to turn it, drag the transparent stage to orbit, and use the wheel to zoom.
-- [x] Cubing.js surface hit-testing supports dedicated WebGL and shared 2D canvases; front/back turn direction uses the active vantage pane.
+- [x] Cubing.js sticker/background detection raycasts its own legal-move control targets; clockwise/inverse direction uses the active front/back vantage pane.
 - [x] Redi Cube background drags orbit automatically; Clock model drags orbit independently from its move-pad controls.
 - [x] Per-puzzle solve-time trend charts, JSON progress backup import/export, and CSV solve export.
 - [ ] Optional account sync without compromising guest-first use.
