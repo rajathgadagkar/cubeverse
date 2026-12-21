@@ -1561,6 +1561,117 @@ try {
   }
   console.log("Planned model labels verified:", JSON.stringify(expectedPlanned));
 
+  // Phase 4: session trends, versioned backup export, safe merge import and CSV.
+  const backupSeed = {
+    completed: [{ track: "3x", index: 0 }],
+    solves: [
+      {
+        puzzle: "3x", date: "2026-12-20T06:00:00.000Z", ms: 12_340,
+        penaltyMs: 0, inspectionMs: 0, dnf: false,
+      },
+      {
+        puzzle: "3x", date: "2026-12-20T06:05:00.000Z", ms: null,
+        penaltyMs: 0, inspectionMs: 17_000, dnf: true,
+      },
+    ],
+  };
+  await page.evaluate((data) => {
+    localStorage.setItem("cubeverse-progress", JSON.stringify(data));
+  }, backupSeed);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
+      Boolean(document.querySelector("#solve-trend-chart svg")),
+    null,
+    { timeout: 20_000 },
+  );
+  const seededTrend = await page.locator("#solve-trend-summary").textContent();
+  if (!seededTrend?.includes("2 shown") || !seededTrend.includes("1 DNF") ||
+      !seededTrend.includes("best 12.34")) {
+    throw new Error("Per-puzzle solve trend did not summarise the selected puzzle correctly: " + seededTrend);
+  }
+  await page.locator("#trend-range").selectOption("7d");
+  if (!(await page.locator("#solve-trend-chart svg").count())) {
+    throw new Error("Changing the solve trend range removed its chart.");
+  }
+
+  const [backupDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export-progress").click(),
+  ]);
+  if (!backupDownload.suggestedFilename().endsWith(".json")) {
+    throw new Error("Full progress export did not produce a JSON backup.");
+  }
+  const backupStream = await backupDownload.createReadStream();
+  const backupChunks = [];
+  for await (const chunk of backupStream) backupChunks.push(chunk);
+  const exportedBackup = JSON.parse(Buffer.concat(backupChunks).toString("utf8"));
+  if (exportedBackup.app !== "cubeverse" || exportedBackup.version !== 1 ||
+      exportedBackup.progress.solves.length !== 2) {
+    throw new Error("Downloaded progress backup has an invalid envelope: " + JSON.stringify(exportedBackup));
+  }
+
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export-solves-csv").click(),
+  ]);
+  if (!csvDownload.suggestedFilename().endsWith("-solves.csv")) {
+    throw new Error("Solve export did not produce a CSV file.");
+  }
+
+  const importBackup = {
+    app: "cubeverse",
+    version: 1,
+    exportedAt: "2026-12-21T06:00:00.000Z",
+    progress: {
+      completed: [
+        { track: "3x", index: 0 },
+        { track: "pyraminx", index: 1 },
+      ],
+      solves: [
+        backupSeed.solves[0],
+        {
+          puzzle: "3x", date: "2026-12-21T05:00:00.000Z", ms: 11_900,
+          penaltyMs: 2_000, inspectionMs: 15_100, dnf: false,
+        },
+      ],
+    },
+  };
+  await page.locator("#import-progress-file").setInputFiles({
+    name: "cubeverse-import.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(importBackup)),
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#toast")?.textContent?.includes("Backup merged: +1 lessons, +1 solves"),
+    null,
+    { timeout: 5_000 },
+  );
+  const mergedProgress = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("cubeverse-progress") || "{}")
+  );
+  if (mergedProgress.completed.length !== 2 || mergedProgress.solves.length !== 3) {
+    throw new Error("Backup import replaced or duplicated local progress: " + JSON.stringify(mergedProgress));
+  }
+
+  await page.locator("#import-progress-file").setInputFiles({
+    name: "cubeverse-import-again.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(importBackup)),
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#toast")?.textContent?.includes("Backup merged: +0 lessons, +0 solves"),
+    null,
+    { timeout: 5_000 },
+  );
+  const repeatedProgress = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("cubeverse-progress") || "{}")
+  );
+  if (repeatedProgress.completed.length !== 2 || repeatedProgress.solves.length !== 3) {
+    throw new Error("Re-importing the same backup is not idempotent.");
+  }
+  console.log("Phase 4 solve trend, JSON backup, safe merge import and CSV export tests passed.");
+
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   console.log("All studio-family browser checks passed.");
 } finally {

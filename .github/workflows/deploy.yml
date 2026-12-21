@@ -27,6 +27,7 @@ jobs:
           node --check algorithm-trainer.js
           node --check algorithm-analysis.js
           node --check practice-analytics.js
+          node --check tests/practice-analytics.test.mjs
           node --check session.js
           node --check cube-notation.js
           node --check cube-engine.js
