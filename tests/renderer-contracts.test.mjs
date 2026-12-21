@@ -103,7 +103,7 @@ test("cubing.js Turn mode resolves app-owned drags through the selected 3D vanta
   assert.doesNotMatch(turnBranch, /stopPropagation|stopImmediatePropagation/);
   assert.match(source, /player\.experimentalDragInput = "none"/);
   assert.match(source, /player\.experimentalMovePressInput = "none"/);
-  assert.match(source, /dispatchPuzzlePress\\(\\s*gesture\\.startX/);
+  assert.match(source, /dispatchPuzzlePress\(\s*gesture\.startX/);
   assert.match(source, /vantage\.dispatchEvent\(new CustomEvent\("press"/);
   assert.match(source, /pendingNativeTurnSync && isAppend/);
   assert.match(source, /state\.sessionMoves \+= appendedMoves/);
