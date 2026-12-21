@@ -34,7 +34,7 @@ test("Redi Cube pointer cancellation never falls through to its click-to-turn ha
   const cancelEnd = source.indexOf("this.handleWheel =", cancelStart);
   assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
   assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /applyCornerFromPointer|this\.onMove\(/);
-  assert.match(source, /if \(this\.activeMove \|\| this\.moveQueue\.length\) return false;/);
+  assert.match(source, /if \(this\.activeMove \|\| this\.moveQueue\.length\) return null;/);
   assert.match(source, /setAlgorithm\(algorithm\)[\s\S]*?this\.dragState = null;/);
   assert.match(source, /reset\(\)[\s\S]*?this\.dragState = null;/);
 });
@@ -122,4 +122,67 @@ test("browser smoke checks require true polyhedral drags with native trackers di
   assert.match(source, /nativeDrag\.gesture !== "drag"/);
   assert.match(source, /restoredNativeDrag\.gesture !== "drag"/);
   assert.match(source, /babyMouse\.gesture !== "drag"/);
+});
+
+test("Cubing.js puzzle hits use its native legal-move control targets", async () => {
+  const source = await read("viewer-input.js");
+  const app = await read("app.js");
+  assert.match(source, /raycaster\.intersectObjects\(targets\)/);
+  assert.match(app, /experimentalCurrentThreeJSPuzzleObject\(\)/);
+  assert.match(app, /experimentalGetControlTargets\?\.\(\)/);
+  assert.match(app, /three\.Raycaster/);
+});
+
+test("Cubing.js face-press direction uses the selected front/back vantage", async () => {
+  const source = await read("app.js");
+  assert.match(source, /const vantage = vantageAt\(gesture\.startX, gesture\.startY\)/);
+  assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
+  assert.match(source, /hitTestTwistyTargets\(/);
+  assert.match(source, /hitTestPuzzleSurface\(/);
+  assert.match(source, /activateOrbitFromTurnPointer\(gesture\)/);
+});
+
+test("Redi Cube auto-orbits on background drag but keeps corner turns click-based", async () => {
+  const source = await read("redi-engine.js");
+  assert.match(source, /pickCornerFromPointer\(clientX, clientY\)/);
+  assert.match(source, /const pickedCorner = forceOrbit \? null :\s*this\.pickCornerFromPointer/);
+  assert.match(source, /mode: forceOrbit \|\| !pickedCorner \? "orbit" : "corner-click"/);
+  assert.match(source, /if \(mode === "corner-click" && !moved && pickedCorner\)/);
+});
+
+test("Clock canvas pointer cancellation clears its independent orbit gesture", async () => {
+  const source = await read("clock-engine.js");
+  assert.match(source, /mode: "orbit"/);
+  assert.match(source, /this\.handlePointerCancel = \(event\) =>/);
+  assert.match(source, /removeEventListener\("pointercancel", this\.handlePointerCancel\)/);
+});
+
+test("cubing.js turn and background gestures use one pointer bridge from initialisation", async () => {
+  const source = await read("app.js");
+  assert.match(source, /experimentalDragInput: "none"/);
+  assert.match(source, /experimentalMovePressInput: "none"/);
+  assert.match(source, /surfaceHit === false/);
+  assert.match(source, /gesture\.hitPromise = hitTestPuzzleSurface/);
+  assert.match(source, /host\.dataset\.mouseGestureTarget = "background"/);
+  assert.match(source, /host\.dataset\.mouseGestureTarget = "puzzle"/);
+  assert.match(source, /cameraCoordinates = await player\.experimentalModel/);
+});
+
+test("renderer loading and failure states expose accessible busy status", async () => {
+  const app = await read("app.js");
+  const html = await read("index.html");
+  assert.match(app, /setAttribute\("aria-busy", "true"\)/);
+  assert.match(app, /viewer-loading-caption/);
+  assert.match(app, /setAttribute\("aria-busy", "false"\)/);
+  assert.match(app, /setAttribute\("aria-busy", String\(puzzle\.status/);
+  assert.match(html, /\.viewer-spinner/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+});
+
+test("cubing.js viewer bridge zooms with wheel input and removes the listener on dispose", async () => {
+  const source = await read("app.js");
+  assert.match(source, /const onWheel = \(event\) =>/);
+  assert.match(source, /player\.cameraDistance = cameraDistance/);
+  assert.match(source, /addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
+  assert.match(source, /removeEventListener\("wheel", onWheel\)/);
 });

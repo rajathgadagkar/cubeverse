@@ -27,6 +27,8 @@ jobs:
           node --check algorithm-trainer.js
           node --check algorithm-analysis.js
           node --check practice-analytics.js
+          node --check viewer-input.js
+          node --check tests/viewer-input.test.mjs
           node --check tests/practice-analytics.test.mjs
           node --check session.js
           node --check cube-notation.js
@@ -45,13 +47,13 @@ jobs:
           node --check baby-fto-engine.js
           node --check tests/viewer-smoke.mjs
           node --check tests/renderer-contracts.test.mjs
-          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/practice-analytics.test.mjs tests/renderer-contracts.test.mjs
+          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/practice-analytics.test.mjs tests/viewer-input.test.mjs tests/renderer-contracts.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js algorithm-analysis.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js algorithm-trainer.js practice-analytics.js dist/
+          cp index.html app.js algorithm-analysis.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js algorithm-trainer.js practice-analytics.js viewer-input.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
@@ -73,6 +75,7 @@ jobs:
           test -s dist/algorithm-trainer.js
           test -s dist/algorithm-analysis.js
           test -s dist/practice-analytics.js
+          test -s dist/viewer-input.js
           grep -q 'src="./app.js"' dist/index.html
       - name: Install Playwright and Chromium
         run: |

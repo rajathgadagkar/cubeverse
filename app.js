@@ -18,6 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
+import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, zoomCameraFromWheel } from "./viewer-input.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -225,32 +226,31 @@ function saveProgress(patch) {
 
 function interactionCoachCopy(puzzle, mode) {
   if (mode === "orbit") {
-    return "Orbit mode is active. Drag anywhere on the puzzle to rotate the camera; use the wheel or trackpad to zoom. Switch back to Turn pieces when you want to manipulate the puzzle.";
+    return "Orbit mode is active. Drag anywhere on the puzzle stage to rotate the camera; use the wheel or trackpad to zoom. Switch back to Turn pieces for puzzle moves.";
   }
   if (puzzle.engine === "clock") {
-    return "Clock turns are made with the dial, pin-preset and hour-turn controls below the viewer. Use Orbit view or Shift-drag to rotate the physical model; a canvas drag in Turn mode will not accidentally move the camera.";
+    return "Clock turns use the pin and hour controls below the model. In Turn mode, drag anywhere on the model or its empty stage to orbit; scroll to zoom.";
   }
   if (puzzle.engine === "redi") {
-    return "Redi Cube uses corner clicks for its 120° twists. Click a corner in Turn pieces mode; choose Orbit view or Shift-drag to rotate the model without accidentally twisting it.";
+    return "Click a visible corner to make its 120° Redi turn. Drag the empty background to orbit the model; Shift-drag always orbits. Scroll to zoom.";
   }
   if (puzzle.engine === "square1") {
-    return "Turn pieces mode: drag a top or bottom wedge tangentially around the circle to rotate that layer. Drag the middle equator vertically to perform / when the slash is legal. Hold Shift or choose Orbit to rotate the camera.";
+    return "Drag a top or bottom wedge tangentially to rotate that layer. Drag the middle equator vertically to perform / when legal. Drag empty space to orbit; Shift-drag always orbits.";
   }
   if (puzzle.engine === "ghost") {
-    return "Before alignment, drag tangentially to turn a U, E or D offset layer. Once the three layers align, drag a side sticker tangentially to turn R/L/F/B or the M/S slice. Hold Shift or choose Orbit to rotate the view.";
+    return "Drag tangentially to turn a U, E or D offset layer. Once aligned, drag a side sticker to turn its face or slice. Drag empty space to orbit; Shift-drag always orbits.";
   }
   if (puzzle.engine === "mirror") {
-    return "Turn pieces mode: drag a metallic sticker along the direction the selected layer naturally rotates. The piece you pick determines the layer; Shift-drag or Orbit mode rotates the view.";
+    return "Drag a metallic sticker along its rotational tangent to turn the selected layer. Drag the empty background to orbit; Shift-drag always orbits.";
   }
   if (puzzle.category === "poly") {
-    return "Turn pieces mode uses the puzzle's native directional drag: start on a facelet and drag across it in the direction you want the layer to turn. Clicks remain available for a basic face turn. Switch to Orbit or hold Shift to rotate the camera.";
+    return "Drag a visible facelet to turn that puzzle layer; the drag direction chooses clockwise or inverse. Drag the transparent background to orbit the whole puzzle. Shift-drag always orbits.";
   }
   if (puzzle.engine === "shape-mod") {
-    return "Drag tangentially across a sticker to turn its nearest cut layer. The picked sticker helps choose the mechanism axis, and the drag direction chooses clockwise or inverse. Middle slices follow M/E/S notation. Shift-drag or Orbit rotates the view.";
+    return "Drag tangentially across a sticker to turn its nearest cut layer. The picked sticker chooses the axis; drag direction chooses clockwise or inverse. Drag empty space to orbit.";
   }
-  return "Turn pieces mode: drag a visible sticker along its natural rotational tangent. The picked piece selects the layer and the drag direction selects the turn. Switch to Orbit or hold Shift to rotate the view.";
+  return "Drag a visible sticker along its natural rotational tangent to turn its layer. Drag the empty background to orbit the whole puzzle; Shift-drag always orbits. Scroll to zoom.";
 }
-
 function renderInteractionCoach() {
   const puzzle = currentPuzzle();
   const mode = state.interactionMode || "turn";
@@ -280,21 +280,32 @@ function setInteractionMode(mode) {
   renderInteractionCoach();
 }
 
-function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
+function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, renderContext = {}) {
   let orbitDrag = null;
   let turnPointer = null;
   let pendingNativeTurnSync = false;
-  let longitude = 35;
-  let latitude = 32;
+  const vantages = Array.from(renderContext.vantages || []);
+  const initialOrbit = renderContext.cameraCoordinates || {};
+  const puzzleHitTestPromise = Promise.all([
+    import("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"),
+    player.experimentalCurrentThreeJSPuzzleObject(),
+  ]).then(([three, puzzleObject]) => {
+    const targets = puzzleObject?.experimentalGetControlTargets?.();
+    if (!Array.isArray(targets) || targets.length === 0) return null;
+    return { raycaster: new three.Raycaster(), targets };
+  }).catch((error) => {
+    host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-testing unavailable.";
+    return null;
+  });
+  let longitude = Number.isFinite(initialOrbit.longitude) ? initialOrbit.longitude : 26.565;
+  let latitude = Number.isFinite(initialOrbit.latitude) ? initialOrbit.latitude : 41.81;
+  let cameraDistance = Number.isFinite(initialOrbit.distance) ? initialOrbit.distance : 6;
   player.style.touchAction = "none";
 
   const readNativeAlgorithm = async () =>
     (await player.experimentalGet.alg()).toString();
 
   const syncNativeAlgorithm = async () => {
-    // The supported face-press event resolves asynchronously through the
-    // puzzle-specific raycaster. Wait two frames after it has settled before
-    // mirroring cubing.js's canonical Alg into Cubeverse history.
     await new Promise((resolve) => requestAnimationFrame(() =>
       requestAnimationFrame(resolve)
     ));
@@ -313,7 +324,6 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
         ? countMoves(tokens.slice(previous.length).join(" "))
         : 0;
       if (appendedMoves) state.sessionMoves += appendedMoves;
-
       if (typeof onNativeAlgorithm === "function") {
         onNativeAlgorithm(tokens);
       } else if (state.player === player && tokens.join(" ") !== previous.join(" ")) {
@@ -329,15 +339,19 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     }
   };
 
-  const dispatchPuzzlePress = async (clientX, clientY, rightClick, keys = {}) => {
-    const vantages = Array.from(await player.experimentalCurrentVantages());
-    const vantage = vantages.find((candidate) => {
+  const vantageAt = (clientX, clientY) => {
+    const match = vantages.find((candidate) => {
       const rect = candidate.getBoundingClientRect();
       return clientX >= rect.left && clientX <= rect.right &&
         clientY >= rect.top && clientY <= rect.bottom;
-    }) || vantages[0];
-    if (!vantage) throw new Error("The 3D puzzle view did not expose an interactive vantage.");
+    });
+    return match || vantages[0] || null;
+  };
 
+  const dispatchPuzzlePress = async (clientX, clientY, rightClick, keys = {}) => {
+    const vantage = vantageAt(clientX, clientY) ||
+      Array.from(await player.experimentalCurrentVantages())[0];
+    if (!vantage) throw new Error("The 3D puzzle view did not expose an interactive vantage.");
     const rect = vantage.getBoundingClientRect();
     if (!rect.width || !rect.height) {
       throw new Error("The selected 3D puzzle view has zero dimensions.");
@@ -353,14 +367,9 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       },
     };
     const before = await readNativeAlgorithm();
-    // Twisty3DSceneWrapper listens for this documented-in-source event on each
-    // vantage and delegates the hit test/move selection to cubing.js itself.
     vantage.dispatchEvent(new CustomEvent("press", {
       detail: { pressInfo, cameraPromise: vantage.camera() },
     }));
-
-    // The event listener is async and EventTarget does not await it. Poll the
-    // canonical algorithm briefly so the history sync does not race raycasting.
     const deadline = performance.now() + 450;
     while (performance.now() < deadline) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -370,40 +379,129 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     return false;
   };
 
+  const setOrbit = (dx, dy) => {
+    const next = orbitCameraFromDrag({ longitude, latitude }, dx, dy);
+    longitude = next.longitude;
+    latitude = next.latitude;
+    player.cameraLongitude = longitude;
+    player.cameraLatitude = latitude;
+    host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
+  };
+
   const applyPlayerInputMode = () => {
-    // cubing.js uses DragInput "auto" for camera orbit. Its "basic" press path
-    // only fires for a stationary click. Turn mode is therefore app-owned:
-    // disable both native trackers and dispatch a puzzle-specific press after
-    // we resolve the user gesture below.
     player.experimentalDragInput = "none";
     player.experimentalMovePressInput = "none";
   };
+  const onWheel = (event) => {
+    event.preventDefault();
+    cameraDistance = zoomCameraFromWheel(cameraDistance, event.deltaY);
+    player.cameraDistance = cameraDistance;
+    host.dataset.mouseZoomMoves = String(Number(host.dataset.mouseZoomMoves || 0) + 1);
+  };
   applyPlayerInputMode();
+  player.addEventListener("wheel", onWheel, { passive: false });
+
+  const beginOrbit = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    turnPointer = null;
+    orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    host.dataset.mouseGestureTarget = "background";
+    player.setPointerCapture?.(event.pointerId);
+  };
+
+  const hitTestPuzzleSurface = async (clientX, clientY) => {
+    const hitTester = await puzzleHitTestPromise;
+    if (!hitTester) return null;
+    const vantage = vantageAt(clientX, clientY);
+    if (!vantage) return null;
+    const rect = vantage.getBoundingClientRect();
+    const camera = await vantage.camera();
+    return hitTestTwistyTargets(
+      hitTester.raycaster,
+      hitTester.targets,
+      camera,
+      clientX,
+      clientY,
+      rect,
+    );
+  };
+
+  const activateOrbitFromTurnPointer = (gesture) => {
+    if (turnPointer !== gesture) return;
+    turnPointer = null;
+    orbitDrag = {
+      pointerId: gesture.pointerId,
+      x: gesture.lastX,
+      y: gesture.lastY,
+    };
+    host.dataset.mouseGestureTarget = "background";
+    setOrbit(gesture.lastX - gesture.startX, gesture.lastY - gesture.startY);
+  };
+
+  const finishOrbit = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    orbitDrag = null;
+    player.releasePointerCapture?.(event.pointerId);
+  };
 
   const onPointerDown = (event) => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
     const forceOrbit = state.interactionMode === "orbit" || event.shiftKey ||
       event.button === 1 || event.button === 2;
     if (forceOrbit) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      turnPointer = null;
-      orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-      player.setPointerCapture?.(event.pointerId);
+      host.dataset.mouseLastSurfaceHit = "forced-orbit";
+      beginOrbit(event);
       return;
     }
-    turnPointer = {
+
+    const gesture = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       moved: false,
+      surfaceHit: null,
+      hitResolved: false,
       shiftKey: event.shiftKey,
       altKey: event.altKey,
       ctrlOrMetaKey: event.ctrlKey || event.metaKey,
+      hitPromise: null,
     };
+    turnPointer = gesture;
     orbitDrag = null;
+    host.dataset.mouseGestureTarget = "resolving";
+    host.dataset.mouseLastSurfaceHit = "unknown";
     player.setPointerCapture?.(event.pointerId);
+
+    // Raycasting may need one async camera/module lookup on first use. Buffer
+    // pointer movement while it resolves so a blank-stage drag still begins
+    // orbiting from the exact original pointer-down position.
+    gesture.hitPromise = hitTestPuzzleSurface(event.clientX, event.clientY)
+      .then((surfaceHit) => {
+        if (turnPointer !== gesture) return;
+        gesture.surfaceHit = surfaceHit;
+        gesture.hitResolved = true;
+        host.dataset.mouseLastSurfaceHit = surfaceHit === true
+          ? "puzzle" : surfaceHit === false ? "background" : "unknown";
+        if (surfaceHit === false && gesture.moved) {
+          activateOrbitFromTurnPointer(gesture);
+        } else if (surfaceHit === true) {
+          host.dataset.mouseGestureTarget = "puzzle";
+        }
+      })
+      .catch((error) => {
+        if (turnPointer !== gesture) return;
+        gesture.hitResolved = true;
+        gesture.surfaceHit = null;
+        host.dataset.mouseLastSurfaceHit = "unknown";
+        host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-test failed.";
+        host.dataset.mouseGestureTarget = "puzzle";
+      });
   };
 
   const onPointerMove = (event) => {
@@ -415,67 +513,67 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       const dy = event.clientY - orbitDrag.y;
       orbitDrag.x = event.clientX;
       orbitDrag.y = event.clientY;
-      longitude = (longitude - dx * 0.45 + 360) % 360;
-      latitude = Math.max(-80, Math.min(80, latitude + dy * 0.4));
-      player.cameraLongitude = longitude;
-      player.cameraLatitude = latitude;
-      host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
-      return;
-    }
-    if (turnPointer && turnPointer.pointerId === event.pointerId) {
-      const distance = Math.hypot(
-        event.clientX - turnPointer.startX,
-        event.clientY - turnPointer.startY,
-      );
-      if (distance >= 4) {
-        turnPointer.moved = true;
-        host.dataset.nativeGesture = "drag";
-      }
-      event.preventDefault();
-    }
-  };
-
-  const onPointerUp = (event) => {
-    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation?.();
-      orbitDrag = null;
-      player.releasePointerCapture?.(event.pointerId);
-      applyPlayerInputMode();
+      setOrbit(dx, dy);
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
       const gesture = turnPointer;
-      turnPointer = null;
-      host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
-      pendingNativeTurnSync = true;
-
-      const dx = event.clientX - gesture.startX;
-      const dy = event.clientY - gesture.startY;
-      // A face turn follows the tangent around the puzzle's projected centre.
-      // Cross-product sign selects the inverse while the start point selects
-      // the exact face/sector using cubing.js's own geometry and raycaster.
-      const playerRect = player.getBoundingClientRect();
-      const radialX = gesture.startX - (playerRect.left + playerRect.width / 2);
-      const radialY = gesture.startY - (playerRect.top + playerRect.height / 2);
-      const tangentialDirection = radialX * dy - radialY * dx;
-      const rightClick = gesture.moved ? tangentialDirection < 0 : false;
-
-      void dispatchPuzzlePress(
-        gesture.startX,
-        gesture.startY,
-        rightClick,
-        gesture,
-      ).then(() => syncNativeAlgorithm()).catch((error) => {
-        host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
-        return syncNativeAlgorithm();
-      }).finally(() => {
-        player.releasePointerCapture?.(event.pointerId);
-      });
+      gesture.lastX = event.clientX;
+      gesture.lastY = event.clientY;
+      const distance = Math.hypot(
+        event.clientX - gesture.startX,
+        event.clientY - gesture.startY,
+      );
+      if (distance >= 4) {
+        gesture.moved = true;
+        host.dataset.nativeGesture = "drag";
+      }
+      event.preventDefault();
+      if (gesture.surfaceHit === false && gesture.moved) {
+        activateOrbitFromTurnPointer(gesture);
+      }
     }
   };
 
+  const onPointerUp = async (event) => {
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      finishOrbit(event);
+      return;
+    }
+    if (!turnPointer || turnPointer.pointerId !== event.pointerId) return;
+
+    const gesture = turnPointer;
+    if (gesture.hitPromise) await gesture.hitPromise;
+    if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
+      finishOrbit(event);
+      return;
+    }
+    if (turnPointer !== gesture) return;
+
+    turnPointer = null;
+    host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
+    pendingNativeTurnSync = true;
+    const vantage = vantageAt(gesture.startX, gesture.startY);
+    const rect = vantage?.getBoundingClientRect?.() || player.getBoundingClientRect();
+    const rightClick = gesture.moved
+      ? dragRequestsInverse(
+          gesture.startX, gesture.startY,
+          event.clientX, event.clientY,
+          rect,
+        )
+      : false;
+    void dispatchPuzzlePress(
+      gesture.startX,
+      gesture.startY,
+      rightClick,
+      gesture,
+    ).then(() => syncNativeAlgorithm()).catch((error) => {
+      host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
+      return syncNativeAlgorithm();
+    }).finally(() => {
+      player.releasePointerCapture?.(event.pointerId);
+    });
+  };
   const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
@@ -518,12 +616,12 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     player.removeEventListener("pointerup", onPointerUp, true);
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
+    player.removeEventListener("wheel", onWheel);
     turnPointer = null;
     orbitDrag = null;
     pendingNativeTurnSync = false;
   };
 }
-
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
   const matches = algorithm.match(/(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
@@ -1096,6 +1194,7 @@ function showViewerError(puzzle, error, revision) {
   state.player = null;
   state.cubeRenderer = null;
   $("viewer-host").dataset.rendererReady = "false";
+  $("viewer-host").setAttribute("aria-busy", "false");
   $("engine-tag").textContent = "VIEWER UNAVAILABLE";
   $("engine-tag").classList.remove("live");
   const host = $("viewer-host");
@@ -1243,11 +1342,13 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
     const rect = player.getBoundingClientRect();
     const hasLayout = rect.width >= 200 && rect.height >= 180;
     let vantageBounds = [];
+    let currentVantages = [];
+    let currentCanvases = [];
     let hasInteractiveVantage = false;
     if (hasLayout && typeof player.experimentalCurrentVantages === "function") {
       try {
-        const vantages = Array.from(await player.experimentalCurrentVantages());
-        vantageBounds = vantages.map((vantage) => {
+        currentVantages = Array.from(await player.experimentalCurrentVantages());
+        vantageBounds = currentVantages.map((vantage) => {
           const vantageRect = vantage.getBoundingClientRect();
           return {
             width: Math.round(vantageRect.width),
@@ -1266,12 +1367,16 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
     }
     if (hasLayout && hasInteractiveVantage && typeof player.experimentalCurrentCanvases === "function") {
       try {
-        const canvases = await player.experimentalCurrentCanvases();
-        const rendered = canvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
+        currentCanvases = Array.from(await player.experimentalCurrentCanvases());
+        const rendered = currentCanvases.find((canvas) => canvas.width > 100 && canvas.height > 100);
         if (rendered) {
           const visual = await inspectTwistyImage(rendered.toDataURL("image/png"));
           if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
-            return { kind: "canvas", ...visual };
+            let cameraCoordinates = null;
+            try {
+              cameraCoordinates = await player.experimentalModel?.twistySceneModel?.orbitCoordinates?.get?.();
+            } catch { /* Keep the matching default camera orientation. */ }
+            return { kind: "canvas", ...visual, vantages: currentVantages, cameraCoordinates };
           }
           lastCanvasError = new Error("Canvas frame is blank or lacks puzzle colour detail (" +
             visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
@@ -1289,7 +1394,11 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
         if (typeof screenshot === "string" && screenshot.startsWith("data:image/") && screenshot.length > 2_000) {
           const visual = await inspectTwistyImage(screenshot);
           if (visual.visiblePixels >= 100 && visual.colourBuckets >= 5) {
-            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual };
+            let cameraCoordinates = null;
+            try {
+              cameraCoordinates = await player.experimentalModel?.twistySceneModel?.orbitCoordinates?.get?.();
+            } catch { /* Keep the matching default camera orientation. */ }
+            return { kind: "screenshot", screenshotLength: screenshot.length, ...visual, vantages: currentVantages, cameraCoordinates };
           }
           lastScreenshotError = new Error("Screenshot contains no clear puzzle image (" +
             visual.visiblePixels + " visible samples, " + visual.colourBuckets + " colour buckets).");
@@ -1311,8 +1420,11 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
 
 async function makePlayer(puzzle, revision) {
   const host = $("viewer-host");
-  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">◈</div><h3>Loading ' +
-    puzzle.name + '</h3><p>Initialising the interactive 3D puzzle engine…</p></div>';
+  host.setAttribute("aria-busy", "true");
+  host.innerHTML = '<div class="viewer-empty viewer-loading" role="status" aria-live="polite">' +
+    '<span class="viewer-spinner" aria-hidden="true"></span><h3>Loading ' +
+    puzzle.name + '</h3><p>Preparing the model, controls and first rendered frame…</p>' +
+    '<span class="viewer-loading-caption">INITIALISING INTERACTIVE VIEW</span></div>';
   $("engine-tag").textContent = "LOADING ENGINE";
   $("engine-tag").classList.remove("live");
   updatePuzzleControls(false);
@@ -1363,10 +1475,12 @@ async function makePlayer(puzzle, revision) {
             renderer.setAlgorithm(tokens);
           }
         },
+        renderResult,
       );
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-press-bridge";
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● BABY FTO ENGINE READY";
@@ -1399,6 +1513,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● REDI CUBE ENGINE READY";
@@ -1430,6 +1545,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● CLOCK ENGINE READY";
@@ -1462,6 +1578,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SQUARE-1 ENGINE READY";
@@ -1494,6 +1611,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";
@@ -1519,6 +1637,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
@@ -1557,6 +1676,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       const isPreview = puzzle.status === "preview";
       $("engine-tag").textContent = isPreview ? "● 3D PREVIEW" :
         puzzle.engine === "mirror" ? "● MIRROR ENGINE READY" :
@@ -1584,7 +1704,8 @@ async function makePlayer(puzzle, revision) {
         backView: "top-right",
         background: "none",
         controlPanel: "bottom-row",
-        experimentalDragInput: state.interactionMode === "turn" ? "auto" : "none",
+        experimentalDragInput: "none",
+        experimentalMovePressInput: "none",
         viewerLink: "none",
       });
       prepareTwistyPlayerLayout(player);
@@ -1600,8 +1721,9 @@ async function makePlayer(puzzle, revision) {
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
-      attachTwistyPlayerMouseOrbit(player, host);
+      attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       host.dataset.renderer = "cubing.js";
       host.dataset.rendererOutputKind = renderResult.kind;
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
@@ -1671,6 +1793,7 @@ function selectPuzzle(id) {
   $("engine-tag").classList.toggle("live", false);
   $("viewer-host").replaceChildren();
   $("viewer-host").dataset.interactionMode = state.interactionMode;
+  $("viewer-host").setAttribute("aria-busy", String(puzzle.status === "ready" || puzzle.status === "preview"));
   delete $("viewer-host").dataset.rendererReady;
   delete $("viewer-host").dataset.renderer;
   delete $("viewer-host").dataset.puzzleId;
@@ -1686,7 +1809,7 @@ function selectPuzzle(id) {
   if (puzzle.status === "ready" || puzzle.status === "preview") {
     makePlayer(puzzle, revision);
   } else {
-    $("viewer-host").innerHTML = '<div class="viewer-empty"><div class="cube-icon">' + puzzle.glyph +
+    $("viewer-host").innerHTML = '<div class="viewer-empty" role="status"><div class="cube-icon">' + puzzle.glyph +
       '</div><h3>On the roadmap</h3><p>' + puzzle.name +
       ' is in the Cubeverse catalogue. Its geometry, legal turns, scramble generator and solver adapter are planned for a later phase.</p>' +
       '<span class="tag">ENGINE NOT YET AVAILABLE</span></div>';

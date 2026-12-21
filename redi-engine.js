@@ -457,33 +457,38 @@ export class RediCubeRenderer {
     this.updateCamera();
   }
 
-  applyCornerFromPointer(event) {
-    if (this.activeMove || this.moveQueue.length) return false;
+  pickCornerFromPointer(clientX, clientY) {
+    if (this.activeMove || this.moveQueue.length) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
-    this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    if (!rect.width || !rect.height) return null;
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.camera.updateMatrixWorld(true);
     this.scene.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const intersections = this.raycaster.intersectObjects(this.cornerMeshes, true);
-    if (!intersections.length) return false;
+    if (!intersections.length) return null;
     let object = intersections[0].object;
     while (object && object.userData.cornerIndex === undefined) object = object.parent;
-    if (!object) return false;
-    const token = object.userData.cornerLabel;
+    return object?.userData?.cornerLabel || null;
+  }
+
+  applyCornerFromPointer(event) {
+    const token = this.pickCornerFromPointer(event.clientX, event.clientY);
+    if (!token) return false;
     this.host.dataset.mouseLastPointerPick = "picked";
     this.host.dataset.mouseLastCornerMove = token;
     this.onMove(token);
     return true;
   }
-
   bindControls() {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
-      const orbit = event.button !== 0 || event.shiftKey ||
+      const forceOrbit = event.button !== 0 || event.shiftKey ||
         this.host.dataset.interactionMode === "orbit";
+      const pickedCorner = forceOrbit ? null :
+        this.pickCornerFromPointer(event.clientX, event.clientY);
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -491,7 +496,8 @@ export class RediCubeRenderer {
         startX: event.clientX,
         startY: event.clientY,
         moved: false,
-        mode: orbit ? "orbit" : "corner-click",
+        mode: forceOrbit || !pickedCorner ? "orbit" : "corner-click",
+        pickedCorner,
       };
       canvas.setPointerCapture?.(event.pointerId);
       if (event.button === 2) event.preventDefault();
@@ -516,9 +522,14 @@ export class RediCubeRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const moved = this.dragState.moved;
       const mode = this.dragState.mode;
+      const pickedCorner = this.dragState.pickedCorner;
       this.dragState = null;
       canvas.releasePointerCapture?.(event.pointerId);
-      if (mode === "corner-click" && !moved) this.applyCornerFromPointer(event);
+      if (mode === "corner-click" && !moved && pickedCorner) {
+        this.host.dataset.mouseLastPointerPick = "picked";
+        this.host.dataset.mouseLastCornerMove = pickedCorner;
+        this.onMove(pickedCorner);
+      }
     };
     this.handlePointerCancel = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;

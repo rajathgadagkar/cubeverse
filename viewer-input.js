@@ -1,0 +1,41 @@
+/**
+ * Raycast against cubing.js's own legal-move control targets.
+ *
+ * Unlike reading a WebGL canvas, this works after the browser has presented
+ * and discarded its drawing buffer. The exact same target meshes are used by
+ * cubing.js when it resolves a native face press into a legal puzzle move.
+ */
+export function hitTestTwistyTargets(raycaster, targets, camera, clientX, clientY, rect) {
+  if (!raycaster || !Array.isArray(targets) || targets.length === 0 ||
+      !camera || !rect || !rect.width || !rect.height) return null;
+  const pointer = {
+    x: ((clientX - rect.left) / rect.width) * 2 - 1,
+    y: 1 - ((clientY - rect.top) / rect.height) * 2,
+  };
+  raycaster.setFromCamera(pointer, camera);
+  return raycaster.intersectObjects(targets).length > 0;
+}
+
+/** Returns cubing.js's rightClick flag for the drag around a specific vantage. */
+export function dragRequestsInverse(startX, startY, endX, endY, rect) {
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const radialX = startX - (rect.left + rect.width / 2);
+  const radialY = startY - (rect.top + rect.height / 2);
+  const tangential = radialX * dy - radialY * dx;
+  if (Math.abs(tangential) > 1e-4) return tangential < 0;
+  return Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy > 0;
+}
+
+export function orbitCameraFromDrag(current, deltaX, deltaY) {
+  return {
+    longitude: ((current.longitude - deltaX * 0.45) % 360 + 360) % 360,
+    latitude: Math.max(-80, Math.min(80, current.latitude + deltaY * 0.4)),
+  };
+}
+
+/** Convert a wheel delta into a bounded camera distance. */
+export function zoomCameraFromWheel(currentDistance, deltaY) {
+  const distance = Number.isFinite(currentDistance) ? currentDistance : 6;
+  return Math.max(3, Math.min(12, distance * Math.exp(deltaY * 0.001)));
+}

@@ -123,6 +123,13 @@
  .trend-range-row select{max-width:145px;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:7px;font-size:10px;padding:6px}
  @media(max-width:560px){.practice-backup-tools{grid-template-columns:1fr 1fr}}
 
+.viewer-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:100%;max-width:none;min-height:100%;margin:auto;padding:30px 22px}
+.viewer-spinner{width:42px;height:42px;flex:none;border:2px solid #9cb4c733;border-top-color:#83c7ff;border-right-color:#83c7ff;border-radius:50%;margin:4px 0 19px;box-shadow:0 0 28px #67b9f522;animation:cubeverse-spin .9s linear infinite}
+.viewer-loading h3{font-size:19px}
+.viewer-loading p{max-width:320px;margin:0;color:#a6bacb}
+.viewer-loading-caption{display:inline-block;margin-top:9px;color:#8da5b8;font:9px "DM Mono";letter-spacing:.13em}
+@keyframes cubeverse-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.viewer-spinner{animation:none;border-top-color:#83c7ff}}
 </style>
 </head>
 <body>
@@ -162,7 +169,7 @@
         <button id="interaction-orbit" type="button" aria-pressed="false">Orbit view</button>
       </div>
       <div class="viewer-host" id="viewer-host"><div class="viewer-empty"><div class="cube-icon">◈</div><h3>Loading your cube</h3><p>Preparing the 3D puzzle engine…</p></div></div>
-      <div class="viewer-help"><span>TURN: DRAG A PIECE · ORBIT: DRAG ANYWHERE · SHIFT+DRAG ALWAYS ORBITS · SCROLL TO ZOOM</span><span id="viewer-puzzle-code">333</span></div>
+      <div class="viewer-help"><span>TURN: DRAG A PIECE · EMPTY SPACE: ORBIT · SHIFT+DRAG: ORBIT · SCROLL: ZOOM</span><span id="viewer-puzzle-code">333</span></div>
     </div>
     <section class="interaction-coach" id="interaction-coach" aria-label="Guided mouse interaction coach">
       <div>

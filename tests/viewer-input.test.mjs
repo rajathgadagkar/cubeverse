@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  dragRequestsInverse,
+  hitTestTwistyTargets,
+  orbitCameraFromDrag,
+  zoomCameraFromWheel,
+} from "../viewer-input.js";
+
+test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
+  const seen = {};
+  const raycaster = {
+    setFromCamera(pointer, camera) { seen.pointer = pointer; seen.camera = camera; },
+    intersectObjects(targets) { seen.targets = targets; return [{ distance: 2 }]; },
+  };
+  const camera = { id: "back-vantage" };
+  const targets = [{ id: "legal-move-control" }];
+  const rect = { left: 220, top: 40, width: 80, height: 80 };
+  assert.equal(hitTestTwistyTargets(raycaster, targets, camera, 260, 60, rect), true);
+  assert.deepEqual(seen.pointer, { x: 0, y: 0.5 });
+  assert.equal(seen.camera, camera);
+  assert.equal(seen.targets, targets);
+});
+
+test("cubing.js raycast hit-testing distinguishes transparent/background rays", () => {
+  const raycaster = {
+    setFromCamera() {},
+    intersectObjects() { return []; },
+  };
+  assert.equal(
+    hitTestTwistyTargets(raycaster, [{ id: "piece" }], {}, 15, 25,
+      { left: 0, top: 0, width: 100, height: 100 }),
+    false,
+  );
+  assert.equal(hitTestTwistyTargets(raycaster, [], {}, 15, 25,
+    { left: 0, top: 0, width: 100, height: 100 }), null);
+});
+
+test("inverse drag direction is measured from the selected back-view pane", () => {
+  const backVantage = { left: 220, top: 0, width: 80, height: 80 };
+  const wholePlayer = { left: 0, top: 0, width: 300, height: 300 };
+  const localDirection = dragRequestsInverse(240, 20, 240, 40, backVantage);
+  const wholePlayerDirection = dragRequestsInverse(240, 20, 240, 40, wholePlayer);
+  assert.equal(localDirection, true);
+  assert.equal(wholePlayerDirection, false);
+  assert.equal(dragRequestsInverse(240, 20, 240, 0, backVantage), false);
+});
+
+test("camera drag updates are reversible and keep latitude away from a pole", () => {
+  const next = orbitCameraFromDrag({ longitude: 350, latitude: 78 }, 40, 30);
+  assert.equal(next.longitude, 332);
+  assert.equal(next.latitude, 80);
+  const reverse = orbitCameraFromDrag(next, -40, -30);
+  assert.equal(reverse.longitude, 350);
+  assert.equal(reverse.latitude, 68);
+});
+
+test("wheel zoom is smooth, bounded and reversible", async () => {
+  const { zoomCameraFromWheel } = await import("../viewer-input.js");
+  const initial = 6;
+  const zoomIn = zoomCameraFromWheel(initial, -120);
+  const zoomOut = zoomCameraFromWheel(zoomIn, 120);
+  assert.ok(zoomIn < initial);
+  assert.ok(Math.abs(zoomOut - initial) < 1e-9);
+  assert.equal(zoomCameraFromWheel(3.1, -1200), 3);
+  assert.equal(zoomCameraFromWheel(11.9, 1200), 12);
+});
