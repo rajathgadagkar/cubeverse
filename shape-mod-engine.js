@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
+import { createOrbitInertiaDriver } from "./viewer-input.js";
 import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
 import { buildShapeModGeometry } from "./shape-mod-geometry.js";
 
@@ -51,6 +52,14 @@ export class ShapeModRenderer {
     this.pointerTurn = null;
     this.theta = Math.PI / 4 + (variant === "axis" ? 0.18 : variant === "fisher" ? -0.12 : 0.05);
     this.phi = variant === "axis" ? 0.95 : 1.03;
+    this.orbitInertia = createOrbitInertiaDriver((delta) => {
+      if (this.disposed) return;
+      this.theta += delta.longitude * Math.PI / 180;
+      this.phi = Math.max(0.16, Math.min(
+        Math.PI - 0.16, this.phi + delta.latitude * Math.PI / 180,
+      ));
+      this.updateCamera();
+    });
     this.initialDistance = 7.5;
     this.distance = this.initialDistance;
     this.basisData = buildShapeModGeometry(variant);
@@ -458,6 +467,7 @@ export class ShapeModRenderer {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      this.orbitInertia?.stop();
       const orbit = event.button !== 0 || event.shiftKey ||
         this.host.dataset.interactionMode === "orbit";
       const pick = orbit ? null : this.pickSticker(event.clientX, event.clientY);
@@ -476,6 +486,7 @@ export class ShapeModRenderer {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        lastAt: performance.now(),
         startX: event.clientX,
         startY: event.clientY,
         pick,
@@ -490,11 +501,14 @@ export class ShapeModRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      const now = performance.now();
+      const elapsedMs = now - (this.dragState.lastAt || now);
       const total = Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY);
       if (this.dragState.mode === "pending-turn" && total >= 6) this.dragState.mode = "turn";
       if (this.dragState.mode === "turn" && this.dragState.pick) {
         this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
       } else if (this.dragState.mode === "orbit") {
+        this.orbitInertia?.sample(dx, dy, elapsedMs);
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
@@ -502,6 +516,7 @@ export class ShapeModRenderer {
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+      this.dragState.lastAt = now;
     };
     this.handlePointerUp = (event) => {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
@@ -532,9 +547,11 @@ export class ShapeModRenderer {
       } else {
         this.restorePointerPreview(drag);
       }
+      if (drag.mode === "orbit") this.orbitInertia?.release();
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handlePointerCancel = (event) => {
+      this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const drag = this.dragState;
       this.dragState = null;
@@ -586,6 +603,7 @@ export class ShapeModRenderer {
     this.disposed = true;
     this.dragState = null;
     this.pointerTurn = null;
+    this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
     const canvas = this.renderer.domElement;
