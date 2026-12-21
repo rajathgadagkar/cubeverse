@@ -42,9 +42,12 @@ test("Redi Cube pointer cancellation never falls through to its click-to-turn ha
 test("cubing.js pointer cancellation is distinct from pointerup algorithm synchronization", async () => {
   const source = await read("app.js");
   const cancelStart = source.indexOf("const onPointerCancel =");
-  const cancelEnd = source.indexOf('player.addEventListener("pointerup", onPointerUp', cancelStart);
+  const cancelEnd = source.indexOf('player.addEventListener("pointercancel", onPointerCancel', cancelStart);
   assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
-  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /syncNativeAlgorithm/);
+  const cancel = source.slice(cancelStart, cancelEnd);
+  assert.match(cancel, /turnPointer = null/);
+  assert.match(cancel, /pendingNativeTurnSync = false/);
+  assert.doesNotMatch(cancel, /dispatchPuzzlePress|syncNativeAlgorithm/);
   assert.match(source, /addEventListener\("pointercancel", onPointerCancel, true\)/);
   assert.match(source, /removeEventListener\("pointercancel", onPointerCancel, true\)/);
 });
@@ -75,4 +78,48 @@ test("Redi Cube restores pivot-parented pieces before reset or algorithm replace
   assert.match(source, /setAlgorithm\(algorithm\)[\s\S]*?this\.cancelActiveMove\(\)/);
   assert.match(source, /reset\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
   assert.match(source, /dispose\(\)[\s\S]*?this\.cancelActiveMove\(\)/);
+});
+
+test("cubing.js directional Turn mode uses the face-press bridge and not native orbit tracking", async () => {
+  const source = await read("app.js");
+  const start = source.indexOf("function setInteractionMode(mode)");
+  const end = source.indexOf("\nfunction attachTwistyPlayerMouseOrbit", start);
+  assert.ok(start >= 0 && end > start);
+  const modeBlock = source.slice(start, end);
+  assert.match(modeBlock, /embeddedPlayer\.experimentalDragInput = "none"/);
+  assert.match(modeBlock, /embeddedPlayer\.experimentalMovePressInput = "none"/);
+  assert.doesNotMatch(modeBlock, /mode === "turn" \? "auto"/);
+  assert.doesNotMatch(modeBlock, /mode === "turn" \? "basic"/);
+
+  const bridgeStart = source.indexOf("function attachTwistyPlayerMouseOrbit");
+  const bridgeEnd = source.indexOf("\nfunction countMoves", bridgeStart);
+  const bridge = source.slice(bridgeStart, bridgeEnd);
+  assert.match(bridge, /dispatchPuzzlePress/);
+  assert.match(bridge, /player\.experimentalDragInput = "none"/);
+  assert.match(bridge, /player\.experimentalMovePressInput = "none"/);
+  assert.match(bridge, /vantage\.dispatchEvent\(new CustomEvent\("press"/);
+  assert.match(bridge, /split\(\/\\s\+\/\)/);
+  assert.match(bridge, /pendingNativeTurnSync && isAppend/);
+  assert.match(bridge, /state\.sessionMoves \+= appendedMoves/);
+});
+
+test("cubing.js pointercancel discards a pending face press", async () => {
+  const source = await read("app.js");
+  const cancelStart = source.indexOf("const onPointerCancel =");
+  const cancelEnd = source.indexOf('player.addEventListener("pointercancel", onPointerCancel', cancelStart);
+  assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
+  const cancel = source.slice(cancelStart, cancelEnd);
+  assert.match(cancel, /turnPointer = null/);
+  assert.match(cancel, /pendingNativeTurnSync = false/);
+  assert.doesNotMatch(cancel, /dispatchPuzzlePress|syncNativeAlgorithm/);
+});
+
+test("browser smoke checks require true polyhedral drags with native trackers disabled", async () => {
+  const source = await read("tests/viewer-smoke.mjs");
+  assert.match(source, /mouseTurnMode !== "cubing\.js-press-bridge"/);
+  assert.match(source, /nativeInput\.dragInput !== "none"/);
+  assert.match(source, /nativeInput\.movePressInput !== "none"/);
+  assert.match(source, /nativeDrag\.gesture !== "drag"/);
+  assert.match(source, /restoredNativeDrag\.gesture !== "drag"/);
+  assert.match(source, /babyMouse\.gesture !== "drag"/);
 });

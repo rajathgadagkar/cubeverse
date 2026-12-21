@@ -364,23 +364,6 @@ try {
     );
     const attempts = [];
     for (const [fx, fy] of points) {
-      const beforeClick = await readAlgorithm();
-      const clickX = targetBounds.x + targetBounds.width * fx;
-      const clickY = targetBounds.y + targetBounds.height * fy;
-      await page.mouse.click(clickX, clickY);
-      await page.waitForTimeout(250);
-      const afterClick = await readAlgorithm();
-      if (afterClick !== beforeClick) {
-        return {
-          changed: true,
-          gesture: "click",
-          before: beforeClick,
-          after: afterClick,
-          x: Math.round(fx * 100),
-          y: Math.round(fy * 100),
-          playerDiagnostics,
-        };
-      }
       const before = await readAlgorithm();
       const x = targetBounds.x + targetBounds.width * fx;
       const y = targetBounds.y + targetBounds.height * fy;
@@ -394,6 +377,7 @@ try {
       if (after !== before) {
         return {
           changed: true,
+          gesture: "drag",
           before,
           after,
           x: Math.round(fx * 100),
@@ -1261,6 +1245,10 @@ try {
         rendererOutputKind: host.dataset.rendererOutputKind,
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
+        nativeInput: {
+          dragInput: await player.experimentalModel.twistySceneModel.dragInput.get(),
+          movePressInput: await player.experimentalModel.twistySceneModel.movePressInput.get(),
+        },
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
@@ -1270,7 +1258,8 @@ try {
     });
     if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
-        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" ||
+        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-press-bridge" ||
+        model.nativeInput.dragInput !== "none" || model.nativeInput.movePressInput !== "none" ||
         model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
@@ -1279,14 +1268,14 @@ try {
       throw new Error("Puzzle was marked ready without a usable rendered model: " + JSON.stringify(model));
     }
     const nativeDrag = await attemptPolyhedralStickerDrag();
-    if (!nativeDrag || !nativeDrag.changed) {
+    if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag") {
       throw new Error(id + " native Turn mode did not register a move on sticker drag: " + JSON.stringify(nativeDrag));
     }
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
     }
     const restoredNativeDrag = await attemptPolyhedralStickerDrag();
-    if (!restoredNativeDrag) {
+    if (!restoredNativeDrag || !restoredNativeDrag.changed || restoredNativeDrag.gesture !== "drag") {
       throw new Error(id + " did not restore native sticker turning after Orbit mode was exited.");
     }
     console.log("cubing.js " + expectedVisualization + " Turn/Orbit input test passed:", JSON.stringify(model));
@@ -1464,7 +1453,7 @@ try {
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
       babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
-      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-press-bridge" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
@@ -1479,7 +1468,7 @@ try {
   }
 
   const babyMouse = await attemptPolyhedralStickerDrag();
-  if (!babyMouse || !babyMouse.changed) {
+  if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag") {
     throw new Error("Baby FTO native pointer drag/click did not add a move: " + JSON.stringify(babyMouse));
   }
   await page.waitForFunction(() =>
