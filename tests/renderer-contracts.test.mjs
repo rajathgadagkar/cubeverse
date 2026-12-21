@@ -210,8 +210,8 @@ test("cubing.js camera controls provide touch pinch zoom and damped orbit inerti
   assert.match(app, /advanceOrbitWithInertia\(/);
   assert.match(app, /zoomCameraFromPinch\(/);
   assert.match(app, /const beginTouchPinch = \(event\) =>/);
-  assert.match(app, /touchGesture\\?\.mode === "pinch"/);
-  assert.match(app, /touchGesture\\?\.mode === "orbit"/);
+  assert.match(app, /touchGesture\?\.mode === "pinch"/);
+  assert.match(app, /touchGesture\?\.mode === "orbit"/);
   assert.match(app, /restoreCubingDragPreview\(turnPointer\)/);
   assert.match(app, /host\.dataset\.mouseOrbitInertiaFrames/);
   assert.match(app, /stopOrbitInertia\(\);[\s\S]*?touchPointers\.clear\(\)/);
