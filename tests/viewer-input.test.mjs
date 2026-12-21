@@ -8,6 +8,9 @@ import {
   orbitCameraFromDrag,
   shouldOrbitOnDrag,
   zoomCameraFromWheel,
+  orbitVelocityFromDrag,
+  advanceOrbitWithInertia,
+  zoomCameraFromPinch,
 } from "../viewer-input.js";
 
 test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
@@ -99,4 +102,47 @@ test("cubing.js raycast returns the closest control target intersection for prev
   assert.equal(raycastTwistyTargets(raycaster, targets, camera, 60, 70, rect), first);
   assert.deepEqual(seen.pointer, { x: 0, y: 0 });
   assert.equal(seen.targets, targets);
+});
+
+
+test("two-finger pinch zooms smoothly and remains within camera distance bounds", () => {
+  assert.equal(zoomCameraFromPinch(6, 100, 150), 4);
+  assert.equal(zoomCameraFromPinch(6, 100, 50), 12);
+  assert.equal(zoomCameraFromPinch(6, 100, 300), 3);
+  assert.equal(zoomCameraFromPinch(6, 0, 50), 6);
+});
+
+test("camera inertia estimates a bounded angular velocity from pointer samples", () => {
+  const velocity = orbitVelocityFromDrag(
+    { longitude: 0, latitude: 0 }, 20, 10, 20, { smoothing: 1 },
+  );
+  assert.equal(velocity.longitude, -450);
+  assert.equal(velocity.latitude, 200);
+  const bounded = orbitVelocityFromDrag(
+    { longitude: 0, latitude: 0 }, 1000, 1000, 8, { smoothing: 1, maxSpeed: 720 },
+  );
+  assert.equal(bounded.longitude, -720);
+  assert.equal(bounded.latitude, 720);
+});
+
+test("camera inertia decays exponentially and clamps elevation near the poles", () => {
+  const start = { longitude: 350, latitude: 78 };
+  const velocity = { longitude: 120, latitude: 100 };
+  const step = advanceOrbitWithInertia(start, velocity, 0.016);
+  assert.ok(step.camera.longitude > 350 || step.camera.longitude < 5);
+  assert.equal(step.camera.latitude, 80);
+  assert.ok(Math.abs(step.velocity.longitude) < Math.abs(velocity.longitude));
+  assert.ok(Math.abs(step.velocity.latitude) < Math.abs(velocity.latitude));
+});
+
+test("camera inertia integration is effectively frame-rate independent", () => {
+  const start = { longitude: 30, latitude: 10 };
+  const velocity = { longitude: 180, latitude: -90 };
+  const single = advanceOrbitWithInertia(start, velocity, 0.032);
+  const first = advanceOrbitWithInertia(start, velocity, 0.016);
+  const second = advanceOrbitWithInertia(first.camera, first.velocity, 0.016);
+  assert.ok(Math.abs(single.camera.longitude - second.camera.longitude) < 1e-8);
+  assert.ok(Math.abs(single.camera.latitude - second.camera.latitude) < 1e-8);
+  assert.ok(Math.abs(single.velocity.longitude - second.velocity.longitude) < 1e-8);
+  assert.ok(Math.abs(single.velocity.latitude - second.velocity.latitude) < 1e-8);
 });
