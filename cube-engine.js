@@ -723,6 +723,7 @@ export class CubeRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = this.variant === "fisher" ? Math.PI / 4 + 0.25 : Math.PI / 4;
     this.phi = this.variant === "axis" ? 0.82 : 1.04;
     this.distance = this.initialDistance;
