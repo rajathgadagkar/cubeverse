@@ -130,3 +130,73 @@ export function zoomCameraFromPinch(baseDistance, initialSpan, currentSpan) {
   }
   return Math.max(3, Math.min(12, base * initialSpan / currentSpan));
 }
+
+
+/**
+ * Reusable inertial camera controller for the custom Three.js puzzle engines.
+ * `onDelta` receives signed camera angles in degrees for each frame.
+ */
+export function createOrbitInertiaDriver(onDelta, options = {}) {
+  if (typeof onDelta !== "function") throw new TypeError("An orbit delta callback is required.");
+  const damping = Number.isFinite(options.damping) ? Math.max(0, options.damping) : 7.5;
+  const threshold = Number.isFinite(options.threshold) ? Math.max(0, options.threshold) : 14;
+  const velocityOptions = {
+    horizontalSensitivity: Number.isFinite(options.horizontalSensitivity)
+      ? options.horizontalSensitivity : 180 / Math.PI * 0.008,
+    verticalSensitivity: Number.isFinite(options.verticalSensitivity)
+      ? options.verticalSensitivity : 180 / Math.PI * 0.008,
+    smoothing: Number.isFinite(options.smoothing) ? options.smoothing : 0.42,
+    maxSpeed: Number.isFinite(options.maxSpeed) ? options.maxSpeed : 900,
+  };
+  let velocity = { longitude: 0, latitude: 0 };
+  let frame = 0;
+  let previousFrameAt = 0;
+  let disposed = false;
+
+  const stop = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    velocity = { longitude: 0, latitude: 0 };
+  };
+  const sample = (deltaX, deltaY, elapsedMs) => {
+    if (disposed) return;
+    velocity = orbitVelocityFromDrag(velocity, deltaX, deltaY, elapsedMs, velocityOptions);
+  };
+  const release = () => {
+    if (disposed || Math.hypot(velocity.longitude, velocity.latitude) < threshold) {
+      stop();
+      return false;
+    }
+    if (frame) cancelAnimationFrame(frame);
+    previousFrameAt = performance.now();
+    const tick = (now) => {
+      frame = 0;
+      if (disposed) return stop();
+      const elapsed = Math.min(0.05, Math.max(0, (now - previousFrameAt) / 1000));
+      previousFrameAt = now;
+      const decay = Math.exp(-damping * elapsed);
+      const travel = damping > 1e-6 ? (1 - decay) / damping : elapsed;
+      const delta = {
+        longitude: velocity.longitude * travel,
+        latitude: velocity.latitude * travel,
+      };
+      velocity = {
+        longitude: velocity.longitude * decay,
+        latitude: velocity.latitude * decay,
+      };
+      if (Math.hypot(velocity.longitude, velocity.latitude) < threshold) {
+        stop();
+      } else {
+        frame = requestAnimationFrame(tick);
+      }
+      onDelta(delta);
+    };
+    frame = requestAnimationFrame(tick);
+    return true;
+  };
+  const dispose = () => {
+    disposed = true;
+    stop();
+  };
+  return { sample, release, stop, dispose };
+}
