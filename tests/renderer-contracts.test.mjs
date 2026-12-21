@@ -134,3 +134,15 @@ test("polyhedral Turn mode dispatches direction-aware native face presses withou
   assert.match(source, /const rightClick = gesture\.moved \? tangentialDirection < 0 : false/);
   assert.match(source, /player\.setPointerCapture\?\.\(event\.pointerId\)/);
 });
+
+test("switching back to Turn mode keeps cubing.js native drag and press trackers disabled", async () => {
+  const source = await read("app.js");
+  const start = source.indexOf("function setInteractionMode(mode)");
+  const end = source.indexOf("\nfunction attachTwistyPlayerMouseOrbit", start);
+  assert.ok(start >= 0 && end > start);
+  const block = source.slice(start, end);
+  assert.match(block, /embeddedPlayer\.experimentalDragInput = "none"/);
+  assert.match(block, /embeddedPlayer\.experimentalMovePressInput = "none"/);
+  assert.doesNotMatch(block, /mode === "turn" \? "auto"/);
+  assert.doesNotMatch(block, /mode === "turn" \? "basic"/);
+});

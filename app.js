@@ -270,10 +270,11 @@ function setInteractionMode(mode) {
   $("interaction-orbit")?.setAttribute("aria-pressed", String(mode === "orbit"));
   const embeddedPlayer = state.player || state.cubeRenderer?.player || null;
   if (embeddedPlayer) {
-    // cubing.js separates camera drags from puzzle presses. Turn mode uses its
-    // raycast "basic" press path; Orbit mode uses our own camera gesture.
-    embeddedPlayer.experimentalDragInput = mode === "turn" ? "auto" : "none";
-    embeddedPlayer.experimentalMovePressInput = mode === "turn" ? "basic" : "none";
+    // The app owns both Turn and Orbit gestures for cubing.js models. Keeping
+    // its native trackers disabled prevents switching back to Turn mode from
+    // silently restoring camera-orbit drags or swallowing our face-press bridge.
+    embeddedPlayer.experimentalDragInput = "none";
+    embeddedPlayer.experimentalMovePressInput = "none";
   }
   renderInteractionCoach();
 }
