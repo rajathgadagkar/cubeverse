@@ -42,9 +42,12 @@ test("Redi Cube pointer cancellation never falls through to its click-to-turn ha
 test("cubing.js pointer cancellation is distinct from pointerup algorithm synchronization", async () => {
   const source = await read("app.js");
   const cancelStart = source.indexOf("const onPointerCancel =");
-  const cancelEnd = source.indexOf('player.addEventListener("pointerup", onPointerUp', cancelStart);
+  const cancelEnd = source.indexOf('player.addEventListener("pointercancel", onPointerCancel', cancelStart);
   assert.ok(cancelStart >= 0 && cancelEnd > cancelStart);
-  assert.doesNotMatch(source.slice(cancelStart, cancelEnd), /syncNativeAlgorithm/);
+  const cancel = source.slice(cancelStart, cancelEnd);
+  assert.match(cancel, /turnPointer = null/);
+  assert.match(cancel, /pendingNativeTurnSync = false/);
+  assert.doesNotMatch(cancel, /dispatchPuzzlePress|syncNativeAlgorithm/);
   assert.match(source, /addEventListener\("pointercancel", onPointerCancel, true\)/);
   assert.match(source, /removeEventListener\("pointercancel", onPointerCancel, true\)/);
 });
