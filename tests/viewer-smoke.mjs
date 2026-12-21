@@ -486,6 +486,71 @@ try {
     return after < before;
   };
 
+  const verifyTouchPinchAndInertia = async (playerLocator) => {
+    await page.locator("#interaction-turn").click();
+    const bounds = await playerLocator.boundingBox();
+    if (!bounds) return false;
+    const before = await playerLocator.evaluate(async (player) => ({
+      distance: (await player.experimentalModel.twistySceneModel.orbitCoordinates.get()).distance,
+      history: document.querySelector("#history-count")?.textContent || "0",
+    }));
+    await playerLocator.evaluate((element, rect) => {
+      const originalSetCapture = element.setPointerCapture;
+      const originalReleaseCapture = element.releasePointerCapture;
+      element.setPointerCapture = () => {};
+      element.releasePointerCapture = () => {};
+      const firstId = 71;
+      const secondId = 72;
+      const centerX = rect.x + rect.width / 2;
+      const centerY = rect.y + rect.height / 2;
+      const dispatch = (type, pointerId, x, y) => {
+        element.dispatchEvent(new PointerEvent(type, {
+          pointerId,
+          pointerType: "touch",
+          isPrimary: pointerId === firstId,
+          button: 0,
+          buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }));
+      };
+      try {
+        // A second finger must cancel a pending piece gesture, not commit it.
+        dispatch("pointerdown", firstId, centerX - 50, centerY);
+        dispatch("pointerdown", secondId, centerX + 50, centerY);
+        dispatch("pointermove", secondId, centerX + 120, centerY + 6);
+        dispatch("pointermove", firstId, centerX - 60, centerY + 18);
+        dispatch("pointermove", secondId, centerX + 140, centerY + 18);
+        dispatch("pointerup", secondId, centerX + 140, centerY + 18);
+        // The remaining finger becomes a camera-orbit gesture, never a piece turn.
+        dispatch("pointermove", firstId, centerX - 30, centerY + 42);
+        dispatch("pointerup", firstId, centerX - 30, centerY + 42);
+      } finally {
+        element.setPointerCapture = originalSetCapture;
+        element.releasePointerCapture = originalReleaseCapture;
+      }
+    }, bounds);
+    await page.waitForTimeout(120);
+    const after = await playerLocator.evaluate(async (player) => {
+      const host = document.querySelector("#viewer-host");
+      return {
+        distance: (await player.experimentalModel.twistySceneModel.orbitCoordinates.get()).distance,
+        history: document.querySelector("#history-count")?.textContent || "0",
+        pinchUpdates: Number(host.dataset.touchZoomMoves || 0),
+        inertiaFrames: Number(host.dataset.mouseOrbitInertiaFrames || 0),
+        touchGesture: host.dataset.touchGesture || "",
+      };
+    });
+    return after.distance < before.distance - 0.02 &&
+      after.history === before.history &&
+      after.pinchUpdates > 0 &&
+      after.inertiaFrames > 0 &&
+      after.touchGesture === "";
+  };
+
   const verifyAutoBackgroundOrbit = async (stageLocator) => {
     await page.locator("#interaction-turn").click();
     const beforeOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
@@ -1376,6 +1441,9 @@ try {
     }
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
+    }
+    if (id === "pyraminx" && !await verifyTouchPinchAndInertia(page.locator("#viewer-host twisty-player"))) {
+      throw new Error("Touch pinch did not zoom, release did not start camera inertia, or history changed.");
     }
     const restoredNativeDrag = await attemptPolyhedralStickerDrag();
     if (!restoredNativeDrag || !restoredNativeDrag.changed || restoredNativeDrag.gesture !== "drag") {
