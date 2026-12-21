@@ -447,6 +447,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.experimentalDragInput = "none";
     player.experimentalMovePressInput = "none";
   };
+  player._cubeverseStopOrbitInertia = stopOrbitInertia;
   const onWheel = (event) => {
     event.preventDefault();
     cameraDistance = zoomCameraFromWheel(cameraDistance, event.deltaY);
@@ -3294,6 +3295,7 @@ function init() {
       state.cubeRenderer.resetView();
       toast("View reset.");
     } else if (state.player) {
+      state.player._cubeverseStopOrbitInertia?.();
       state.player.backView = "top-right";
       toast("View reset.");
     }
