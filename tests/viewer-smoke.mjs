@@ -507,6 +507,7 @@ try {
 
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
     await page.locator('[data-puzzle="' + id + '"]').click();
+    await page.locator("#viewer-host").scrollIntoViewIfNeeded();
     await page.waitForFunction(
       () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true",
       null,
