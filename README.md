@@ -30,7 +30,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
-| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO and Master Tetraminx remain planned. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO / Skewb Diamond has its own 14-piece engine; Master Tetraminx remains planned. |
 | **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
 | **Clock** | Dedicated two-sided 18-dial model with 14 independent positions, four coupled pins, corner-wheel mechanics, WCA notation, scrambles, inverse solving and a 3D renderer. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with tracked 3×3 turning layers, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with three custom horizontal turn increments and alignment-gated side turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
@@ -45,7 +45,7 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 - **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
-- **Local-first progress:** theme, lessons, and solve records stay in browser storage. No account is required.
+- **Local-first progress:** theme, lessons, and solve records stay in browser storage. Review per-puzzle solve-time trends, export a full versioned JSON backup, import and merge backups safely, or export solve records as CSV. No account is required.
 
 ## Baby FTO engine
 
@@ -134,7 +134,7 @@ This is a practice timer, not an official competition timing device.
 - **HTML/CSS and JavaScript ES modules**
 - **[Three.js 0.187.0](https://threejs.org/)** for NxN, Mirror Cube, cuboids, Axis Cube, and Windmill Cube geometry.
 - **[cubing.js](https://js.cubing.net/cubing/)** for supported polyhedral/specialist puzzle models, algorithms, and event scrambles.
-- **[GitHub Actions](https://github.com/features/actions)** for syntax, unit, and browser-rendering tests.
+- **[GitHub Actions](https://github.com/features/actions)** for syntax, unit, backup-validation, and browser interaction tests.
 - **[GitHub Pages](https://pages.github.com/)** for static hosting.
 
 ## Quality checks
@@ -144,10 +144,11 @@ node --check app.js
 node --check session.js
 node --check cube-notation.js
 node --check cube-engine.js
-node --test tests/session.test.mjs tests/cube-notation.test.mjs
+node --check practice-analytics.js
+node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/practice-analytics.test.mjs
 ~~~
 
-The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output for the 3×3, tests a wide turn and a 20×20 model, loads supported polyhedral models and verifies their 3D canvases, records unsupported IDs, and exercises Mirror Cube and cuboid interactions.
+The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
 
 ## Roadmap
 
@@ -173,13 +174,14 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [ ] Random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
-- [ ] Puzzle-family tutorials for Pyraminx, Megaminx, Skewb, Square-1, Clock, and FTO.
-- [ ] Guided piece-aware algorithm playback and an algorithm trainer.
-- [ ] Shape-mod and cuboid learning paths.
+- [x] Puzzle-family tutorials for Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, Baby FTO, Mirror Cube, shape mods, Ghost Cube, and cuboids.
+- [x] Guided algorithm playback, lesson-to-trainer handoff, and adjustable step playback.
+- [x] Shape-mod and cuboid learning paths.
 
 ### Phase 4 · Speedcubing
 - [x] Inspection, +2/DNF, per-puzzle results, Ao5 and Ao12.
-- [ ] Configurable sessions, charts, and import/export.
+- [ ] Named/configurable solve sessions and session targets.
+- [x] Per-puzzle solve-time trend charts, JSON progress backup import/export, and CSV solve export.
 - [ ] Optional account sync without compromising guest-first use.
 
 ## License
