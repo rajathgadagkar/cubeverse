@@ -5,7 +5,7 @@
  * and discarded its drawing buffer. The exact same target meshes are used by
  * cubing.js when it resolves a native face press into a legal puzzle move.
  */
-export function hitTestTwistyTargets(raycaster, targets, camera, clientX, clientY, rect) {
+export function raycastTwistyTargets(raycaster, targets, camera, clientX, clientY, rect) {
   if (!raycaster || !Array.isArray(targets) || targets.length === 0 ||
       !camera || !rect || !rect.width || !rect.height) return null;
   const pointer = {
@@ -13,7 +13,23 @@ export function hitTestTwistyTargets(raycaster, targets, camera, clientX, client
     y: 1 - ((clientY - rect.top) / rect.height) * 2,
   };
   raycaster.setFromCamera(pointer, camera);
-  return raycaster.intersectObjects(targets).length > 0;
+  return raycaster.intersectObjects(targets)[0] || false;
+}
+
+export function hitTestTwistyTargets(raycaster, targets, camera, clientX, clientY, rect) {
+  const hit = raycastTwistyTargets(raycaster, targets, camera, clientX, clientY, rect);
+  return hit === null ? null : hit !== false;
+}
+
+/**
+ * Express pointer motion as a signed fraction of a complete projected turn.
+ * `tangent` is the screen-space displacement for one full legal move.
+ */
+export function dragProgressAlongTangent(deltaX, deltaY, tangent) {
+  if (!tangent || !Number.isFinite(tangent.x) || !Number.isFinite(tangent.y)) return 0;
+  const lengthSquared = tangent.x * tangent.x + tangent.y * tangent.y;
+  if (lengthSquared < 1e-8) return 0;
+  return (deltaX * tangent.x + deltaY * tangent.y) / lengthSquared;
 }
 
 /**
