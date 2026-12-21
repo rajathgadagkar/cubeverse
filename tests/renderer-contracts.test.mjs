@@ -110,3 +110,10 @@ test("shape-mod and Ghost Cube clear new drag diagnostics on disposal", async ()
   assert.match(shape, /delete this\.host\.dataset\.mouseLastNormalAlignment/);
   assert.match(ghost, /"mouseLastDragAction"/);
 });
+
+test("Shape-mod renderer restores all pointer-down transforms before preview and cancellation", async () => {
+  const source = await read("shape-mod-engine.js");
+  assert.match(source, /restorePointerPreview\(drag\)\s*\{[\s\S]*?start\.piece\.group\.position\.copy\(start\.position\)[\s\S]*?start\.piece\.group\.quaternion\.copy\(start\.quaternion\)[\s\S]*?this\.pointerTurn = null/);
+  assert.match(source, /this\.restorePointerPreview\(drag\);[\s\S]*?const startsByPiece = new Map/);
+  assert.match(source, /handlePointerCancel = \(event\) => \{[\s\S]*?this\.restorePointerPreview\(drag\)/);
+});

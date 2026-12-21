@@ -409,6 +409,21 @@ export class ShapeModRenderer {
     return { token, axisIndex, coordinate, signedDot: axisMatch.signedDot, alignment: axisMatch.alignment };
   }
 
+  restorePointerPreview(drag) {
+    // A pointer preview is a temporary visual pose, never a committed state.
+    // Restore all pieces to their exact pointer-down transforms before trying
+    // another candidate axis, accepting a final turn, or cancelling the drag.
+    if (drag?.startTransforms) {
+      for (const start of drag.startTransforms) {
+        start.piece.group.position.copy(start.position);
+        start.piece.group.quaternion.copy(start.quaternion);
+      }
+    }
+    this.pointerTurn = null;
+    this.host.dataset.mousePreviewAngle = "0";
+    this.host.dataset.mouseLastPreviewMove = "";
+  }
+
   updatePointerTurnPreview(drag, clientX, clientY) {
     const deltaX = clientX - drag.startX;
     const deltaY = clientY - drag.startY;
