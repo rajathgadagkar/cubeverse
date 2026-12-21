@@ -640,6 +640,7 @@ export class ClockRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + 0.06;
     this.phi = 1.06;
     this.distance = this.initialDistance;
