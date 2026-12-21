@@ -27,14 +27,26 @@ export function hitTestTwistyCanvas(canvases, clientX, clientY) {
       if (context) {
         pixels = context.getImageData(left, top, width, height).data;
       } else {
-        // The first cubing.js vantages may own WebGL canvases; later ones can
-        // be composited into transparent 2D canvases. Support both paths.
-        const gl = canvas.getContext("webgl2") || canvas.getContext("webgl") ||
-          canvas.getContext("experimental-webgl");
-        if (!gl || gl.getContextAttributes?.()?.alpha === false) return null;
-        const rgba = new Uint8Array(width * height * 4);
-        gl.readPixels(left, canvas.height - top - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-        pixels = rgba;
+        // Dedicated cubing.js vantages use WebGL; their drawing buffer may be
+        // discarded between frames when preserveDrawingBuffer is false. Copy
+        // the displayed canvas into a tiny 2D surface first, as this is the
+        // same browser snapshot path used by canvas.toDataURL().
+        const sampleCanvas = canvas.ownerDocument?.createElement?.("canvas");
+        const sampleContext = sampleCanvas?.getContext?.("2d", { willReadFrequently: true });
+        if (sampleCanvas && sampleContext) {
+          sampleCanvas.width = width;
+          sampleCanvas.height = height;
+          sampleContext.drawImage(canvas, left, top, width, height, 0, 0, width, height);
+          pixels = sampleContext.getImageData(0, 0, width, height).data;
+        } else {
+          // Retain a direct readback fallback for offscreen canvas shims.
+          const gl = canvas.getContext("webgl2") || canvas.getContext("webgl") ||
+            canvas.getContext("experimental-webgl");
+          if (!gl || gl.getContextAttributes?.()?.alpha === false) return null;
+          const rgba = new Uint8Array(width * height * 4);
+          gl.readPixels(left, canvas.height - top - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+          pixels = rgba;
+        }
       }
       let visibleSamples = 0;
       for (let offset = 3; offset < pixels.length; offset += 4) {

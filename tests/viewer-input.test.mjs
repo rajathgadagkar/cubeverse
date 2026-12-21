@@ -33,6 +33,27 @@ test("opaque 2D canvas pixels route a drag to the puzzle turn bridge", () => {
   assert.equal(hitTestTwistyCanvas([canvas], 60, 70), true);
 });
 
+test("dedicated WebGL canvases use a browser 2D snapshot of their displayed pixels", () => {
+  let drawCalls = 0;
+  const canvas = canvasAt((kind) => kind === "2d" ? null : {});
+  canvas.ownerDocument = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => { drawCalls += 1; },
+        getImageData: (_x, _y, width, height) => {
+          const data = new Uint8ClampedArray(width * height * 4);
+          for (let i = 3; i < data.length; i += 4) data[i] = 255;
+          return { data };
+        },
+      }),
+    }),
+  };
+  assert.equal(hitTestTwistyCanvas([canvas], 60, 70), true);
+  assert.equal(drawCalls, 1);
+});
+
 test("dedicated cubing.js WebGL canvases are hit-tested by alpha readback", () => {
   const gl = {
     RGBA: 0x1908,
