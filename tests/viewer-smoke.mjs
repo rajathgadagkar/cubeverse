@@ -1795,6 +1795,7 @@ try {
     ["3x", "cube"],
   ];
   for (const [id, expectedRenderer] of rendererSwitches) {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
       () => {
