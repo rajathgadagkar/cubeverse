@@ -719,6 +719,7 @@ export class GhostCubeRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + 0.12;
     this.phi = 1.02;
     this.distance = this.initialDistance;
