@@ -127,7 +127,7 @@ test("camera inertia estimates a bounded angular velocity from pointer samples",
 
 test("camera inertia decays exponentially and clamps elevation near the poles", () => {
   const start = { longitude: 350, latitude: 78 };
-  const velocity = { longitude: 120, latitude: 100 };
+  const velocity = { longitude: 120, latitude: 1000 };
   const step = advanceOrbitWithInertia(start, velocity, 0.016);
   assert.ok(step.camera.longitude > 350 || step.camera.longitude < 5);
   assert.equal(step.camera.latitude, 80);
