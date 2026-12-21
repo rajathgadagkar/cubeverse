@@ -1817,7 +1817,6 @@ try {
       renderer: host.dataset.renderer || host.dataset.engineVariant || host.dataset.puzzleId || "",
       error: host.querySelector(".viewer-error-detail")?.textContent || "",
       loading: host.querySelector(".viewer-loading h3")?.textContent || "",
-      selectedPuzzle: host.querySelector("twisty-player")?.puzzle || "",
     }));
     if (lifecycleState.ready !== "true" || lifecycleState.busy !== "false") {
       throw new Error("Puzzle renderer failed during lifecycle switch for " + id + ": " + JSON.stringify(lifecycleState));
