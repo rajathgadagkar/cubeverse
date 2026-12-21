@@ -572,6 +572,7 @@ export class RediCubeRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + 0.08;
     this.phi = 1.02;
     this.distance = this.initialDistance;
