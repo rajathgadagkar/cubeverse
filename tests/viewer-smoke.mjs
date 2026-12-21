@@ -370,6 +370,13 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 26, y + 3, { steps: 4 });
+      const preview = await page.locator("#viewer-host").evaluate((host) => ({
+        mode: host.dataset.mousePreviewMode || "",
+        progress: Number(host.dataset.mousePreviewProgress || 0),
+        move: host.dataset.mousePreviewMove || "",
+        angle: Number(host.dataset.mousePreviewAngle || 0),
+        historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+      }));
       await page.mouse.up();
       await page.waitForTimeout(350);
       const after = await readAlgorithm();
@@ -387,6 +394,7 @@ try {
           gesture: "drag",
           before,
           after,
+          preview,
           x: Math.round(fx * 100),
           y: Math.round(fy * 100),
           targetBounds,
@@ -1346,8 +1354,12 @@ try {
       throw new Error(id + " wheel input did not zoom the polyhedral camera.");
     }
     const nativeDrag = await attemptPolyhedralStickerDrag();
-    if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag") {
-      throw new Error(id + " native Turn mode did not register a move on sticker drag: " + JSON.stringify(nativeDrag));
+    if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag" ||
+        nativeDrag.preview?.mode !== "live-cubing-pg3d" ||
+        nativeDrag.preview.progress < 0.08 ||
+        !nativeDrag.preview.move ||
+        Math.abs(nativeDrag.preview.angle) < 0.02) {
+      throw new Error(id + " native Turn mode did not preview and commit a live legal layer drag: " + JSON.stringify(nativeDrag));
     }
     if (!await verifyOrbitMode(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " did not enter explicit Orbit mode or update the cubing.js camera.");
@@ -1558,8 +1570,12 @@ try {
     throw new Error("Baby FTO wheel input did not zoom the camera.");
   }
   const babyMouse = await attemptPolyhedralStickerDrag();
-  if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag") {
-    throw new Error("Baby FTO native pointer drag/click did not add a move: " + JSON.stringify(babyMouse));
+  if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag" ||
+      babyMouse.preview?.mode !== "live-cubing-pg3d" ||
+      babyMouse.preview.progress < 0.08 ||
+      !babyMouse.preview.move ||
+      Math.abs(babyMouse.preview.angle) < 0.02) {
+    throw new Error("Baby FTO native drag did not preview and commit a live legal turn: " + JSON.stringify(babyMouse));
   }
   await page.waitForFunction(() =>
     Number(document.querySelector("#viewer-host")?.dataset.babyFtoMoveCount || 0) >= 1 &&
