@@ -576,6 +576,7 @@ export class ShapeModRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + (this.variant === "axis" ? 0.18 : this.variant === "fisher" ? -0.12 : 0.05);
     this.phi = this.variant === "axis" ? 0.95 : 1.03;
     this.distance = this.initialDistance;
