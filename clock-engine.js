@@ -571,13 +571,13 @@ export class ClockRenderer {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
-      const orbit = event.button !== 0 || event.shiftKey ||
-        this.host.dataset.interactionMode === "orbit";
+      // Clock's pin and hour controls live in the move pad. A canvas drag is
+      // always a camera gesture, including when Turn pieces mode is selected.
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
-        mode: orbit ? "orbit" : "controls",
+        mode: "orbit",
       };
       canvas.setPointerCapture?.(event.pointerId);
       if (event.button === 2) event.preventDefault();
@@ -600,6 +600,11 @@ export class ClockRenderer {
       this.dragState = null;
       canvas.releasePointerCapture?.(event.pointerId);
     };
+    this.handlePointerCancel = (event) => {
+      if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.dragState = null;
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
     this.handleWheel = (event) => {
       event.preventDefault();
       this.distance = Math.max(4.7, Math.min(14, this.distance * Math.exp(event.deltaY * 0.001)));
@@ -608,7 +613,7 @@ export class ClockRenderer {
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
-    canvas.addEventListener("pointercancel", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
@@ -643,7 +648,7 @@ export class ClockRenderer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
-    canvas.removeEventListener("pointercancel", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.root.traverse((child) => {

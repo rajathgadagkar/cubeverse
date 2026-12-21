@@ -33,6 +33,8 @@ export class BabyFTORenderer {
       backView: "top-right",
       background: "none",
       controlPanel: "bottom-row",
+      experimentalDragInput: "none",
+      experimentalMovePressInput: "none",
       viewerLink: "none",
     });
     this.player.style.width = "100%";
@@ -50,7 +52,7 @@ export class BabyFTORenderer {
 
     host.dataset.renderer = "cubing.js-baby-fto";
     host.dataset.viewerControlPanel = "none";
-    host.dataset.mouseTurnMode = "cubing.js-drag";
+    host.dataset.mouseTurnMode = "cubing.js-press-bridge";
     host.dataset.engineVariant = "baby-fto";
     host.dataset.puzzleId = "baby_fto";
     host.dataset.babyFtoPieceCount = "14";
