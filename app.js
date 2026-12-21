@@ -17,6 +17,7 @@ import {
   stepAlgorithmTimeline,
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
+import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -236,18 +237,18 @@ function interactionCoachCopy(puzzle, mode) {
     return "Turn pieces mode: drag a top or bottom wedge tangentially around the circle to rotate that layer. Drag the middle equator vertically to perform / when the slash is legal. Hold Shift or choose Orbit to rotate the camera.";
   }
   if (puzzle.engine === "ghost") {
-    return "Before alignment, drag tangentially to turn a U, E or D offset layer. Once the three layers align, drag a side sticker tangentially to turn R/L/F/B or the M/S slice. Hold Shift or choose Orbit to rotate the view.";
+    return "Turn pieces mode: swipe tangentially along a visible piece to rotate its U, E or D offset layer. The direction follows the circular layer, not the screen's left/right direction. Side turns remain locked until the three offsets align.";
   }
   if (puzzle.engine === "mirror") {
     return "Turn pieces mode: drag a metallic sticker along the direction the selected layer naturally rotates. The piece you pick determines the layer; Shift-drag or Orbit mode rotates the view.";
   }
   if (puzzle.category === "poly") {
-    return "Turn pieces mode uses the puzzle's native directional drag: start on a facelet and drag across it in the direction you want the layer to turn. Clicks remain available for a basic face turn. Switch to Orbit or hold Shift to rotate the camera.";
+    return "Turn pieces mode uses cubing.js drag input on the visible puzzle. Switch to Orbit mode to rotate the camera with a normal drag; Shift-drag also orbits.";
   }
   if (puzzle.engine === "shape-mod") {
-    return "Drag tangentially across a sticker to turn its nearest cut layer. The picked sticker helps choose the mechanism axis, and the drag direction chooses clockwise or inverse. Middle slices follow M/E/S notation. Shift-drag or Orbit rotates the view.";
+    return "Turn pieces mode: drag a sticker in the direction its cut layer should rotate. The engine resolves the rotated internal cut axes. Shift-drag or Orbit mode rotates the view.";
   }
-  return "Turn pieces mode: drag a visible sticker along its natural rotational tangent. The picked piece selects the layer and the drag direction selects the turn. Switch to Orbit or hold Shift to rotate the view.";
+  return "Turn pieces mode: drag a visible sticker to turn its layer. Switch to Orbit mode to rotate the whole view; Shift-drag or a right-button drag also orbits.";
 }
 
 function renderInteractionCoach() {
@@ -270,11 +271,10 @@ function setInteractionMode(mode) {
   $("interaction-orbit")?.setAttribute("aria-pressed", String(mode === "orbit"));
   const embeddedPlayer = state.player || state.cubeRenderer?.player || null;
   if (embeddedPlayer) {
-    // The app owns both Turn and Orbit gestures for cubing.js models. Keeping
-    // its native trackers disabled prevents switching back to Turn mode from
-    // silently restoring camera-orbit drags or swallowing our face-press bridge.
-    embeddedPlayer.experimentalDragInput = "none";
-    embeddedPlayer.experimentalMovePressInput = "none";
+    // cubing.js separates camera drags from puzzle presses. Turn mode uses its
+    // raycast "basic" press path; Orbit mode uses our own camera gesture.
+    embeddedPlayer.experimentalDragInput = mode === "turn" ? "auto" : "none";
+    embeddedPlayer.experimentalMovePressInput = mode === "turn" ? "basic" : "none";
   }
   renderInteractionCoach();
 }
@@ -282,100 +282,40 @@ function setInteractionMode(mode) {
 function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
   let orbitDrag = null;
   let turnPointer = null;
-  let pendingNativeTurnSync = false;
   let longitude = 35;
   let latitude = 32;
-  player.style.touchAction = "none";
-
-  const readNativeAlgorithm = async () =>
-    (await player.experimentalGet.alg()).toString();
 
   const syncNativeAlgorithm = async () => {
-    // The supported face-press event resolves asynchronously through the
-    // puzzle-specific raycaster. Wait two frames after it has settled before
-    // mirroring cubing.js's canonical Alg into Cubeverse history.
+    // cubing.js completes its press/raycast asynchronously after pointerup.
+    // Read back its canonical Alg after two frames so mouse turns can enter
+    // Cubeverse history and remain undoable/solvable.
     await new Promise((resolve) => requestAnimationFrame(() =>
       requestAnimationFrame(resolve)
     ));
-    if (!player.isConnected) {
-      pendingNativeTurnSync = false;
-      return;
-    }
+    if (!player.isConnected) return;
     try {
       const algorithm = await player.experimentalGet.alg();
-      const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\\s+/).filter(Boolean) : [];
-      const previous = [...state.history];
-      const isAppend = tokens.length > previous.length &&
-        previous.every((token, index) => tokens[index] === token);
-      const appendedMoves = pendingNativeTurnSync && isAppend
-        ? countMoves(tokens.slice(previous.length).join(" "))
-        : 0;
-      if (appendedMoves) state.sessionMoves += appendedMoves;
-
+      const source = algorithm?.toString?.() || "";
+      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
       if (typeof onNativeAlgorithm === "function") {
         onNativeAlgorithm(tokens);
-      } else if (state.player === player && tokens.join(" ") !== previous.join(" ")) {
+      } else if (state.player === player && tokens.join(" ") !== state.history.join(" ")) {
         state.history = tokens;
         state.solutionApplied = false;
         updateHistory();
       }
-      if (appendedMoves) renderProgress();
     } catch (error) {
       host.dataset.nativeMoveSyncError = error?.message || "Unable to read native algorithm.";
-    } finally {
-      pendingNativeTurnSync = false;
     }
-  };
-
-  const dispatchPuzzlePress = async (clientX, clientY, rightClick, keys = {}) => {
-    const vantages = Array.from(await player.experimentalCurrentVantages());
-    const vantage = vantages.find((candidate) => {
-      const rect = candidate.getBoundingClientRect();
-      return clientX >= rect.left && clientX <= rect.right &&
-        clientY >= rect.top && clientY <= rect.bottom;
-    }) || vantages[0];
-    if (!vantage) throw new Error("The 3D puzzle view did not expose an interactive vantage.");
-
-    const rect = vantage.getBoundingClientRect();
-    if (!rect.width || !rect.height) {
-      throw new Error("The selected 3D puzzle view has zero dimensions.");
-    }
-    const pressInfo = {
-      normalizedX: ((clientX - rect.left) / rect.width) * 2 - 1,
-      normalizedY: 1 - ((clientY - rect.top) / rect.height) * 2,
-      rightClick: Boolean(rightClick),
-      keys: {
-        altKey: Boolean(keys.altKey),
-        ctrlOrMetaKey: Boolean(keys.ctrlOrMetaKey),
-        shiftKey: Boolean(keys.shiftKey),
-      },
-    };
-    const before = await readNativeAlgorithm();
-    // Twisty3DSceneWrapper listens for this documented-in-source event on each
-    // vantage and delegates the hit test/move selection to cubing.js itself.
-    vantage.dispatchEvent(new CustomEvent("press", {
-      detail: { pressInfo, cameraPromise: vantage.camera() },
-    }));
-
-    // The event listener is async and EventTarget does not await it. Poll the
-    // canonical algorithm briefly so the history sync does not race raycasting.
-    const deadline = performance.now() + 450;
-    while (performance.now() < deadline) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      const current = await readNativeAlgorithm();
-      if (current !== before) return true;
-    }
-    return false;
   };
 
   const applyPlayerInputMode = () => {
-    // cubing.js uses DragInput "auto" for camera orbit. Its "basic" press path
-    // only fires for a stationary click. Turn mode is therefore app-owned:
-    // disable both native trackers and dispatch a puzzle-specific press after
-    // we resolve the user gesture below.
-    player.experimentalDragInput = "none";
-    player.experimentalMovePressInput = "none";
+    const turnMode = state.interactionMode === "turn";
+    // DragInputProp enables the canvas DragTracker. In Turn mode we suppress
+    // its pointermove events below so pointerup becomes a "basic" press at the
+    // release point (cubing.js then raycasts the correct puzzle move).
+    player.experimentalDragInput = turnMode ? "auto" : "none";
+    player.experimentalMovePressInput = turnMode ? "basic" : "none";
   };
   applyPlayerInputMode();
 
@@ -387,22 +327,18 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
+      player.experimentalDragInput = "none";
+      player.experimentalMovePressInput = "none";
       turnPointer = null;
       orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       player.setPointerCapture?.(event.pointerId);
       return;
     }
-    turnPointer = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      moved: false,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      ctrlOrMetaKey: event.ctrlKey || event.metaKey,
-    };
+    // Let pointerdown reach the cubing.js canvas so its DragTracker can capture
+    // the pointer. We will stop only pointermove, making the eventual pointerup
+    // resolve to a puzzle press at the point where the user released.
+    turnPointer = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
     orbitDrag = null;
-    player.setPointerCapture?.(event.pointerId);
   };
 
   const onPointerMove = (event) => {
@@ -428,9 +364,13 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       );
       if (distance >= 4) {
         turnPointer.moved = true;
-        host.dataset.nativeGesture = "drag";
+        // Native DragTracker sees the down and up but not the move, so it emits
+        // the supported "press" event; Twisty3DSceneWrapper performs the
+        // puzzle-specific raycast instead of orbiting the camera.
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
       }
-      event.preventDefault();
     }
   };
 
@@ -445,40 +385,17 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
-      const gesture = turnPointer;
       turnPointer = null;
-      host.dataset.nativeGesture = gesture.moved ? "drag" : "press";
-      pendingNativeTurnSync = true;
-
-      const dx = event.clientX - gesture.startX;
-      const dy = event.clientY - gesture.startY;
-      // A face turn follows the tangent around the puzzle's projected centre.
-      // Cross-product sign selects the inverse while the start point selects
-      // the exact face/sector using cubing.js's own geometry and raycaster.
-      const playerRect = player.getBoundingClientRect();
-      const radialX = gesture.startX - (playerRect.left + playerRect.width / 2);
-      const radialY = gesture.startY - (playerRect.top + playerRect.height / 2);
-      const tangentialDirection = radialX * dy - radialY * dx;
-      const rightClick = gesture.moved ? tangentialDirection < 0 : false;
-
-      void dispatchPuzzlePress(
-        gesture.startX,
-        gesture.startY,
-        rightClick,
-        gesture,
-      ).then(() => syncNativeAlgorithm()).catch((error) => {
-        host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
-        return syncNativeAlgorithm();
-      }).finally(() => {
-        player.releasePointerCapture?.(event.pointerId);
-      });
+      // Deliberately allow pointerup to reach cubing.js. Since its DragTracker
+      // did not receive pointermove, it interprets this as a press at the drop
+      // position and applies the nearest legal face/sector move.
+      void syncNativeAlgorithm();
     }
   };
 
   const onContextMenu = (event) => event.preventDefault();
   player.addEventListener("pointerdown", onPointerDown, true);
   player.addEventListener("pointermove", onPointerMove, true);
-  player.addEventListener("pointerup", onPointerUp, true);
   const onPointerCancel = (event) => {
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
       event.preventDefault();
@@ -489,21 +406,24 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
       applyPlayerInputMode();
       return;
     }
+    // A cancelled turn gesture must never be interpreted as a cubing.js press.
+    // Leave the native pointercancel event untouched so its DragTracker can discard it.
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
       turnPointer = null;
-      pendingNativeTurnSync = false;
-      player.releasePointerCapture?.(event.pointerId);
     }
   };
+  player.addEventListener("pointerup", onPointerUp, true);
   player.addEventListener("pointercancel", onPointerCancel, true);
   player.addEventListener("contextmenu", onContextMenu);
-
+  // cubing.js native raycast turns update its own Alg prop. Mirror those
+  // pointer-generated moves into Cubeverse history so Undo / Solve / trainer
+  // state stay in sync with the visible puzzle.
   const algorithmProp = player.experimentalModel?.alg;
   if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
     algorithmProp.addFreshListener((algorithm) => {
-      if (state.player !== player || pendingNativeTurnSync) return;
-      const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\\s+/).filter(Boolean) : [];
+      if (state.player !== player) return;
+      const source = algorithm?.toString?.() || "";
+      const tokens = source.trim() ? source.trim().split(/\s+/).filter(Boolean) : [];
       if (tokens.join(" ") === state.history.join(" ")) return;
       state.history = tokens;
       state.solutionApplied = false;
@@ -517,10 +437,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null) {
     player.removeEventListener("pointerup", onPointerUp, true);
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
-    turnPointer = null;
-    orbitDrag = null;
-    pendingNativeTurnSync = false;
   };
+  host.dataset.interactionMode = state.interactionMode;
 }
 
 function countMoves(algorithm) {
@@ -543,6 +461,180 @@ function renderProgress() {
   renderTimerStats();
 }
 
+function renderSolveTrend(solves) {
+  const host = $("solve-trend-chart");
+  const summary = $("solve-trend-summary");
+  if (!host || !summary) return;
+  host.replaceChildren();
+  const range = $("trend-range")?.value || "12";
+  let trend;
+  try {
+    trend = buildSolveTrend(solves, state.selected, { range });
+  } catch (error) {
+    host.textContent = error.message || "Unable to build the solve trend.";
+    summary.textContent = "";
+    return;
+  }
+
+  if (!trend.records.length) {
+    host.textContent = "Complete a timed solve to see your trend for this puzzle.";
+    summary.textContent = "No recorded attempts in this range.";
+    host.setAttribute("aria-label", "No solve history is available for this puzzle in the selected range.");
+    return;
+  }
+
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 320 126");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Solve time trend with " + trend.records.length + " plotted attempts.");
+  svg.classList.add("solve-trend-svg");
+
+  const left = 12, right = 308, top = 14, bottom = 96;
+  const times = trend.records.filter((record) => !record.dnf)
+    .map((record) => record.ms + record.penaltyMs);
+  let low = times.length ? Math.min(...times) : 0;
+  let high = times.length ? Math.max(...times) : 1;
+  if (high - low < 500) {
+    low = Math.max(0, low - 250);
+    high += 250;
+  }
+  const xAt = (index) => trend.records.length === 1
+    ? (left + right) / 2
+    : left + index * (right - left) / (trend.records.length - 1);
+  const yAt = (value) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
+
+  for (const ratio of [0, 0.5, 1]) {
+    const y = top + ratio * (bottom - top);
+    const grid = document.createElementNS(namespace, "line");
+    grid.setAttribute("x1", String(left));
+    grid.setAttribute("x2", String(right));
+    grid.setAttribute("y1", String(y));
+    grid.setAttribute("y2", String(y));
+    grid.setAttribute("class", "solve-trend-grid");
+    svg.appendChild(grid);
+  }
+
+  let segment = [];
+  const flushSegment = () => {
+    if (segment.length > 1) {
+      const line = document.createElementNS(namespace, "polyline");
+      line.setAttribute("points", segment.map((point) => point.join(",")).join(" "));
+      line.setAttribute("class", "solve-trend-line");
+      svg.appendChild(line);
+    }
+    segment = [];
+  };
+
+  trend.records.forEach((record, index) => {
+    const x = xAt(index);
+    if (record.dnf) {
+      flushSegment();
+      const marker = document.createElementNS(namespace, "path");
+      const y = top + 4;
+      marker.setAttribute("d", `M ${x-3} ${y-3} L ${x+3} ${y+3} M ${x+3} ${y-3} L ${x-3} ${y+3}`);
+      marker.setAttribute("class", "solve-trend-dnf");
+      svg.appendChild(marker);
+      return;
+    }
+    const value = record.ms + record.penaltyMs;
+    const y = yAt(value);
+    segment.push([x, y]);
+    const dot = document.createElementNS(namespace, "circle");
+    dot.setAttribute("cx", String(x));
+    dot.setAttribute("cy", String(y));
+    dot.setAttribute("r", "3.2");
+    dot.setAttribute("class", "solve-trend-dot");
+    const title = document.createElementNS(namespace, "title");
+    title.textContent = new Date(record.date).toLocaleString() + " · " + formatTime(value);
+    dot.appendChild(title);
+    svg.appendChild(dot);
+  });
+  flushSegment();
+
+  const latest = trend.records[trend.records.length - 1];
+  const dateLabel = document.createElementNS(namespace, "text");
+  dateLabel.setAttribute("x", String(left));
+  dateLabel.setAttribute("y", "117");
+  dateLabel.setAttribute("class", "solve-trend-axis");
+  dateLabel.textContent = new Date(trend.records[0].date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  svg.appendChild(dateLabel);
+  const finalLabel = document.createElementNS(namespace, "text");
+  finalLabel.setAttribute("x", String(right));
+  finalLabel.setAttribute("y", "117");
+  finalLabel.setAttribute("text-anchor", "end");
+  finalLabel.setAttribute("class", "solve-trend-axis");
+  finalLabel.textContent = new Date(latest.date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  svg.appendChild(finalLabel);
+  host.appendChild(svg);
+
+  const best = trend.bestMs === null ? "—" : formatTime(trend.bestMs);
+  const average = trend.averageMs === null ? "—" : formatTime(trend.averageMs);
+  const shownText = range === "all" && trend.total > trend.records.length
+    ? `showing latest ${trend.records.length} of ${trend.total}`
+    : `${trend.records.length} shown`;
+  summary.textContent = `${shownText} · ${trend.dnfCount} DNF · best ${best} · avg ${average}`;
+}
+
+function downloadTextFile(filename, contents, mimeType) {
+  const blob = new Blob([contents], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportProgressBackup() {
+  try {
+    const backup = createProgressBackup(saved());
+    const date = new Date().toISOString().slice(0, 10);
+    downloadTextFile(`cubeverse-progress-${date}.json`, backup, "application/json;charset=utf-8");
+    toast("Progress backup exported.");
+  } catch (error) {
+    toast("Could not export progress: " + (error.message || "backup error."));
+  }
+}
+
+function exportSolveCsv() {
+  const solves = (Array.isArray(saved().solves) ? saved().solves : [])
+    .filter((solve) => solve && solve.puzzle === state.selected);
+  if (!solves.length) return toast("There are no solves to export for this puzzle yet.");
+  const rows = [
+    ["date", "puzzle", "time_ms", "penalty_ms", "inspection_ms", "dnf"],
+    ...solves.map((solve) => [
+      solve.date || "",
+      solve.puzzle || state.selected,
+      solve.dnf ? "" : String(solve.ms ?? ""),
+      String(solve.penaltyMs || 0),
+      String(solve.inspectionMs || 0),
+      solve.dnf ? "true" : "false",
+    ]),
+  ];
+  const csv = rows.map((row) => row.map((value) =>
+    '"' + String(value).replace(/"/g, '""') + '"'
+  ).join(",")).join("\r\n");
+  downloadTextFile(`cubeverse-${state.selected}-solves.csv`, csv, "text/csv;charset=utf-8");
+  toast("Solve history exported as CSV.");
+}
+
+async function importProgressBackup(file) {
+  if (!file) return;
+  try {
+    if (file.size > 5_000_000) throw new RangeError("This backup is too large to import (5 MB maximum).");
+    const imported = parseProgressBackup(await file.text());
+    const merged = mergeProgress(saved(), imported);
+    saveProgress(merged.progress);
+    toast(`Backup merged: +${merged.addedLessons} lessons, +${merged.addedSolves} solves.`);
+  } catch (error) {
+    toast("Could not import backup: " + (error.message || "invalid backup."));
+  }
+}
+
 function renderTimerStats() {
   const solves = (Array.isArray(saved().solves) ? saved().solves : [])
     .filter((solve) => solve && solve.puzzle === state.selected);
@@ -558,6 +650,7 @@ function renderTimerStats() {
   $("ao5-time").textContent = ao5.status === "ok" ? formatTime(ao5.milliseconds) : (ao5.status === "dnf" ? "DNF" : "—");
   $("ao12-time").textContent = ao12.status === "ok" ? formatTime(ao12.milliseconds) : (ao12.status === "dnf" ? "DNF" : "—");
   renderRecentSolves(solves);
+  renderSolveTrend(solves);
 }
 
 function renderRecentSolves(solves) {
@@ -1189,7 +1282,7 @@ async function makePlayer(puzzle, revision) {
         },
       );
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
@@ -1432,7 +1525,7 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
+      host.dataset.mouseTurnMode = "cubing.js-drag";
       $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
@@ -1681,7 +1774,7 @@ function renderMovePad(puzzle) {
         : ["megaminx", "kilominx", "gigaminx"].includes(puzzle.id)
           ? "R++ / R-- and D++ / D-- turn pentagonal layers; U / U' adjusts the top."
           : puzzle.id === "fto"
-            ? "Eight face axes · drag a facelet in the direction you want it to turn; buttons provide exact clockwise and inverse moves."
+            ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
             : "Four corner-turning axes · clockwise and inverse turns.";
       $("move-grid").innerHTML =
         '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
@@ -1719,7 +1812,7 @@ function renderMovePad(puzzle) {
               ? size + "×" + size + "×" + size + " · Outer turns, arbitrary inner slices and wide turns."
               : "3×3 SHAPE MOD · Outer, inner-slice and wide-layer turns.";
     let html = '<div class="cube-move-status tag">' + variantNote +
-      '<small>Drag tangentially across a sticker; the picked piece selects the layer and the drag direction selects the turn. Drag empty space or hold Shift to orbit. Scroll to zoom.</small></div>' +
+      '<small>Drag a sticker to turn its layer. Drag empty space or hold Shift while dragging to orbit. Scroll to zoom.</small></div>' +
       '<div class="move-pad-section"><div class="move-pad-section-title">Outer face turns</div>' +
       '<div class="cube-outer-moves">' + outerMoves.map((move) =>
         '<button class="move-key" data-move="' + move + '">' + move + '</button>'
@@ -2549,6 +2642,15 @@ function init() {
   $("undo-btn").addEventListener("click", undo);
   $("clear-history").addEventListener("click", resetCube);
   $("theme-toggle").addEventListener("click", changeTheme);
+  $("trend-range").addEventListener("change", renderProgress);
+  $("export-progress").addEventListener("click", exportProgressBackup);
+  $("export-solves-csv").addEventListener("click", exportSolveCsv);
+  $("import-progress").addEventListener("click", () => $("import-progress-file").click());
+  $("import-progress-file").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    await importProgressBackup(file);
+    event.target.value = "";
+  });
   $("timer-start").addEventListener("click", timerAction);
   $("timer-reset").addEventListener("click", resetTimer);
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
