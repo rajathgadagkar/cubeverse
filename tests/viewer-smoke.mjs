@@ -483,6 +483,7 @@ try {
         width: Math.round(canvas?.getBoundingClientRect().width ?? 0),
         height: Math.round(canvas?.getBoundingClientRect().height ?? 0),
         status: document.querySelector("#engine-tag")?.textContent ?? null,
+        ariaBusy: host.getAttribute("aria-busy"),
       };
     });
   };
@@ -918,6 +919,7 @@ try {
         model.puzzle !== size + "x" + size + "x" + size ||
         model.cubies !== expectedPieces ||
         model.stickers !== expectedStickers ||
+        model.ariaBusy !== "false" ||
         model.width < 200 || model.height < 200) {
       throw new Error(size + "×" + size + " failed its full catalogue load check: " + JSON.stringify(model));
     }

@@ -163,3 +163,14 @@ test("cubing.js turn and background gestures use one pointer bridge from initial
   assert.match(source, /host\.dataset\.mouseGestureTarget = "puzzle"/);
   assert.match(source, /cameraCoordinates = await player\.experimentalModel/);
 });
+
+test("renderer loading and failure states expose accessible busy status", async () => {
+  const app = await read("app.js");
+  const html = await read("index.html");
+  assert.match(app, /setAttribute\("aria-busy", "true"\)/);
+  assert.match(app, /viewer-loading-caption/);
+  assert.match(app, /setAttribute\("aria-busy", "false"\)/);
+  assert.match(app, /setAttribute\("aria-busy", String\(puzzle\.status/);
+  assert.match(html, /\.viewer-spinner/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+});

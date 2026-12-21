@@ -1100,6 +1100,7 @@ function showViewerError(puzzle, error, revision) {
   state.player = null;
   state.cubeRenderer = null;
   $("viewer-host").dataset.rendererReady = "false";
+  $("viewer-host").setAttribute("aria-busy", "false");
   $("engine-tag").textContent = "VIEWER UNAVAILABLE";
   $("engine-tag").classList.remove("live");
   const host = $("viewer-host");
@@ -1325,8 +1326,11 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
 
 async function makePlayer(puzzle, revision) {
   const host = $("viewer-host");
-  host.innerHTML = '<div class="viewer-empty"><div class="cube-icon">◈</div><h3>Loading ' +
-    puzzle.name + '</h3><p>Initialising the interactive 3D puzzle engine…</p></div>';
+  host.setAttribute("aria-busy", "true");
+  host.innerHTML = '<div class="viewer-empty viewer-loading" role="status" aria-live="polite">' +
+    '<span class="viewer-spinner" aria-hidden="true"></span><h3>Loading ' +
+    puzzle.name + '</h3><p>Preparing the model, controls and first rendered frame…</p>' +
+    '<span class="viewer-loading-caption">INITIALISING INTERACTIVE VIEW</span></div>';
   $("engine-tag").textContent = "LOADING ENGINE";
   $("engine-tag").classList.remove("live");
   updatePuzzleControls(false);
@@ -1382,6 +1386,7 @@ async function makePlayer(puzzle, revision) {
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = "cubing.js-press-bridge";
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● BABY FTO ENGINE READY";
@@ -1414,6 +1419,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● REDI CUBE ENGINE READY";
@@ -1445,6 +1451,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● CLOCK ENGINE READY";
@@ -1477,6 +1484,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SQUARE-1 ENGINE READY";
@@ -1509,6 +1517,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● EXPERIMENTAL GHOST ENGINE";
@@ -1534,6 +1543,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       state.cubeRenderer = renderer;
       state.player = null;
       $("engine-tag").textContent = "● SHAPE-MOD ENGINE READY";
@@ -1572,6 +1582,7 @@ async function makePlayer(puzzle, revision) {
       if (!output) return;
       host.dataset.rendererOutputKind = output.kind;
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       const isPreview = puzzle.status === "preview";
       $("engine-tag").textContent = isPreview ? "● 3D PREVIEW" :
         puzzle.engine === "mirror" ? "● MIRROR ENGINE READY" :
@@ -1618,6 +1629,7 @@ async function makePlayer(puzzle, revision) {
       player.controlPanel = "none";
       attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
       host.dataset.rendererReady = "true";
+      host.setAttribute("aria-busy", "false");
       host.dataset.renderer = "cubing.js";
       host.dataset.rendererOutputKind = renderResult.kind;
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
@@ -1687,6 +1699,7 @@ function selectPuzzle(id) {
   $("engine-tag").classList.toggle("live", false);
   $("viewer-host").replaceChildren();
   $("viewer-host").dataset.interactionMode = state.interactionMode;
+  $("viewer-host").setAttribute("aria-busy", String(puzzle.status === "ready" || puzzle.status === "preview"));
   delete $("viewer-host").dataset.rendererReady;
   delete $("viewer-host").dataset.renderer;
   delete $("viewer-host").dataset.puzzleId;
@@ -1702,7 +1715,7 @@ function selectPuzzle(id) {
   if (puzzle.status === "ready" || puzzle.status === "preview") {
     makePlayer(puzzle, revision);
   } else {
-    $("viewer-host").innerHTML = '<div class="viewer-empty"><div class="cube-icon">' + puzzle.glyph +
+    $("viewer-host").innerHTML = '<div class="viewer-empty" role="status"><div class="cube-icon">' + puzzle.glyph +
       '</div><h3>On the roadmap</h3><p>' + puzzle.name +
       ' is in the Cubeverse catalogue. Its geometry, legal turns, scramble generator and solver adapter are planned for a later phase.</p>' +
       '<span class="tag">ENGINE NOT YET AVAILABLE</span></div>';
