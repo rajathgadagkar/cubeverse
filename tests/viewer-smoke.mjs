@@ -1787,8 +1787,12 @@ try {
   for (const [id, expectedRenderer] of rendererSwitches) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     await page.waitForFunction(
-      () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
-        document.querySelector("#viewer-host")?.getAttribute("aria-busy") === "false",
+      () => {
+        const host = document.querySelector("#viewer-host");
+        return host?.dataset.rendererReady === "true" ||
+          Boolean(host?.querySelector(".viewer-error-detail")) ||
+          document.querySelector("#engine-tag")?.textContent?.includes("VIEWER UNAVAILABLE");
+      },
       null,
       { timeout: 45_000 },
     );
@@ -1800,7 +1804,13 @@ try {
       playerCount: host.querySelectorAll("twisty-player").length,
       canvasCount: host.querySelectorAll(":scope > canvas").length,
       renderer: host.dataset.renderer || host.dataset.engineVariant || host.dataset.puzzleId || "",
+      error: host.querySelector(".viewer-error-detail")?.textContent || "",
+      loading: host.querySelector(".viewer-loading h3")?.textContent || "",
+      selectedPuzzle: host.querySelector("twisty-player")?.puzzle || "",
     }));
+    if (lifecycleState.ready !== "true" || lifecycleState.busy !== "false") {
+      throw new Error("Puzzle renderer failed during lifecycle switch for " + id + ": " + JSON.stringify(lifecycleState));
+    }
     if (lifecycleState.directChildren !== 1 ||
         !["CANVAS", "TWISTY-PLAYER"].includes(lifecycleState.childTag) ||
         lifecycleState.ready !== "true" || lifecycleState.busy !== "false" ||
