@@ -4,6 +4,7 @@ import {
   dragRequestsInverse,
   hitTestTwistyTargets,
   orbitCameraFromDrag,
+  shouldOrbitOnDrag,
   zoomCameraFromWheel,
 } from "../viewer-input.js";
 
@@ -34,6 +35,14 @@ test("cubing.js raycast hit-testing distinguishes transparent/background rays", 
   );
   assert.equal(hitTestTwistyTargets(raycaster, [], {}, 15, 25,
     { left: 0, top: 0, width: 100, height: 100 }), null);
+});
+
+
+test("unconfirmed cubing.js drags orbit the camera instead of becoming inert turns", () => {
+  assert.equal(shouldOrbitOnDrag(false), true, "a confirmed background ray should orbit");
+  assert.equal(shouldOrbitOnDrag(null), true, "an unavailable hit-test should fall back to orbit");
+  assert.equal(shouldOrbitOnDrag(undefined), true, "a missing hit result should fall back to orbit");
+  assert.equal(shouldOrbitOnDrag(true), false, "a confirmed puzzle-surface drag must remain a turn gesture");
 });
 
 test("inverse drag direction is measured from the selected back-view pane", () => {
