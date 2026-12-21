@@ -833,6 +833,7 @@ export class Square1Renderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + 0.10;
     this.phi = 1.02;
     this.distance = this.initialDistance;
