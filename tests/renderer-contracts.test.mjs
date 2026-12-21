@@ -219,3 +219,26 @@ test("cubing.js camera controls provide touch pinch zoom and damped orbit inerti
   assert.match(input, /export function advanceOrbitWithInertia/);
   assert.match(input, /export function zoomCameraFromPinch/);
 });
+
+
+test("custom Three.js renderers share one bounded inertial orbit controller", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function createOrbitInertiaDriver/);
+  for (const path of [
+    "cube-engine.js",
+    "shape-mod-engine.js",
+    "ghost-cube-engine.js",
+    "square1-engine.js",
+    "clock-engine.js",
+    "redi-engine.js",
+  ]) {
+    const source = await read(path);
+    assert.match(source, /import \{ createOrbitInertiaDriver \} from "\.\/viewer-input\.js";/);
+    assert.match(source, /this\.orbitInertia = createOrbitInertiaDriver/);
+    assert.match(source, /this\.orbitInertia\?\.sample\(dx, dy, elapsedMs\)/);
+    assert.match(source, /this\.orbitInertia\?\.release\(\)/);
+    assert.match(source, /this\.orbitInertia\?\.stop\(\)/);
+    assert.match(source, /this\.orbitInertia\?\.dispose\(\)/);
+    assert.match(source, /mouseOrbitInertiaFrames/);
+  }
+});
