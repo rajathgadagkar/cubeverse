@@ -11,6 +11,7 @@ import {
   orbitVelocityFromDrag,
   advanceOrbitWithInertia,
   zoomCameraFromPinch,
+  createOrbitInertiaDriver,
 } from "../viewer-input.js";
 
 test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
@@ -145,4 +146,42 @@ test("camera inertia integration is effectively frame-rate independent", () => {
   assert.ok(Math.abs(single.camera.latitude - second.camera.latitude) < 1e-8);
   assert.ok(Math.abs(single.velocity.longitude - second.velocity.longitude) < 1e-8);
   assert.ok(Math.abs(single.velocity.latitude - second.velocity.latitude) < 1e-8);
+});
+
+
+test("shared inertia driver streams camera deltas and cancels its animation safely", () => {
+  const originalRequest = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  let nextId = 1;
+  const callbacks = new Map();
+  const deltas = [];
+  globalThis.requestAnimationFrame = (callback) => {
+    const id = nextId++;
+    callbacks.set(id, callback);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (id) => callbacks.delete(id);
+  try {
+    const driver = createOrbitInertiaDriver((delta) => deltas.push(delta), {
+      smoothing: 1,
+      threshold: 1,
+    });
+    driver.sample(18, 8, 16);
+    assert.equal(driver.release(), true);
+    assert.equal(callbacks.size, 1);
+    const [id, tick] = callbacks.entries().next().value;
+    callbacks.delete(id);
+    tick(performance.now() + 16);
+    assert.equal(deltas.length, 1);
+    assert.ok(deltas[0].longitude < 0);
+    assert.ok(deltas[0].latitude > 0);
+    assert.equal(callbacks.size, 1);
+    driver.stop();
+    assert.equal(callbacks.size, 0);
+    driver.dispose();
+    assert.equal(driver.release(), false);
+  } finally {
+    globalThis.requestAnimationFrame = originalRequest;
+    globalThis.cancelAnimationFrame = originalCancel;
+  }
 });
