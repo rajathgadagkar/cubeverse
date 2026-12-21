@@ -913,6 +913,7 @@ try {
   }
   console.log("3×3 visible cube test passed:", JSON.stringify(cube));
 
+  await page.locator("#reset-view").click();
   const topLayerDrag = await attemptTopLayerDrag();
   if (!topLayerDrag || topLayerDrag.moveAxis !== "y" || topLayerDrag.grid[1] !== 2) {
     throw new Error("Top-face mouse drag must select the top layer, not a neighbouring slice: " + JSON.stringify(topLayerDrag));
