@@ -158,9 +158,12 @@ try {
       const history = Number(await page.locator("#history-count").textContent());
       attempts.push({ fx, fy, ...preview, ...committed, after: history });
       if (history > before) {
+        const moveFace = committed.generated.replace(/^\d+/, "").charAt(0).toUpperCase();
+        const moveAxis = { R:"x", L:"x", U:"y", D:"y", F:"z", B:"z", M:"x", E:"y", S:"z" }[moveFace] || "";
         return {
           move: committed.generated,
           axis: committed.axis,
+          moveAxis,
           layer: committed.layer,
           alignment: committed.alignment,
           pickedGrid: preview.grid,
