@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, zoomCameraFromWheel } from "./viewer-input.js";
+import { dragRequestsInverse, hitTestTwistyTargets, orbitCameraFromDrag, shouldOrbitOnDrag, zoomCameraFromWheel } from "./viewer-input.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -428,7 +428,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     );
   };
 
-  const activateOrbitFromTurnPointer = (gesture) => {
+  const activateOrbitFromTurnPointer = (gesture, hitTestUnavailable = false) => {
     if (turnPointer !== gesture) return;
     turnPointer = null;
     orbitDrag = {
@@ -437,6 +437,13 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       y: gesture.lastY,
     };
     host.dataset.mouseGestureTarget = "background";
+    if (hitTestUnavailable) {
+      host.dataset.mouseOrbitFallback = "hit-test-unavailable";
+    } else {
+      delete host.dataset.mouseOrbitFallback;
+    }
+    // Replay the movement buffered while the asynchronous puzzle raycast was
+    // resolving. This prevents the first part of a background drag being lost.
     setOrbit(gesture.lastX - gesture.startX, gesture.lastY - gesture.startY);
   };
 
@@ -476,6 +483,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     orbitDrag = null;
     host.dataset.mouseGestureTarget = "resolving";
     host.dataset.mouseLastSurfaceHit = "unknown";
+    delete host.dataset.mouseOrbitFallback;
     player.setPointerCapture?.(event.pointerId);
 
     // Raycasting may need one async camera/module lookup on first use. Buffer
@@ -488,8 +496,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
         gesture.hitResolved = true;
         host.dataset.mouseLastSurfaceHit = surfaceHit === true
           ? "puzzle" : surfaceHit === false ? "background" : "unknown";
-        if (surfaceHit === false && gesture.moved) {
-          activateOrbitFromTurnPointer(gesture);
+        if (shouldOrbitOnDrag(surfaceHit) && gesture.moved) {
+          activateOrbitFromTurnPointer(gesture, surfaceHit === null);
         } else if (surfaceHit === true) {
           host.dataset.mouseGestureTarget = "puzzle";
         }
@@ -500,7 +508,13 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
         gesture.surfaceHit = null;
         host.dataset.mouseLastSurfaceHit = "unknown";
         host.dataset.puzzleHitTestError = error?.message || "Puzzle hit-test failed.";
-        host.dataset.mouseGestureTarget = "puzzle";
+        if (gesture.moved) {
+          activateOrbitFromTurnPointer(gesture, true);
+        } else {
+          // Keep clicks usable: cubing.js performs its own move raycast when
+          // the press is dispatched on pointer-up.
+          host.dataset.mouseGestureTarget = "puzzle";
+        }
       });
   };
 
@@ -529,8 +543,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
         host.dataset.nativeGesture = "drag";
       }
       event.preventDefault();
-      if (gesture.surfaceHit === false && gesture.moved) {
-        activateOrbitFromTurnPointer(gesture);
+      if (gesture.hitResolved && shouldOrbitOnDrag(gesture.surfaceHit) && gesture.moved) {
+        activateOrbitFromTurnPointer(gesture, gesture.surfaceHit === null);
       }
     }
   };
