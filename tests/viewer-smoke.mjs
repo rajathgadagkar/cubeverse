@@ -554,6 +554,7 @@ try {
   const verifyAutoBackgroundOrbit = async (stageLocator) => {
     await page.locator("#interaction-turn").click();
     const beforeOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const beforeInertiaFrames = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-inertia-frames") || 0);
     const beforeHistory = await page.locator("#history-count").textContent();
     const bounds = await stageLocator.boundingBox();
     if (!bounds || bounds.width < 100 || bounds.height < 100) return false;
@@ -565,9 +566,11 @@ try {
     await page.mouse.up();
     await page.waitForTimeout(100);
     const afterOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
+    const afterInertiaFrames = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-inertia-frames") || 0);
     const afterHistory = await page.locator("#history-count").textContent();
     const mode = await page.locator("#viewer-host").getAttribute("data-interaction-mode");
-    return afterOrbit > beforeOrbit && afterHistory === beforeHistory && mode === "turn";
+    return afterOrbit > beforeOrbit && afterInertiaFrames > beforeInertiaFrames &&
+      afterHistory === beforeHistory && mode === "turn";
   };
 
   const waitForLocalRenderer = async (id, timeout = 30_000) => {
