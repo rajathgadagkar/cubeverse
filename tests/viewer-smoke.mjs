@@ -371,14 +371,14 @@ try {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 26, y + 3, { steps: 4 });
-      const preview = await page.locator("#viewer-host").evaluate((host) => ({
+      const preview = await page.locator("#viewer-host").evaluate((host, historyCountBefore) => ({
         mode: host.dataset.mousePreviewMode || "",
         progress: Number(host.dataset.mousePreviewProgress || 0),
         move: host.dataset.mousePreviewMove || "",
         angle: Number(host.dataset.mousePreviewAngle || 0),
         historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
         historyCountBefore,
-      }));
+      }), historyCountBefore);
       await page.mouse.up();
       await page.waitForTimeout(350);
       const after = await readAlgorithm();
