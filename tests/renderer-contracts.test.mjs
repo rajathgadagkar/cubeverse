@@ -128,16 +128,31 @@ test("Cubing.js puzzle hits use its native legal-move control targets", async ()
   const source = await read("viewer-input.js");
   const app = await read("app.js");
   assert.match(source, /raycaster\.intersectObjects\(targets\)/);
+  assert.match(source, /dragProgressAlongTangent/);
   assert.match(app, /experimentalCurrentThreeJSPuzzleObject\(\)/);
   assert.match(app, /experimentalGetControlTargets\?\.\(\)/);
   assert.match(app, /three\.Raycaster/);
+});
+
+test("cubing.js polyhedral face drags preview and commit a legal PG3D turn", async () => {
+  const app = await read("app.js");
+  assert.match(app, /puzzleObject\.getClosestMoveToAxis\(intersection\.point/);
+  assert.match(app, /puzzleObject\.movingObj/);
+  assert.match(app, /movingObject\.quaternion\.setFromAxisAngle/);
+  assert.match(app, /dragProgressAlongTangent\(/);
+  assert.match(app, /player\.experimentalAddMove\(move\)/);
+  assert.match(app, /player\.jumpToEnd\(\)/);
+  assert.match(app, /restoreCubingDragPreview\(gesture\)/);
+  const smoke = await read("tests/viewer-smoke.mjs");
+  assert.match(smoke, /nativeDrag\.preview\?\.mode !== "live-cubing-pg3d"/);
+  assert.match(smoke, /babyMouse\.preview\?\.mode !== "live-cubing-pg3d"/);
 });
 
 test("Cubing.js face-press direction uses the selected front/back vantage", async () => {
   const source = await read("app.js");
   assert.match(source, /const vantage = vantageAt\(gesture\.startX, gesture\.startY\)/);
   assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
-  assert.match(source, /hitTestTwistyTargets\(/);
+  assert.match(source, /raycastTwistyTargets\(/);
   assert.match(source, /hitTestPuzzleSurface\(/);
   assert.match(source, /activateOrbitFromTurnPointer\(gesture(?:,\s*[^)]*)?\)/);
 });
