@@ -1352,6 +1352,10 @@ try {
         rendererOutputKind: host.dataset.rendererOutputKind,
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
+        diagnostics: {
+          movePressInput: await player.experimentalModel.twistySceneModel.movePressInput.get(),
+          dragInput: await player.experimentalModel.twistySceneModel.dragInput.get(),
+        },
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
@@ -1361,8 +1365,9 @@ try {
     });
     if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
-        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" ||
-        model.movePadButtons < 2) {
+        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-press-bridge" ||
+        model.movePadButtons < 2 || model.diagnostics?.movePressInput !== "none" ||
+        model.diagnostics?.dragInput !== "none") {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||

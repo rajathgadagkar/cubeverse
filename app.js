@@ -1188,7 +1188,7 @@ async function makePlayer(puzzle, revision) {
         },
       );
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-drag";
+      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
       host.dataset.rendererReady = "true";
       state.cubeRenderer = renderer;
       state.player = null;
@@ -1431,7 +1431,7 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-drag";
+      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
       $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
