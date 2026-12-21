@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { dragProgressAlongTangent, dragRequestsInverse, orbitCameraFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromWheel } from "./viewer-input.js";
+import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
@@ -286,6 +286,10 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   let orbitDrag = null;
   let turnPointer = null;
   let pendingNativeTurnSync = false;
+  let orbitVelocity = { longitude: 0, latitude: 0 };
+  let orbitInertiaFrame = 0;
+  const touchPointers = new Map();
+  let touchGesture = null;
   const vantages = Array.from(renderContext.vantages || []);
   const initialOrbit = renderContext.cameraCoordinates || {};
   const puzzleHitTestPromise = Promise.all([
@@ -303,6 +307,50 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   let latitude = Number.isFinite(initialOrbit.latitude) ? initialOrbit.latitude : 41.81;
   let cameraDistance = Number.isFinite(initialOrbit.distance) ? initialOrbit.distance : 6;
   player.style.touchAction = "none";
+
+  const stopOrbitInertia = () => {
+    if (orbitInertiaFrame) cancelAnimationFrame(orbitInertiaFrame);
+    orbitInertiaFrame = 0;
+    orbitVelocity = { longitude: 0, latitude: 0 };
+    delete host.dataset.mouseOrbitInertia;
+  };
+
+  const startOrbitInertia = () => {
+    if (!player.isConnected || orbitDrag || turnPointer || touchGesture ||
+        Math.hypot(orbitVelocity.longitude, orbitVelocity.latitude) < 18) {
+      orbitVelocity = { longitude: 0, latitude: 0 };
+      return;
+    }
+    if (orbitInertiaFrame) cancelAnimationFrame(orbitInertiaFrame);
+    let previousFrameAt = performance.now();
+    host.dataset.mouseOrbitInertia = "active";
+    const tick = (now) => {
+      orbitInertiaFrame = 0;
+      if (!player.isConnected || orbitDrag || turnPointer || touchGesture) {
+        stopOrbitInertia();
+        return;
+      }
+      const elapsed = Math.min(0.05, Math.max(0, (now - previousFrameAt) / 1000));
+      previousFrameAt = now;
+      const next = advanceOrbitWithInertia(
+        { longitude, latitude }, orbitVelocity, elapsed,
+      );
+      longitude = next.camera.longitude;
+      latitude = next.camera.latitude;
+      orbitVelocity = next.velocity;
+      player.cameraLongitude = longitude;
+      player.cameraLatitude = latitude;
+      host.dataset.mouseOrbitInertiaFrames = String(
+        Number(host.dataset.mouseOrbitInertiaFrames || 0) + 1,
+      );
+      if (Math.hypot(orbitVelocity.longitude, orbitVelocity.latitude) < 10) {
+        stopOrbitInertia();
+        return;
+      }
+      orbitInertiaFrame = requestAnimationFrame(tick);
+    };
+    orbitInertiaFrame = requestAnimationFrame(tick);
+  };
 
   const readNativeAlgorithm = async () =>
     (await player.experimentalGet.alg()).toString();
@@ -381,12 +429,17 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     return false;
   };
 
-  const setOrbit = (dx, dy) => {
+  const setOrbit = (dx, dy, elapsedMs = 0) => {
     const next = orbitCameraFromDrag({ longitude, latitude }, dx, dy);
     longitude = next.longitude;
     latitude = next.latitude;
     player.cameraLongitude = longitude;
     player.cameraLatitude = latitude;
+    if (elapsedMs > 0) {
+      orbitVelocity = orbitVelocityFromDrag(
+        orbitVelocity, dx, dy, elapsedMs,
+      );
+    }
     host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
   };
 
@@ -407,8 +460,14 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation?.();
+    stopOrbitInertia();
     turnPointer = null;
-    orbitDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    orbitDrag = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      lastAt: performance.now(),
+    };
     host.dataset.mouseGestureTarget = "background";
     player.setPointerCapture?.(event.pointerId);
   };
@@ -575,10 +634,12 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   const activateOrbitFromTurnPointer = (gesture, hitTestUnavailable = false) => {
     if (turnPointer !== gesture) return;
     turnPointer = null;
+    stopOrbitInertia();
     orbitDrag = {
       pointerId: gesture.pointerId,
       x: gesture.lastX,
       y: gesture.lastY,
+      lastAt: gesture.lastAt || performance.now(),
     };
     host.dataset.mouseGestureTarget = "background";
     if (hitTestUnavailable) {
@@ -588,7 +649,11 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     }
     // Replay the movement buffered while the asynchronous puzzle raycast was
     // resolving. This prevents the first part of a background drag being lost.
-    setOrbit(gesture.lastX - gesture.startX, gesture.lastY - gesture.startY);
+    setOrbit(
+      gesture.lastX - gesture.startX,
+      gesture.lastY - gesture.startY,
+      (gesture.lastAt || performance.now()) - gesture.startedAt,
+    );
   };
 
   const finishOrbit = (event) => {
@@ -597,10 +662,57 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     event.stopImmediatePropagation?.();
     orbitDrag = null;
     player.releasePointerCapture?.(event.pointerId);
+    startOrbitInertia();
+  };
+
+  const beginTouchPinch = (event) => {
+    const pointerIds = [...touchPointers.keys()].slice(0, 2);
+    if (pointerIds.length < 2) return false;
+    const first = touchPointers.get(pointerIds[0]);
+    const second = touchPointers.get(pointerIds[1]);
+    const centerX = (first.x + second.x) / 2;
+    const centerY = (first.y + second.y) / 2;
+    stopOrbitInertia();
+    if (turnPointer) restoreCubingDragPreview(turnPointer);
+    turnPointer = null;
+    orbitDrag = null;
+    pendingNativeTurnSync = false;
+    touchGesture = {
+      mode: "pinch",
+      pointerIds,
+      startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+      startCameraDistance: cameraDistance,
+      lastCenterX: centerX,
+      lastCenterY: centerY,
+      lastAt: performance.now(),
+    };
+    host.dataset.mouseGestureTarget = "touch-pinch";
+    host.dataset.touchGesture = "pinch";
+    for (const pointerId of pointerIds) {
+      try { player.setPointerCapture?.(pointerId); } catch { /* synthetic or already released pointer */ }
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    return true;
   };
 
   const onPointerDown = (event) => {
+    if (event.pointerType === "touch") {
+      touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchPointers.size >= 2) {
+        beginTouchPinch(event);
+        return;
+      }
+      if (touchGesture) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        return;
+      }
+    }
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    stopOrbitInertia();
     const forceOrbit = state.interactionMode === "orbit" || event.shiftKey ||
       event.button === 1 || event.button === 2;
     if (forceOrbit) {
@@ -618,6 +730,8 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       moved: false,
       surfaceHit: null,
       hitResolved: false,
+      startedAt: performance.now(),
+      lastAt: performance.now(),
       shiftKey: event.shiftKey,
       altKey: event.altKey,
       ctrlOrMetaKey: event.ctrlKey || event.metaKey,
@@ -666,15 +780,60 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   };
 
   const onPointerMove = (event) => {
+    if (event.pointerType === "touch" && touchPointers.has(event.pointerId)) {
+      touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchGesture?.mode === "pinch") {
+        const first = touchPointers.get(touchGesture.pointerIds[0]);
+        const second = touchPointers.get(touchGesture.pointerIds[1]);
+        if (first && second) {
+          const now = performance.now();
+          const centerX = (first.x + second.x) / 2;
+          const centerY = (first.y + second.y) / 2;
+          const span = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+          cameraDistance = zoomCameraFromPinch(
+            touchGesture.startCameraDistance, touchGesture.startDistance, span,
+          );
+          player.cameraDistance = cameraDistance;
+          host.dataset.touchZoomMoves = String(Number(host.dataset.touchZoomMoves || 0) + 1);
+          setOrbit(
+            centerX - touchGesture.lastCenterX,
+            centerY - touchGesture.lastCenterY,
+            now - touchGesture.lastAt,
+          );
+          touchGesture.lastCenterX = centerX;
+          touchGesture.lastCenterY = centerY;
+          touchGesture.lastAt = now;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        return;
+      }
+      if (touchGesture?.mode === "orbit" && touchGesture.pointerId === event.pointerId) {
+        const now = performance.now();
+        const dx = event.clientX - touchGesture.x;
+        const dy = event.clientY - touchGesture.y;
+        touchGesture.x = event.clientX;
+        touchGesture.y = event.clientY;
+        setOrbit(dx, dy, now - touchGesture.lastAt);
+        touchGesture.lastAt = now;
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        return;
+      }
+    }
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
+      const now = performance.now();
       const dx = event.clientX - orbitDrag.x;
       const dy = event.clientY - orbitDrag.y;
       orbitDrag.x = event.clientX;
       orbitDrag.y = event.clientY;
-      setOrbit(dx, dy);
+      setOrbit(dx, dy, now - orbitDrag.lastAt);
+      orbitDrag.lastAt = now;
       return;
     }
     if (turnPointer && turnPointer.pointerId === event.pointerId) {
@@ -699,6 +858,46 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   };
 
   const onPointerUp = async (event) => {
+    if (event.pointerType === "touch" && touchPointers.has(event.pointerId)) {
+      touchPointers.delete(event.pointerId);
+      if (touchGesture) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        try { player.releasePointerCapture?.(event.pointerId); } catch { /* pointer already released */ }
+        if (touchPointers.size >= 2) {
+          const pointerIds = [...touchPointers.keys()].slice(0, 2);
+          const first = touchPointers.get(pointerIds[0]);
+          const second = touchPointers.get(pointerIds[1]);
+          touchGesture = {
+            mode: "pinch",
+            pointerIds,
+            startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+            startCameraDistance: cameraDistance,
+            lastCenterX: (first.x + second.x) / 2,
+            lastCenterY: (first.y + second.y) / 2,
+            lastAt: performance.now(),
+          };
+          host.dataset.touchGesture = "pinch";
+        } else if (touchPointers.size === 1) {
+          const [pointerId, point] = [...touchPointers.entries()][0];
+          touchGesture = {
+            mode: "orbit",
+            pointerId,
+            x: point.x,
+            y: point.y,
+            lastAt: performance.now(),
+          };
+          orbitVelocity = { longitude: 0, latitude: 0 };
+          host.dataset.touchGesture = "orbit";
+        } else {
+          touchGesture = null;
+          delete host.dataset.touchGesture;
+          startOrbitInertia();
+        }
+        return;
+      }
+    }
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
       finishOrbit(event);
       return;
@@ -764,6 +963,31 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   player.addEventListener("pointermove", onPointerMove, true);
   player.addEventListener("pointerup", onPointerUp, true);
   const onPointerCancel = (event) => {
+    if (event.pointerType === "touch" && touchPointers.has(event.pointerId)) {
+      touchPointers.delete(event.pointerId);
+      if (touchGesture) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation?.();
+        try { player.releasePointerCapture?.(event.pointerId); } catch { /* pointer already released */ }
+        stopOrbitInertia();
+        if (touchPointers.size === 1) {
+          const [pointerId, point] = [...touchPointers.entries()][0];
+          touchGesture = {
+            mode: "orbit",
+            pointerId,
+            x: point.x,
+            y: point.y,
+            lastAt: performance.now(),
+          };
+          host.dataset.touchGesture = "orbit";
+        } else {
+          touchGesture = null;
+          delete host.dataset.touchGesture;
+        }
+        return;
+      }
+    }
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
       event.preventDefault();
       event.stopPropagation();
@@ -804,9 +1028,13 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
     player.removeEventListener("wheel", onWheel);
+    stopOrbitInertia();
     restoreCubingDragPreview(turnPointer);
     turnPointer = null;
     orbitDrag = null;
+    touchPointers.clear();
+    touchGesture = null;
+    delete host.dataset.touchGesture;
     pendingNativeTurnSync = false;
   };
 }
