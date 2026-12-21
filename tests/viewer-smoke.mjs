@@ -365,6 +365,7 @@ try {
     const attempts = [];
     for (const [fx, fy] of points) {
       const before = await readAlgorithm();
+      const historyCountBefore = Number(await page.locator("#history-count").textContent());
       const x = targetBounds.x + targetBounds.width * fx;
       const y = targetBounds.y + targetBounds.height * fy;
       await page.mouse.move(x, y);
@@ -376,6 +377,7 @@ try {
         move: host.dataset.mousePreviewMove || "",
         angle: Number(host.dataset.mousePreviewAngle || 0),
         historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+        historyCountBefore,
       }));
       await page.mouse.up();
       await page.waitForTimeout(350);
@@ -1357,6 +1359,7 @@ try {
     if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag" ||
         nativeDrag.preview?.mode !== "live-cubing-pg3d" ||
         nativeDrag.preview.progress < 0.08 ||
+        nativeDrag.preview.historyBeforeRelease !== nativeDrag.preview.historyCountBefore ||
         !nativeDrag.preview.move ||
         Math.abs(nativeDrag.preview.angle) < 0.02) {
       throw new Error(id + " native Turn mode did not preview and commit a live legal layer drag: " + JSON.stringify(nativeDrag));
@@ -1573,6 +1576,7 @@ try {
   if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag" ||
       babyMouse.preview?.mode !== "live-cubing-pg3d" ||
       babyMouse.preview.progress < 0.08 ||
+      babyMouse.preview.historyBeforeRelease !== babyMouse.preview.historyCountBefore ||
       !babyMouse.preview.move ||
       Math.abs(babyMouse.preview.angle) < 0.02) {
     throw new Error("Baby FTO native drag did not preview and commit a live legal turn: " + JSON.stringify(babyMouse));
@@ -1767,6 +1771,44 @@ try {
   }
   console.log("Phase 4 solve trend, JSON backup, safe merge import and CSV export tests passed.");
 
+  // Renderer lifecycle regression: quick family changes must not leave stale
+  // canvases or multiple puzzle hosts behind.
+  const rendererSwitches = [
+    ["3x", "cube"],
+    ["megaminx", "cubing.js"],
+    ["ghost", "ghost"],
+    ["square1", "square1"],
+    ["clock", "clock"],
+    ["redicube", "redi"],
+    ["babyfto", "babyfto"],
+    ["axis", "shape-mod"],
+    ["3x", "cube"],
+  ];
+  for (const [id, expectedRenderer] of rendererSwitches) {
+    await page.locator('[data-puzzle="' + id + '"]').click();
+    await page.waitForFunction(
+      () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
+        document.querySelector("#viewer-host")?.getAttribute("aria-busy") === "false",
+      null,
+      { timeout: 45_000 },
+    );
+    const lifecycleState = await page.locator("#viewer-host").evaluate((host) => ({
+      directChildren: host.children.length,
+      childTag: host.firstElementChild?.tagName ?? "",
+      ready: host.dataset.rendererReady,
+      busy: host.getAttribute("aria-busy"),
+      playerCount: host.querySelectorAll("twisty-player").length,
+      canvasCount: host.querySelectorAll(":scope > canvas").length,
+      renderer: host.dataset.renderer || host.dataset.engineVariant || host.dataset.puzzleId || "",
+    }));
+    if (lifecycleState.directChildren !== 1 ||
+        !["CANVAS", "TWISTY-PLAYER"].includes(lifecycleState.childTag) ||
+        lifecycleState.ready !== "true" || lifecycleState.busy !== "false" ||
+        lifecycleState.playerCount > 1 || lifecycleState.canvasCount > 1) {
+      throw new Error("Renderer switch left stale or duplicate viewer content for " + id + ": " + JSON.stringify(lifecycleState));
+    }
+    console.log("Renderer lifecycle switch passed:", id, expectedRenderer, JSON.stringify(lifecycleState));
+  }
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   console.log("All studio-family browser checks passed.");
 } finally {
