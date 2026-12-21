@@ -116,6 +116,7 @@ try {
     const canvas = page.locator('#viewer-host canvas[data-engine="three.js"], #viewer-host canvas[data-engine="three.js-shape-mod"]').first();
     await canvas.scrollIntoViewIfNeeded();
     const before = Number(await page.locator("#history-count").textContent());
+    const attempts = [];
     const fractions = [
       [0.25, 0.25], [0.5, 0.25], [0.75, 0.25],
       [0.25, 0.4], [0.4, 0.4], [0.5, 0.4], [0.6, 0.4], [0.75, 0.4],
@@ -126,7 +127,7 @@ try {
     for (const [fx, fy] of fractions) {
       await canvas.scrollIntoViewIfNeeded();
       const bounds = await canvas.boundingBox();
-      if (!bounds) return false;
+      if (!bounds) return { failed: true, reason: "no canvas bounds", attempts };
       const x = bounds.x + bounds.width * fx;
       const y = bounds.y + bounds.height * fy;
       await page.mouse.move(x, y);
@@ -136,31 +137,48 @@ try {
       const preview = await page.locator("#viewer-host").evaluate((host) => ({
         angle: Number(host.dataset.mousePreviewAngle || 0),
         token: host.dataset.mouseLastPreviewMove || "",
-        historyBeforeRelease: Number(document.querySelector("#history-count")?.textContent || 0),
+        picked: host.dataset.mouseLastPointerPick || "",
+        axis: host.dataset.mouseLastSelectedAxis || "",
+        layer: host.dataset.mouseLastSelectedLayer || "",
+        alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+        normalAlignment: Number(host.dataset.mouseLastNormalAlignment || 0),
+        dot: Number(host.dataset.mouseLastDragDot || 0),
+        grid: host.dataset.mouseLastPickedGrid || "",
+        normal: host.dataset.mouseLastPickedNormal || "",
       }));
       await page.mouse.up();
       await page.waitForTimeout(210);
-      if (Number(await page.locator("#history-count").textContent()) > before) {
-        const result = await page.locator("#viewer-host").evaluate((host) => {
-          const move = host.dataset.mouseLastGeneratedMove || "";
-          const face = move.replace(/^\d+/, "").charAt(0).toUpperCase();
-          const moveAxis = { R:"x", L:"x", M:"x", U:"y", D:"y", E:"y", F:"z", B:"z", S:"z" }[face] || "";
-          return {
-            move,
-            axis: host.dataset.mouseLastSelectedAxis || "",
-            layer: host.dataset.mouseLastSelectedLayer || "",
-            dragDot: Number(host.dataset.mouseLastDragDot || 0),
-            moveAxis,
-            pickedGrid: host.dataset.mouseLastPickedGrid || "",
-            pickedNormal: host.dataset.mouseLastPickedNormal || "",
-          };
-        });
-        return { ...result, previewAngle: preview.angle, previewMove: preview.token,
-          historyBeforeRelease: preview.historyBeforeRelease, historyBefore: before, fx, fy };
+      const committed = await page.locator("#viewer-host").evaluate((host) => ({
+        generated: host.dataset.mouseLastGeneratedMove || "",
+        axis: host.dataset.mouseLastSelectedAxis || "",
+        layer: host.dataset.mouseLastSelectedLayer || "",
+        alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+        dot: Number(host.dataset.mouseLastDragDot || 0),
+      }));
+      const history = Number(await page.locator("#history-count").textContent());
+      attempts.push({ fx, fy, ...preview, ...committed, after: history });
+      if (history > before) {
+        const moveFace = committed.generated.replace(/^\d+/, "").charAt(0).toUpperCase();
+        const moveAxis = { R:"x", L:"x", U:"y", D:"y", F:"z", B:"z", M:"x", E:"y", S:"z" }[moveFace] || "";
+        return {
+          move: committed.generated,
+          axis: committed.axis,
+          moveAxis,
+          layer: committed.layer,
+          alignment: committed.alignment,
+          pickedGrid: preview.grid,
+          pickedNormal: preview.normal,
+          previewAngle: preview.angle,
+          previewMove: preview.token,
+          historyBeforeRelease: before,
+          historyBefore: before,
+          fx, fy,
+          attempts,
+        };
       }
       await page.locator("#reset-view").click();
     }
-    return false;
+    return { failed: true, attempts };
   };
 
   const attemptTopLayerDrag = async () => {
@@ -324,13 +342,67 @@ try {
     return false;
   };
 
+  const attemptGhostSideDrag = async () => {
+    const canvas = page.locator('#viewer-host canvas[data-engine="three.js-ghost-cube"]').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const points = [
+      [0.24, 0.32], [0.34, 0.24], [0.50, 0.22], [0.66, 0.24], [0.76, 0.34],
+      [0.24, 0.50], [0.76, 0.50], [0.24, 0.66], [0.34, 0.76], [0.50, 0.78],
+      [0.66, 0.76], [0.76, 0.66], [0.36, 0.40], [0.64, 0.40], [0.36, 0.60], [0.64, 0.60],
+    ];
+    const vectors = [[32, 3], [-32, 3], [3, 32], [3, -32]];
+    for (const [fx, fy] of points) {
+      const bounds = await canvas.boundingBox();
+      if (!bounds) return false;
+      const x = bounds.x + bounds.width * fx;
+      const y = bounds.y + bounds.height * fy;
+      for (const [dx, dy] of vectors) {
+        const before = Number(await page.locator("#history-count").textContent());
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 4 });
+        await page.waitForTimeout(45);
+        const preview = await page.locator("#viewer-host").evaluate((host) => ({
+          progress: Number(host.dataset.mousePreviewProgress || 0),
+          token: host.dataset.mouseLastPreviewMove || "",
+          angle: Number(host.dataset.mousePreviewAngle || 0),
+        }));
+        await page.mouse.up();
+        await page.waitForTimeout(210);
+        const result = await page.locator("#viewer-host").evaluate((host) => ({
+          action: host.dataset.mouseLastDragAction || "",
+          picked: host.dataset.mouseLastPointerPick === "picked",
+          token: host.dataset.mouseLastGeneratedMove || "",
+          axis: host.dataset.mouseLastSelectedAxis || "",
+          layer: Number(host.dataset.mouseLastSelectedLayer),
+          alignment: Number(host.dataset.mouseLastDragAlignment || 0),
+        }));
+        const after = Number(await page.locator("#history-count").textContent());
+        if (after > before && result.action === "side") {
+          return { ...result, previewProgress: preview.progress,
+            previewMove: preview.token, previewAngle: preview.angle,
+            historyBeforeRelease: before, fx, fy, dx, dy };
+        }
+        if (after > before) {
+          await page.locator("#undo-btn").click();
+          await page.waitForFunction((count) =>
+            Number(document.querySelector("#history-count")?.textContent || 0) === count,
+            before,
+            { timeout: 5_000 },
+          );
+        }
+      }
+    }
+    return false;
+  };
+
   const attemptPolyhedralStickerDrag = async () => {
     await page.locator("#interaction-turn").click();
     const player = page.locator("#viewer-host twisty-player");
     await player.scrollIntoViewIfNeeded();
     const bounds = await player.boundingBox();
     if (!bounds) return false;
-    const playerDiagnostics = await player.evaluate(async (element) => {
+    const diagnostics = await player.evaluate(async (element) => {
       const vantages = Array.from(await element.experimentalCurrentVantages());
       const vantageBounds = vantages.map((vantage) => {
         const rect = vantage.getBoundingClientRect();
@@ -341,7 +413,7 @@ try {
         : [];
       const canvasBounds = canvases.map((canvas) => {
         const rect = canvas.getBoundingClientRect();
-        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, pixels: [canvas.width, canvas.height] };
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
       });
       return {
         vantageBounds,
@@ -350,66 +422,50 @@ try {
         dragInput: await element.experimentalModel.twistySceneModel.dragInput.get(),
       };
     });
-    const vantageBounds = playerDiagnostics.vantageBounds;
-    const canvasBounds = playerDiagnostics.canvasBounds;
-    const targetBounds = canvasBounds.find((rect) => rect.width > 200 && rect.height > 100) ||
-      vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
+    const targetBounds = diagnostics.canvasBounds.find((rect) => rect.width > 200 && rect.height > 100) ||
+      diagnostics.vantageBounds.find((rect) => rect.width > 200 && rect.height > 100) || bounds;
     const points = [
       [0.50, 0.42], [0.43, 0.40], [0.57, 0.40],
       [0.40, 0.50], [0.60, 0.50], [0.50, 0.58],
       [0.30, 0.32], [0.70, 0.32], [0.30, 0.68], [0.70, 0.68],
     ];
+    const vectors = [[28, 2], [-28, 2], [2, 28], [2, -28]];
     const readAlgorithm = async () => player.evaluate(async (element) =>
       (await element.experimentalGet.alg()).toString()
     );
     const attempts = [];
     for (const [fx, fy] of points) {
-      const beforeClick = await readAlgorithm();
-      const clickX = targetBounds.x + targetBounds.width * fx;
-      const clickY = targetBounds.y + targetBounds.height * fy;
-      await page.mouse.click(clickX, clickY);
-      await page.waitForTimeout(250);
-      const afterClick = await readAlgorithm();
-      if (afterClick !== beforeClick) {
-        return {
-          changed: true,
-          gesture: "click",
-          before: beforeClick,
-          after: afterClick,
-          x: Math.round(fx * 100),
-          y: Math.round(fy * 100),
-          playerDiagnostics,
-        };
-      }
-      const before = await readAlgorithm();
-      const x = targetBounds.x + targetBounds.width * fx;
-      const y = targetBounds.y + targetBounds.height * fy;
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x + 26, y + 3, { steps: 4 });
-      await page.mouse.up();
-      await page.waitForTimeout(350);
-      const after = await readAlgorithm();
-      attempts.push({ x: Math.round(x), y: Math.round(y), before, after });
-      if (after !== before) {
-        return {
-          changed: true,
-          before,
-          after,
-          x: Math.round(fx * 100),
-          y: Math.round(fy * 100),
-          targetBounds,
-          vantageBounds,
-        };
+      for (const [dx, dy] of vectors) {
+        const before = await readAlgorithm();
+        const x = targetBounds.x + targetBounds.width * fx;
+        const y = targetBounds.y + targetBounds.height * fy;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(350);
+        const after = await readAlgorithm();
+        attempts.push({ fx, fy, dx, dy, before, after });
+        if (after !== before) {
+          return {
+            changed: true,
+            gesture: "drag",
+            before,
+            after,
+            x: Math.round(fx * 100),
+            y: Math.round(fy * 100),
+            dx,
+            dy,
+            diagnostics,
+          };
+        }
       }
     }
     return {
       changed: false,
       playerBounds: bounds,
       targetBounds,
-      playerDiagnostics,
-      vantageBounds,
-      canvasBounds,
+      diagnostics,
       attempts,
       pointerEvents: await page.evaluate(() => window.__cubeversePointerDebug?.slice(-30) || []),
     };
@@ -1008,10 +1064,23 @@ try {
     if (!shapeDrag || shapeDrag.axis !== shapeDrag.moveAxis || Number(shapeDrag.alignment) < 0.2) {
       throw new Error(id + " sticker drag did not follow the best-aligned mechanism layer: " + JSON.stringify(shapeDrag));
     }
+    const solveState = await page.locator("#viewer-host").evaluate((host) => ({
+      rendererReady: host.dataset.rendererReady || "",
+      puzzle: host.dataset.puzzleId || "",
+      engine: document.querySelector("#engine-tag")?.textContent || "",
+      historyCount: document.querySelector("#history-count")?.textContent || "",
+      solveDisabled: document.querySelector("#solve-btn")?.disabled ?? true,
+      resetDisabled: document.querySelector("#reset-btn")?.disabled ?? true,
+      moveLog: document.querySelector("#move-log")?.textContent || "",
+    }));
+    if (solveState.solveDisabled) {
+      throw new Error(id + " mouse turn updated the renderer but did not enable Solve: " +
+        JSON.stringify({ shapeDrag, solveState }));
+    }
     await page.locator("#solve-btn").click();
     await page.waitForTimeout(250);
     if (!(await page.locator("#move-log").textContent()).includes("Inverse:")) {
-      throw new Error(id + " mouse turn could not be reversed.");
+      throw new Error(id + " mouse turn could not be reversed: " + JSON.stringify({ shapeDrag, solveState }));
     }
     await page.locator("#reset-btn").click();
     console.log("Shape-mod geometry, move-engine and mouse-turn test passed:", JSON.stringify(model));
@@ -1070,6 +1139,28 @@ try {
   }
 
   await page.locator("#reset-btn").click();
+  await page.locator("#alg-input").fill("U45' E30' D90'");
+  await page.locator("#apply-alg").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.ghostAligned === "true",
+    null,
+    { timeout: 8_000 },
+  );
+  const ghostSideDrag = await attemptGhostSideDrag();
+  if (!ghostSideDrag || !ghostSideDrag.picked || ghostSideDrag.action !== "side" ||
+      !/^(R|L|F|B|M|S)'?$/.test(ghostSideDrag.token) ||
+      ghostSideDrag.previewProgress < 0.2 || ghostSideDrag.previewMove !== ghostSideDrag.token ||
+      ghostSideDrag.historyBeforeRelease !== 3 || ghostSideDrag.previewAngle === 0) {
+    throw new Error("An aligned Ghost Cube side sticker drag must preview and commit its intended side/slice turn: " +
+      JSON.stringify(ghostSideDrag));
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.ghostOffsets === "U:45,E:30,D:90",
+    null,
+    { timeout: 8_000 },
+  );
+  await page.locator("#reset-btn").click();
   await page.locator("#scramble-btn").click();
   await page.waitForFunction(
     () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
@@ -1107,7 +1198,7 @@ try {
     { timeout: 8_000 },
   );
   await page.locator("#reset-btn").click();
-  console.log("Ghost Cube live drag preview, queued offset validation, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify({ ghost, ghostDrag }));
+  console.log("Ghost Cube live layer and side drags, queued offset validation, alignment gate, scramble and inverse-solve tests passed:", JSON.stringify({ ghost, ghostDrag, ghostSideDrag }));
 
     // Square-1: sixteen sector pieces, legal 30-degree turns and a gated slash.
   const square1 = await waitForSquare1Renderer();
@@ -1261,6 +1352,10 @@ try {
         rendererOutputKind: host.dataset.rendererOutputKind,
         viewerControlPanel: host.dataset.viewerControlPanel,
         mouseTurnMode: host.dataset.mouseTurnMode,
+        diagnostics: {
+          movePressInput: await player.experimentalModel.twistySceneModel.movePressInput.get(),
+          dragInput: await player.experimentalModel.twistySceneModel.dragInput.get(),
+        },
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
@@ -1270,8 +1365,9 @@ try {
     });
     if (!["canvas", "screenshot"].includes(model.rendererOutputKind) ||
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
-        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-drag" ||
-        model.movePadButtons < 2) {
+        model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-press-bridge" ||
+        model.movePadButtons < 2 || model.diagnostics?.movePressInput !== "none" ||
+        model.diagnostics?.dragInput !== "none") {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
     if (model.screenshotLength < 2_000 ||
@@ -1464,7 +1560,7 @@ try {
       babyFto.corners !== 6 || babyFto.faceCentres !== 8 ||
       !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
       babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
-      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-drag" ||
+      babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-press-bridge" ||
       (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
@@ -1479,7 +1575,7 @@ try {
   }
 
   const babyMouse = await attemptPolyhedralStickerDrag();
-  if (!babyMouse || !babyMouse.changed) {
+  if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag") {
     throw new Error("Baby FTO native pointer drag/click did not add a move: " + JSON.stringify(babyMouse));
   }
   await page.waitForFunction(() =>

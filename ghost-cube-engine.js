@@ -1,6 +1,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
 import { parseCubeMove } from "./cube-notation.js";
 import { buildGhostCubeGeometry, getGhostCubeInitialOffsets } from "./ghost-cube-geometry.js";
+import { resolveCubeLayerDragToken } from "./turn-input.js";
 
 const FACE_TURN_RE = /^([RLFBMS])([2']?)$/;
 const LAYER_TURN_RE = /^(U45|E30|E60|D90)([']?)$/;
@@ -513,21 +514,69 @@ export class GhostCubeRenderer {
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
     const dragWorld = right.multiplyScalar(deltaX).addScaledVector(up, -deltaY);
-    dragWorld.y = 0;
+
+    // Once the mechanism layers share a cut frame, a drag on a side sticker
+    // must turn that side/slice. Previously every drag collapsed into U45/E30/
+    // D90, leaving the unlocked R/L/F/B/M/S turns inaccessible to the mouse.
+    if (this.isAligned()) {
+      const commonAngle = normalizeDegrees(this.layerAngles.U) * Math.PI / 180;
+      const sideAxes = [
+        new THREE.Vector3(Math.cos(commonAngle), 0, -Math.sin(commonAngle)),
+        new THREE.Vector3(Math.sin(commonAngle), 0, Math.cos(commonAngle)),
+      ];
+      const normalScores = sideAxes.map((axis) => Math.abs(pick.normal.dot(axis)));
+      const sideAxisIndex = normalScores[0] >= normalScores[1] ? 0 : 1;
+      const sideAlignment = normalScores[sideAxisIndex];
+      const verticalAlignment = Math.abs(pick.normal.y);
+      const isSideSticker = sideAlignment >= 0.55 && sideAlignment > verticalAlignment * 1.15;
+
+      if (isSideSticker) {
+        const axis = sideAxes[sideAxisIndex];
+        const projectedDrag = dragWorld.clone().addScaledVector(axis, -dragWorld.dot(axis));
+        const radial = pick.point.clone().addScaledVector(axis, -pick.point.dot(axis));
+        const tangent = axis.clone().cross(radial);
+        if (projectedDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
+        tangent.normalize();
+        const tangentialDistance = projectedDrag.dot(tangent);
+        if (Math.abs(tangentialDistance) < 12) return null;
+
+        const piece = this.pieces[pick.pieceIndex];
+        if (!piece) return null;
+        const axisIndex = sideAxisIndex === 0 ? 0 : 2;
+        const coordinate = piece.grid[axisIndex] - 1;
+        const token = resolveCubeLayerDragToken(axisIndex, coordinate, tangentialDistance);
+        if (!token) return null;
+        this.host.dataset.mouseLastDragAction = "side";
+        this.host.dataset.mouseLastSelectedAxis = axisIndex === 0 ? "x" : "z";
+        this.host.dataset.mouseLastSelectedLayer = String(coordinate);
+        this.host.dataset.mouseLastDragAlignment = Math.abs(
+          projectedDrag.clone().normalize().dot(tangent),
+        ).toFixed(3);
+        this.host.dataset.mouseLastDragDot = tangentialDistance.toFixed(4);
+        return { token, tangentialDistance, kind: "side" };
+      }
+    }
+
+    // A top/bottom sticker (or any sticker before alignment) controls its
+    // horizontal U/E/D layer. Resolve the tangent around the vertical axis.
+    const layerDrag = dragWorld.clone();
+    layerDrag.y = 0;
     const radial = pick.point.clone();
     radial.y = 0;
     const tangent = new THREE.Vector3(0, 1, 0).cross(radial).normalize();
-    if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
-    const tangentialDistance = dragWorld.dot(tangent);
+    if (layerDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
+    const tangentialDistance = layerDrag.dot(tangent);
     if (Math.abs(tangentialDistance) < 12) return null;
     const layer = pick.layer === 2 ? "U45" : pick.layer === 1 ? "E30" : "D90";
     const token = tangentialDistance < 0 ? layer + "'" : layer;
-    this.host.dataset.mouseLastPickedLayer = String(pick.layer);
+    this.host.dataset.mouseLastDragAction = "layer";
+    this.host.dataset.mouseLastSelectedAxis = "y";
+    this.host.dataset.mouseLastSelectedLayer = String(pick.layer - 1);
     this.host.dataset.mouseLastDragAlignment = Math.abs(
-      dragWorld.clone().normalize().dot(tangent),
+      layerDrag.clone().normalize().dot(tangent),
     ).toFixed(3);
     this.host.dataset.mouseLastDragDot = tangentialDistance.toFixed(4);
-    return { token, tangentialDistance };
+    return { token, tangentialDistance, kind: "layer" };
   }
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
@@ -750,7 +799,8 @@ export class GhostCubeRenderer {
     for (const key of [
       "rendererReady", "renderer", "engineVariant", "ghostPieceCount",
       "ghostVolume", "ghostGeometry", "ghostAligned", "ghostOffsets",
-      "ghostLegalSideTurns", "mouseTurnMode",
+      "ghostLegalSideTurns", "mouseTurnMode", "mouseLastDragAction",
+      "mouseLastSelectedAxis", "mouseLastSelectedLayer",
     ]) delete this.host.dataset[key];
     this.dragState = null;
     this.pointerPreview = null;

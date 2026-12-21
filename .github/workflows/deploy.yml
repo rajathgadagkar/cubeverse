@@ -28,6 +28,7 @@ jobs:
           node --check algorithm-analysis.js
           node --check session.js
           node --check cube-notation.js
+          node --check turn-input.js
           node --check cube-engine.js
           node --check shape-mod-geometry.js
           node --check shape-mod-engine.js
@@ -43,19 +44,21 @@ jobs:
           node --check baby-fto-engine.js
           node --check tests/viewer-smoke.mjs
           node --check tests/renderer-contracts.test.mjs
-          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/renderer-contracts.test.mjs
+          node --check tests/turn-input.test.mjs
+          node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/turn-input.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/renderer-contracts.test.mjs
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Prepare static site
         run: |
           mkdir -p dist
-          cp index.html app.js algorithm-analysis.js session.js cube-engine.js cube-notation.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js algorithm-trainer.js dist/
+          cp index.html app.js algorithm-analysis.js session.js cube-engine.js cube-notation.js turn-input.js shape-mod-geometry.js shape-mod-engine.js baby-fto-state.js baby-fto-engine.js redi-state.js redi-engine.js clock-state.js clock-engine.js square1-state.js square1-engine.js ghost-cube-geometry.js ghost-cube-engine.js algorithm-trainer.js dist/
           touch dist/.nojekyll
           test -s dist/index.html
           test -s dist/app.js
           test -s dist/session.js
           test -s dist/cube-engine.js
           test -s dist/cube-notation.js
+          test -s dist/turn-input.js
           test -s dist/shape-mod-geometry.js
           test -s dist/shape-mod-engine.js
           test -s dist/ghost-cube-geometry.js

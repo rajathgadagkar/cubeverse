@@ -1,6 +1,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
 import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
 import { buildShapeModGeometry } from "./shape-mod-geometry.js";
+import { resolveCubeLayerDragToken } from "./turn-input.js";
 
 function polygonGeometry(vertices, centroid, normal = null, offset = 0, inset = 0.9) {
   const points = [];
@@ -364,6 +365,7 @@ export class ShapeModRenderer {
     const worldDrag = rightWorld.multiplyScalar(deltaX).addScaledVector(upWorld, -deltaY);
     const origin = this.root.worldToLocal(new THREE.Vector3(0, 0, 0));
     const dragLocal = this.root.worldToLocal(worldDrag.clone()).sub(origin);
+
     const candidates = this.basis.map((axis, index) => {
       const projectedDrag = dragLocal.clone().addScaledVector(axis, -dragLocal.dot(axis));
       const radial = pick.point.clone().addScaledVector(axis, -pick.point.dot(axis));
@@ -375,40 +377,42 @@ export class ShapeModRenderer {
           ? localRight : localUp;
       }
       if (projectedDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) {
-        return { index, alignment: 0, signedDot: 0, projectedDrag, tangent };
+        return { index, alignment: 0, normalAlignment: 0, score: 0, signedDot: 0 };
       }
       projectedDrag.normalize();
       tangent.normalize();
       const signedDot = projectedDrag.dot(tangent);
-      return { index, alignment: Math.abs(signedDot), signedDot };
-    }).sort((a, b) => b.alignment - a.alignment);
-    const axisMatch = candidates[0];
-    if (!axisMatch || axisMatch.alignment < 0.2) return null;
+      const alignment = Math.abs(signedDot);
+      // The picked sticker disambiguates cut axes that look similar in screen
+      // projection, especially on the diagonal Axis and Fisher frames.
+      const normalAlignment = Math.abs(pick.normal.dot(axis));
+      return { index, alignment, normalAlignment, signedDot };
+    }).filter((candidate) => candidate.alignment >= 0.2);
+    const strongestAlignment = Math.max(0, ...candidates.map((candidate) => candidate.alignment));
+    // Tangent alignment remains the primary signal. Use the picked sticker
+    // normal only to break near-ties, so a weakly aligned axis cannot win over
+    // the drag direction and then fail the turn-commit threshold.
+    const axisMatch = candidates
+      .filter((candidate) => candidate.alignment >= strongestAlignment - 0.015)
+      .sort((a, b) => b.normalAlignment - a.normalAlignment || b.alignment - a.alignment)[0];
+    if (!axisMatch) return null;
 
     const axisIndex = axisMatch.index;
-    const turnAxis = this.basis[axisIndex];
     const coordinate = Math.round(piece.gridPosition.getComponent(axisIndex));
-    const side = coordinate === 0
-      ? (pick.normal.dot(turnAxis) >= 0 ? 1 : -1)
-      : Math.sign(coordinate);
-    const face = coordinate === 0
-      ? ["M", "E", "S"][axisIndex]
-      : side > 0 ? ["R", "U", "F"][axisIndex] : ["L", "D", "B"][axisIndex];
-    const depth = coordinate === 0 ? 2 : 1;
-    const prime = (axisMatch.signedDot > 0) === (side > 0);
-    const token = face + (prime ? "'" : "");
+    const token = resolveCubeLayerDragToken(axisIndex, coordinate, axisMatch.signedDot);
+    if (!token) return null;
     this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][axisIndex];
     this.host.dataset.mouseLastSelectedLayer = String(coordinate);
     this.host.dataset.mouseLastDragAlignment = axisMatch.alignment.toFixed(3);
+    this.host.dataset.mouseLastNormalAlignment = axisMatch.normalAlignment.toFixed(3);
     this.host.dataset.mouseLastDragDot = axisMatch.signedDot.toFixed(4);
     return { token, axisIndex, coordinate, signedDot: axisMatch.signedDot, alignment: axisMatch.alignment };
   }
 
-  moveTokenFromDrag(pick, deltaX, deltaY) {
-    return this.dragProjection(pick, deltaX, deltaY)?.token || null;
-  }
-
   restorePointerPreview(drag) {
+    // A pointer preview is a temporary visual pose, never a committed state.
+    // Restore all pieces to their exact pointer-down transforms before trying
+    // another candidate axis, accepting a final turn, or cancelling the drag.
     if (drag?.startTransforms) {
       for (const start of drag.startTransforms) {
         start.piece.group.position.copy(start.position);
@@ -622,6 +626,7 @@ export class ShapeModRenderer {
     delete this.host.dataset.mouseLastSelectedAxis;
     delete this.host.dataset.mouseLastSelectedLayer;
     delete this.host.dataset.mouseLastDragAlignment;
+    delete this.host.dataset.mouseLastNormalAlignment;
     delete this.host.dataset.mouseLastPickedGrid;
     delete this.host.dataset.mouseLastPickedNormal;
     delete this.host.dataset.mouseLastGeneratedMove;
