@@ -443,6 +443,25 @@ try {
     return after > before && mode === "orbit";
   };
 
+  const verifyWheelZoom = async (playerLocator) => {
+    const before = await playerLocator.evaluate(async (player) =>
+      (await player.experimentalModel.twistySceneModel.orbitCoordinates.get()).distance
+    );
+    const bounds = await playerLocator.boundingBox();
+    if (!bounds) return false;
+    await page.mouse.move(bounds.x + bounds.width * 0.5, bounds.y + bounds.height * 0.5);
+    await page.mouse.wheel(0, -180);
+    await page.waitForFunction(async (previous) => {
+      const player = document.querySelector("#viewer-host twisty-player");
+      const distance = (await player?.experimentalModel.twistySceneModel.orbitCoordinates.get())?.distance;
+      return Number.isFinite(distance) && distance < previous - 0.01;
+    }, before, { timeout: 5_000 });
+    const after = await playerLocator.evaluate(async (player) =>
+      (await player.experimentalModel.twistySceneModel.orbitCoordinates.get()).distance
+    );
+    return after < before;
+  };
+
   const verifyAutoBackgroundOrbit = async (stageLocator) => {
     await page.locator("#interaction-turn").click();
     const beforeOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
@@ -1309,6 +1328,9 @@ try {
     if (!await verifyAutoBackgroundOrbit(page.locator("#viewer-host twisty-player"))) {
       throw new Error(id + " transparent-stage drag did not orbit in default Turn mode.");
     }
+    if (!await verifyWheelZoom(page.locator("#viewer-host twisty-player"))) {
+      throw new Error(id + " wheel input did not zoom the polyhedral camera.");
+    }
     const nativeDrag = await attemptPolyhedralStickerDrag();
     if (!nativeDrag || !nativeDrag.changed || nativeDrag.gesture !== "drag") {
       throw new Error(id + " native Turn mode did not register a move on sticker drag: " + JSON.stringify(nativeDrag));
@@ -1517,6 +1539,9 @@ try {
 
   if (!await verifyAutoBackgroundOrbit(page.locator("#viewer-host twisty-player"))) {
     throw new Error("Baby FTO transparent-stage drag did not orbit in Turn mode.");
+  }
+  if (!await verifyWheelZoom(page.locator("#viewer-host twisty-player"))) {
+    throw new Error("Baby FTO wheel input did not zoom the camera.");
   }
   const babyMouse = await attemptPolyhedralStickerDrag();
   if (!babyMouse || !babyMouse.changed || babyMouse.gesture !== "drag") {

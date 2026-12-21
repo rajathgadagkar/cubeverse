@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { dragRequestsInverse, hitTestTwistyCanvas, orbitCameraFromDrag } from "./viewer-input.js";
+import { dragRequestsInverse, hitTestTwistyCanvas, orbitCameraFromDrag, zoomCameraFromWheel } from "./viewer-input.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const puzzles = [
@@ -289,6 +289,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   const initialOrbit = renderContext.cameraCoordinates || {};
   let longitude = Number.isFinite(initialOrbit.longitude) ? initialOrbit.longitude : 26.565;
   let latitude = Number.isFinite(initialOrbit.latitude) ? initialOrbit.latitude : 41.81;
+  let cameraDistance = Number.isFinite(initialOrbit.distance) ? initialOrbit.distance : 6;
   player.style.touchAction = "none";
 
   const readNativeAlgorithm = async () =>
@@ -381,7 +382,14 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.experimentalDragInput = "none";
     player.experimentalMovePressInput = "none";
   };
+  const onWheel = (event) => {
+    event.preventDefault();
+    cameraDistance = zoomCameraFromWheel(cameraDistance, event.deltaY);
+    player.cameraDistance = cameraDistance;
+    host.dataset.mouseZoomMoves = String(Number(host.dataset.mouseZoomMoves || 0) + 1);
+  };
   applyPlayerInputMode();
+  player.addEventListener("wheel", onWheel, { passive: false });
 
   const beginOrbit = (event) => {
     event.preventDefault();
@@ -523,6 +531,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.removeEventListener("pointerup", onPointerUp, true);
     player.removeEventListener("pointercancel", onPointerCancel, true);
     player.removeEventListener("contextmenu", onContextMenu);
+    player.removeEventListener("wheel", onWheel);
     turnPointer = null;
     orbitDrag = null;
     pendingNativeTurnSync = false;

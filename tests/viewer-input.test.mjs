@@ -97,3 +97,14 @@ test("camera drag updates are reversible and keep latitude away from a pole", ()
   assert.equal(reverse.longitude, 350);
   assert.equal(reverse.latitude, 68);
 });
+
+test("wheel zoom is smooth, bounded and reversible", async () => {
+  const { zoomCameraFromWheel } = await import("../viewer-input.js");
+  const initial = 6;
+  const zoomIn = zoomCameraFromWheel(initial, -120);
+  const zoomOut = zoomCameraFromWheel(zoomIn, 120);
+  assert.ok(zoomIn < initial);
+  assert.ok(Math.abs(zoomOut - initial) < 1e-9);
+  assert.equal(zoomCameraFromWheel(3.1, -1200), 3);
+  assert.equal(zoomCameraFromWheel(11.9, 1200), 12);
+});

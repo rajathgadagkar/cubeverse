@@ -77,3 +77,9 @@ export function orbitCameraFromDrag(current, deltaX, deltaY) {
     latitude: Math.max(-80, Math.min(80, current.latitude + deltaY * 0.4)),
   };
 }
+
+/** Convert a wheel delta into a bounded camera distance. */
+export function zoomCameraFromWheel(currentDistance, deltaY) {
+  const distance = Number.isFinite(currentDistance) ? currentDistance : 6;
+  return Math.max(3, Math.min(12, distance * Math.exp(deltaY * 0.001)));
+}

@@ -174,3 +174,11 @@ test("renderer loading and failure states expose accessible busy status", async 
   assert.match(html, /\.viewer-spinner/);
   assert.match(html, /prefers-reduced-motion:reduce/);
 });
+
+test("cubing.js viewer bridge zooms with wheel input and removes the listener on dispose", async () => {
+  const source = await read("app.js");
+  assert.match(source, /const onWheel = \(event\) =>/);
+  assert.match(source, /player\.cameraDistance = cameraDistance/);
+  assert.match(source, /addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
+  assert.match(source, /removeEventListener\("wheel", onWheel\)/);
+});
