@@ -16,6 +16,17 @@ export function hitTestTwistyTargets(raycaster, targets, camera, clientX, client
   return raycaster.intersectObjects(targets).length > 0;
 }
 
+/**
+ * Decide whether a drag belongs to the camera or a puzzle piece.
+ *
+ * Only a positive raycast hit is treated as a piece drag. A miss, unavailable
+ * hit-test, or failed optional hit-test must not swallow a background orbit.
+ * Clicks are handled separately, so this fallback does not disable click turns.
+ */
+export function shouldOrbitOnDrag(surfaceHit) {
+  return surfaceHit !== true;
+}
+
 /** Returns cubing.js's rightClick flag for the drag around a specific vantage. */
 export function dragRequestsInverse(startX, startY, endX, endY, rect) {
   const dx = endX - startX;
