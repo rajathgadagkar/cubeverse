@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
+import { createOrbitInertiaDriver } from "./viewer-input.js";
 import {
   applyClockMove,
   applyClockPinOnly,
@@ -279,6 +280,14 @@ export class ClockRenderer {
     this.wheelGroups = [[], []];
     this.theta = Math.PI / 4 + 0.06;
     this.phi = 1.06;
+    this.orbitInertia = createOrbitInertiaDriver((delta) => {
+      if (this.disposed) return;
+      this.theta += delta.longitude * Math.PI / 180;
+      this.phi = Math.max(0.16, Math.min(
+        Math.PI - 0.16, this.phi + delta.latitude * Math.PI / 180,
+      ));
+      this.updateCamera();
+    });
     this.initialDistance = 7.6;
     this.distance = this.initialDistance;
 
@@ -571,12 +580,14 @@ export class ClockRenderer {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      this.orbitInertia?.stop();
       // Clock's pin and hour controls live in the move pad. A canvas drag is
       // always a camera gesture, including when Turn pieces mode is selected.
       this.dragState = {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        lastAt: performance.now(),
         mode: "orbit",
       };
       canvas.setPointerCapture?.(event.pointerId);
@@ -586,9 +597,13 @@ export class ClockRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      const now = performance.now();
+      const elapsedMs = now - (this.dragState.lastAt || now);
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+      this.dragState.lastAt = now;
       if (this.dragState.mode === "orbit") {
+        this.orbitInertia?.sample(dx, dy, elapsedMs);
         this.theta -= dx * 0.008;
         this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
@@ -599,8 +614,10 @@ export class ClockRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       this.dragState = null;
       canvas.releasePointerCapture?.(event.pointerId);
+      this.orbitInertia?.release();
     };
     this.handlePointerCancel = (event) => {
+      this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       this.dragState = null;
       canvas.releasePointerCapture?.(event.pointerId);
@@ -642,6 +659,7 @@ export class ClockRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
     const canvas = this.renderer.domElement;
