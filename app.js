@@ -566,6 +566,9 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     // The preview already showed the move. Commit at the completed timeline
     // position so it is not replayed from zero after the pointer is released.
     player.jumpToEnd();
+    // PG3D models the temporary move catch-up as an in-progress reverse turn.
+    // Clear it after jumping to the committed algorithm endpoint.
+    player.experimentalModel?.catchUpMove?.set?.({ move: null, amount: 0 });
     return true;
   };
 
