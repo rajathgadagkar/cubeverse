@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  dragProgressAlongTangent,
   dragRequestsInverse,
   hitTestTwistyTargets,
+  raycastTwistyTargets,
   orbitCameraFromDrag,
   shouldOrbitOnDrag,
   zoomCameraFromWheel,
@@ -73,4 +75,28 @@ test("wheel zoom is smooth, bounded and reversible", async () => {
   assert.ok(Math.abs(zoomOut - initial) < 1e-9);
   assert.equal(zoomCameraFromWheel(3.1, -1200), 3);
   assert.equal(zoomCameraFromWheel(11.9, 1200), 12);
+});
+
+test("polyhedral move previews project pointer travel onto the face-turn tangent", () => {
+  const tangent = { x: 48, y: -12 };
+  assert.ok(dragProgressAlongTangent(24, -6, tangent) > 0.49);
+  assert.ok(dragProgressAlongTangent(-24, 6, tangent) < -0.49);
+  assert.ok(Math.abs(dragProgressAlongTangent(3, 12, tangent)) < 0.01);
+  assert.equal(dragProgressAlongTangent(20, 20, { x: 0, y: 0 }), 0);
+});
+
+test("cubing.js raycast returns the closest control target intersection for previews", () => {
+  const seen = {};
+  const first = { point: { x: 1, y: 2, z: 3 }, distance: 1 };
+  const second = { point: { x: 4, y: 5, z: 6 }, distance: 2 };
+  const raycaster = {
+    setFromCamera(pointer, camera) { seen.pointer = pointer; seen.camera = camera; },
+    intersectObjects(targets) { seen.targets = targets; return [first, second]; },
+  };
+  const camera = { id: "front-vantage" };
+  const targets = [{ id: "face-control" }];
+  const rect = { left: 10, top: 20, width: 100, height: 100 };
+  assert.equal(raycastTwistyTargets(raycaster, targets, camera, 60, 70, rect), first);
+  assert.deepEqual(seen.pointer, { x: 0, y: 0 });
+  assert.equal(seen.targets, targets);
 });
