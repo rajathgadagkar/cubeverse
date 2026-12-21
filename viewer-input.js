@@ -14,8 +14,6 @@ export function hitTestTwistyCanvas(canvases, clientX, clientY) {
     coveredByCanvas = true;
     if (!canvas.width || !canvas.height || typeof canvas.getContext !== "function") continue;
     try {
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) return null;
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
       const px = Math.max(0, Math.min(canvas.width - 1, Math.floor((clientX - rect.left) * scaleX)));
@@ -24,7 +22,20 @@ export function hitTestTwistyCanvas(canvases, clientX, clientY) {
       const top = Math.max(0, py - 2);
       const width = Math.min(canvas.width - left, 5);
       const height = Math.min(canvas.height - top, 5);
-      const pixels = context.getImageData(left, top, width, height).data;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      let pixels;
+      if (context) {
+        pixels = context.getImageData(left, top, width, height).data;
+      } else {
+        // The first cubing.js vantages may own WebGL canvases; later ones can
+        // be composited into transparent 2D canvases. Support both paths.
+        const gl = canvas.getContext("webgl2") || canvas.getContext("webgl") ||
+          canvas.getContext("experimental-webgl");
+        if (!gl || gl.getContextAttributes?.()?.alpha === false) return null;
+        const rgba = new Uint8Array(width * height * 4);
+        gl.readPixels(left, canvas.height - top - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+        pixels = rgba;
+      }
       let visibleSamples = 0;
       for (let offset = 3; offset < pixels.length; offset += 4) {
         if (pixels[offset] > 24) visibleSamples += 1;
