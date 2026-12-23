@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
 import {
   REDI_CORNER_COORDS,
   REDI_CORNER_LABELS,
@@ -168,6 +169,17 @@ export class RediCubeRenderer {
     this.edgeMeshes = [];
     this.theta = Math.PI / 4 + 0.08;
     this.phi = 1.02;
+    this.orbitInertia = createOrbitInertiaDriver((delta) => {
+      if (this.disposed) return;
+      this.theta += delta.longitude * Math.PI / 180;
+      this.phi = Math.max(0.16, Math.min(
+        Math.PI - 0.16, this.phi + delta.latitude * Math.PI / 180,
+      ));
+      this.updateCamera();
+      this.host.dataset.mouseOrbitInertiaFrames = String(
+        Number(this.host.dataset.mouseOrbitInertiaFrames || 0) + 1,
+      );
+    });
     this.initialDistance = 6.6;
     this.distance = this.initialDistance;
     this.raycaster = new THREE.Raycaster();
@@ -485,6 +497,7 @@ export class RediCubeRenderer {
     const canvas = this.renderer.domElement;
     this.handlePointerDown = (event) => {
       if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+      this.orbitInertia?.stop();
       const forceOrbit = event.button !== 0 || event.shiftKey ||
         this.host.dataset.interactionMode === "orbit";
       const pickedCorner = forceOrbit ? null :
@@ -493,6 +506,7 @@ export class RediCubeRenderer {
         pointerId: event.pointerId,
         x: event.clientX,
         y: event.clientY,
+        lastAt: performance.now(),
         startX: event.clientX,
         startY: event.clientY,
         moved: false,
@@ -506,14 +520,22 @@ export class RediCubeRenderer {
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       const dx = event.clientX - this.dragState.x;
       const dy = event.clientY - this.dragState.y;
+      const now = performance.now();
+      const elapsedMs = now - (this.dragState.lastAt || now);
       if (Math.hypot(event.clientX - this.dragState.startX, event.clientY - this.dragState.startY) > 4) {
         this.dragState.moved = true;
       }
       this.dragState.x = event.clientX;
       this.dragState.y = event.clientY;
+      this.dragState.lastAt = now;
       if (this.dragState.mode === "orbit" && this.dragState.moved) {
-        this.theta -= dx * 0.008;
-        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.host.dataset.mouseOrbitSensitivity = sensitivity.toFixed(2);
+        this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
@@ -530,8 +552,10 @@ export class RediCubeRenderer {
         this.host.dataset.mouseLastCornerMove = pickedCorner;
         this.onMove(pickedCorner);
       }
+      if (mode === "orbit") this.orbitInertia?.release();
     };
     this.handlePointerCancel = (event) => {
+      this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       this.dragState = null;
       delete this.host.dataset.mouseLastCornerMove;
@@ -542,6 +566,30 @@ export class RediCubeRenderer {
       this.distance = Math.max(4.5, Math.min(13, this.distance * Math.exp(event.deltaY * 0.001)));
       this.updateCamera();
     };
+    this.touchCameraController = createTouchCameraController(canvas, {
+      diagnosticsElement: this.host,
+      getDistance: () => this.distance,
+      setDistance: (distance) => {
+        this.distance = distance;
+        this.updateCamera();
+      },
+      getDistanceLimits: () => ({ min: 4.5, max: 13 }),
+      getSensitivity: () => this.host.dataset.cameraSensitivity,
+      inertia: this.orbitInertia,
+      cancelActiveGesture: () => {
+        this.dragState = null;
+      },
+      onOrbit: (dx, dy, sensitivity) => {
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
+        this.host.dataset.mouseOrbitMoves = String(
+          Number(this.host.dataset.mouseOrbitMoves || 0) + 1,
+        );
+        this.updateCamera();
+      },
+    });
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
@@ -552,6 +600,7 @@ export class RediCubeRenderer {
   }
 
   resetView() {
+    this.orbitInertia?.stop();
     this.theta = Math.PI / 4 + 0.08;
     this.phi = 1.02;
     this.distance = this.initialDistance;
@@ -575,6 +624,8 @@ export class RediCubeRenderer {
     if (this.disposed) return;
     this.cancelActiveMove();
     this.disposed = true;
+    this.touchCameraController?.dispose();
+    this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
     const canvas = this.renderer.domElement;

@@ -128,18 +128,33 @@ test("Cubing.js puzzle hits use its native legal-move control targets", async ()
   const source = await read("viewer-input.js");
   const app = await read("app.js");
   assert.match(source, /raycaster\.intersectObjects\(targets\)/);
+  assert.match(source, /dragProgressAlongTangent/);
   assert.match(app, /experimentalCurrentThreeJSPuzzleObject\(\)/);
   assert.match(app, /experimentalGetControlTargets\?\.\(\)/);
   assert.match(app, /three\.Raycaster/);
+});
+
+test("cubing.js polyhedral face drags preview and commit a legal PG3D turn", async () => {
+  const app = await read("app.js");
+  assert.match(app, /puzzleObject\.getClosestMoveToAxis\(intersection\.point/);
+  assert.match(app, /puzzleObject\.movingObj/);
+  assert.match(app, /movingObject\.quaternion\.setFromAxisAngle/);
+  assert.match(app, /dragProgressAlongTangent\(/);
+  assert.match(app, /player\.experimentalAddMove\(move\)/);
+  assert.match(app, /player\.jumpToEnd\(\)/);
+  assert.match(app, /restoreCubingDragPreview\(gesture\)/);
+  const smoke = await read("tests/viewer-smoke.mjs");
+  assert.match(smoke, /nativeDrag\.preview\?\.mode !== "live-cubing-pg3d"/);
+  assert.match(smoke, /babyMouse\.preview\?\.mode !== "live-cubing-pg3d"/);
 });
 
 test("Cubing.js face-press direction uses the selected front/back vantage", async () => {
   const source = await read("app.js");
   assert.match(source, /const vantage = vantageAt\(gesture\.startX, gesture\.startY\)/);
   assert.match(source, /dragRequestsInverse\([\s\S]*?rect/);
-  assert.match(source, /hitTestTwistyTargets\(/);
+  assert.match(source, /raycastTwistyTargets\(/);
   assert.match(source, /hitTestPuzzleSurface\(/);
-  assert.match(source, /activateOrbitFromTurnPointer\(gesture\)/);
+  assert.match(source, /activateOrbitFromTurnPointer\(gesture(?:,\s*[^)]*)?\)/);
 });
 
 test("Redi Cube auto-orbits on background drag but keeps corner turns click-based", async () => {
@@ -185,4 +200,130 @@ test("cubing.js viewer bridge zooms with wheel input and removes the listener on
   assert.match(source, /player\.cameraDistance = cameraDistance/);
   assert.match(source, /addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
   assert.match(source, /removeEventListener\("wheel", onWheel\)/);
+});
+
+
+test("cubing.js camera controls provide touch pinch zoom and damped orbit inertia", async () => {
+  const app = await read("app.js");
+  const input = await read("viewer-input.js");
+  assert.match(app, /orbitVelocityFromDrag\(/);
+  assert.match(app, /advanceOrbitWithInertia\(/);
+  assert.match(app, /zoomCameraFromPinch\(/);
+  assert.match(app, /const beginTouchPinch = \(event\) =>/);
+  assert.match(app, /touchGesture\?\.mode === "pinch"/);
+  assert.match(app, /touchGesture\?\.mode === "orbit"/);
+  assert.match(app, /restoreCubingDragPreview\(turnPointer\)/);
+  assert.match(app, /host\.dataset\.mouseOrbitInertiaFrames/);
+  assert.match(app, /stopOrbitInertia\(\);[\s\S]*?touchPointers\.clear\(\)/);
+  assert.match(input, /export function orbitVelocityFromDrag/);
+  assert.match(input, /export function advanceOrbitWithInertia/);
+  assert.match(input, /export function zoomCameraFromPinch/);
+});
+
+
+test("custom Three.js renderers share one bounded inertial orbit controller", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function createOrbitInertiaDriver/);
+  for (const path of [
+    "cube-engine.js",
+    "shape-mod-engine.js",
+    "ghost-cube-engine.js",
+    "square1-engine.js",
+    "clock-engine.js",
+    "redi-engine.js",
+  ]) {
+    const source = await read(path);
+    assert.match(source, /import \{[^}]*createOrbitInertiaDriver[^}]*\} from "\.\/viewer-input\.js";/);
+    assert.match(source, /this\.orbitInertia = createOrbitInertiaDriver/);
+    assert.match(source, /this\.orbitInertia\?\.sample\(dx, dy, elapsedMs, sensitivity\)/);
+    assert.match(source, /this\.orbitInertia\?\.release\(\)/);
+    assert.match(source, /this\.orbitInertia\?\.stop\(\)/);
+    assert.match(source, /this\.orbitInertia\?\.dispose\(\)/);
+    assert.match(source, /mouseOrbitInertiaFrames/);
+  }
+});
+
+
+test("custom renderer canvases attach the shared pinch controller and read live sensitivity", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function createTouchCameraController/);
+  assert.match(input, /zoomCameraFromPinch\(/);
+  assert.match(input, /options\.cancelActiveGesture\?\.\(\)/);
+  assert.match(input, /options\.getDistanceLimits\(\)/);
+  assert.match(input, /options\.inertia\?\.release\?\.\(\)/);
+  for (const path of [
+    "cube-engine.js",
+    "shape-mod-engine.js",
+    "ghost-cube-engine.js",
+    "square1-engine.js",
+    "clock-engine.js",
+    "redi-engine.js",
+  ]) {
+    const source = await read(path);
+    assert.match(source, /createTouchCameraController\(canvas/);
+    assert.match(source, /getDistance: \(\) => this\.distance/);
+    assert.match(source, /setDistance: \(distance\) =>/);
+    assert.match(source, /getDistanceLimits: \(\) =>/);
+    assert.match(source, /getSensitivity: \(\) => this\.host\.dataset\.cameraSensitivity/);
+    assert.match(source, /cancelActiveGesture: \(\) =>/);
+    assert.match(source, /touchCameraController\?\.dispose\(\)/);
+    assert.match(source, /normalizeCameraSensitivity\(this\.host\.dataset\.cameraSensitivity\)/);
+  }
+});
+
+test("camera sensitivity control persists and updates active camera gestures", async () => {
+  const app = await read("app.js");
+  const html = await read("index.html");
+  assert.match(app, /cameraSensitivity: 1/);
+  assert.match(app, /function setCameraSensitivity\(value, persist = true\)/);
+  assert.match(app, /localStorage\.setItem\("cubeverse-camera-sensitivity"/);
+  assert.match(app, /localStorage\.getItem\("cubeverse-camera-sensitivity"/);
+  assert.match(app, /host\.dataset\.cameraSensitivity = String\(state\.cameraSensitivity\)/);
+  assert.match(app, /camera\.cameraSensitivity|host\.dataset\.mouseOrbitSensitivity/);
+  assert.match(html, /id="camera-sensitivity"/);
+  assert.match(html, /id="camera-sensitivity-value"/);
+});
+
+test("cubing.js viewers use one full-stage viewport instead of a competing back-view inset", async () => {
+  const app = await read("app.js");
+  const baby = await read("baby-fto-engine.js");
+  const smoke = await read("tests/viewer-smoke.mjs");
+  const html = await read("index.html");
+  assert.match(html, /\.viewer-host\{[^}]*min-width:0[^}]*overflow:hidden/);
+  assert.match(html, /\.viewer-host twisty-player\{[^}]*min-width:0[^}]*overflow:hidden/);
+  assert.match(app, /backView: "none"/);
+  assert.match(baby, /backView: "none"/);
+  assert.doesNotMatch(app, /backView: "top-right"/);
+  assert.doesNotMatch(baby, /backView: "top-right"/);
+  assert.match(smoke, /experimentalModel\.backView\.get\(\)/);
+  assert.match(smoke, /experimentalModel\.controlPanel\.get\(\)/);
+  assert.match(smoke, /experimentalModel\.viewerLink\.get\(\)/);
+  assert.match(smoke, /model\.backView !== "none" \|\| model\.controlPanel !== "none"/);
+  assert.match(smoke, /babyFto\.backView !== "none" \|\| babyFto\.controlPanel !== "none"/);
+  assert.match(smoke, /model\.canvases !== 1/);
+  assert.match(smoke, /babyFto\.canvasCount !== 1/);
+});
+
+test("puzzle-specific move pads bind controls only inside the active panel", async () => {
+  const app = await read("app.js");
+  const start = app.indexOf("function renderMovePad(puzzle)");
+  const end = app.indexOf("\nfunction setAlgorithm(", start);
+  assert.ok(start >= 0 && end > start);
+  const movePad = app.slice(start, end);
+  assert.doesNotMatch(movePad, /document\.querySelectorAll\("\[data-move\]"\)/);
+  assert.match(movePad, /\$\("move-grid"\)\.querySelectorAll\("\[data-move\]"\)/);
+});
+
+test("cubing.js models are not marked ready until the hidden control row releases the full viewport", async () => {
+  const app = await read("app.js");
+  assert.match(app, /async function waitForTwistyViewportLayout\(player, revision/);
+  assert.match(app, /wrapper\?\.classList\.contains\("controls-none"\)/);
+  assert.match(app, /vantageBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
+  assert.match(app, /canvasBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
+  const babyReady = app.indexOf("const babyViewport = await waitForTwistyViewportLayout");
+  const babyMarked = app.indexOf('host.dataset.rendererReady = "true"', babyReady);
+  const standardReady = app.indexOf("const fullViewport = await waitForTwistyViewportLayout");
+  const standardMarked = app.indexOf('host.dataset.rendererReady = "true"', standardReady);
+  assert.ok(babyReady >= 0 && babyMarked > babyReady);
+  assert.ok(standardReady >= 0 && standardMarked > standardReady);
 });
