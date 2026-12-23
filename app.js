@@ -454,6 +454,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     );
     longitude = next.longitude;
     latitude = next.latitude;
+    host.dataset.mouseOrbitSensitivity = sensitivity.toFixed(2);
     player.cameraLongitude = longitude;
     player.cameraLatitude = latitude;
     if (elapsedMs > 0) {
