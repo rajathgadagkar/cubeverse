@@ -1108,6 +1108,38 @@ try {
   }
   console.log("Mouse sticker-drag and automatic background-orbit tests passed.");
 
+  // A quarter turn followed by its inverse must restore the same rendered cubie geometry.
+  await page.locator("#reset-btn").click();
+  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
+  const captureCubeSamples = () => page.evaluate(() => {
+    const canvas = document.querySelector('#viewer-host canvas[data-engine="three.js"]');
+    const gl = canvas?.getContext("webgl2") || canvas?.getContext("webgl");
+    if (!gl) throw new Error("Could not read the NxN renderer frame for the turn round-trip check.");
+    const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const samples = [];
+    for (let index = 0; index < pixels.length; index += 96) {
+      samples.push(pixels[index], pixels[index + 1], pixels[index + 2]);
+    }
+    return samples;
+  });
+  const solvedCubeSamples = await captureCubeSamples();
+  await page.locator('#move-grid [data-move="R"]').click();
+  await page.locator('#move-grid [data-move="R' + String.fromCharCode(39) + '"]').click();
+  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "2");
+  await page.waitForTimeout(520);
+  const restoredCubeSamples = await captureCubeSamples();
+  const roundTripDifference = solvedCubeSamples.length === restoredCubeSamples.length
+    ? solvedCubeSamples.reduce((sum, value, index) => sum + Math.abs(value - restoredCubeSamples[index]), 0) /
+      solvedCubeSamples.length
+    : Infinity;
+  if (roundTripDifference > 0.75) {
+    throw new Error("R followed by R' did not restore the rendered 3×3 geometry: mean sampled pixel difference " +
+      roundTripDifference.toFixed(3));
+  }
+  await page.locator("#reset-btn").click();
+  console.log("3×3 turn/inverse visual round-trip passed:", roundTripDifference.toFixed(3));
+
   await page.locator('[data-puzzle="20x"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.cubeSize === "20" &&
@@ -2023,6 +2055,35 @@ try {
     }
     console.log("Renderer lifecycle switch passed:", id, expectedRenderer, JSON.stringify(lifecycleState));
   }
+  // Exercise the actual app layout at a phone viewport, not just desktop canvas loading.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-puzzle="3x"]').click();
+  await page.waitForFunction(() => document.querySelector("#viewer-host")?.dataset.rendererReady === "true");
+  await page.waitForTimeout(250);
+  const mobileLayout = await page.evaluate(() => {
+    const host = document.querySelector("#viewer-host");
+    const viewer = document.querySelector(".viewer");
+    const canvas = host?.querySelector('canvas[data-engine="three.js"]');
+    const hostRect = host?.getBoundingClientRect();
+    const canvasRect = canvas?.getBoundingClientRect();
+    return {
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      viewer: viewer ? [Math.round(viewer.clientWidth), Math.round(viewer.clientHeight)] : [],
+      host: hostRect ? [Math.round(hostRect.width), Math.round(hostRect.height)] : [],
+      canvas: canvasRect ? [Math.round(canvasRect.width), Math.round(canvasRect.height)] : [],
+      rendererReady: host?.dataset.rendererReady,
+    };
+  });
+  if (mobileLayout.documentWidth > mobileLayout.viewport + 1 ||
+      mobileLayout.rendererReady !== "true" ||
+      mobileLayout.canvas[0] < 300 ||
+      Math.abs(mobileLayout.canvas[0] - mobileLayout.host[0]) > 2 ||
+      Math.abs(mobileLayout.canvas[1] - mobileLayout.host[1]) > 2) {
+    throw new Error("Phone layout clipped the studio or stretched its 3D canvas: " + JSON.stringify(mobileLayout));
+  }
+  console.log("Mobile 390px layout and canvas aspect sizing passed:", JSON.stringify(mobileLayout));
+
   if (pageErrors.length) throw new Error("Browser runtime errors: " + pageErrors.join(" | "));
   console.log("All studio-family browser checks passed.");
 } finally {
