@@ -3249,7 +3249,6 @@ function startAttempt() {
   stopAnimation();
   state.attemptSessionId = state.activeSessionId;
   state.attemptPuzzleId = state.selected;
-  renderPracticeSessions();
   state.elapsed = 0;
   state.inspectionPenaltyMs = 0;
   state.inspectionDuration = 0;
@@ -3265,6 +3264,7 @@ function startAttempt() {
     setTimerStatus("SOLVING", null);
   }
   updateTimerButton();
+  renderPracticeSessions();
   state.timerFrame = requestAnimationFrame(renderTimer);
 }
 
