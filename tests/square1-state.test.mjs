@@ -10,6 +10,7 @@ import {
   getSquare1CutIndex,
   getSquare1LayerPieces,
   getSquare1LayerUnits,
+  getSquare1AvailableMoves,
   getSquare1ShapeStatus,
   invertSquare1Algorithm,
   isSquare1CubeShape,
@@ -156,4 +157,26 @@ test("piece count, size and unit invariants survive a long deterministic random 
     assert.equal(getSquare1LayerUnits(state.top), 12);
     assert.equal(getSquare1LayerUnits(state.bottom), 12);
   }
+});
+
+
+test("Square-1 available moves are computed from the supplied state without mutating it", () => {
+  const solved = createSolvedSquare1State();
+  const solvedSnapshot = structuredClone(solved);
+  const solvedMoves = getSquare1AvailableMoves(solved);
+  assert.ok(solvedMoves.includes("/"));
+  assert.ok(solvedMoves.includes("(1,0)"));
+  assert.ok(solvedMoves.includes("(0,-1)"));
+  assert.deepEqual(solved, solvedSnapshot);
+
+  const slashBlockedStart = {
+    top: ["H", "4", "B", "6", "3", "A", "8", "D"],
+    bottom: ["F", "C", "7", "1", "5", "G", "2", "E"],
+    equatorFlipped: false,
+  };
+  const slashBlocked = applySquare1Pair(slashBlockedStart, -5, 0);
+  const blockedMoves = getSquare1AvailableMoves(slashBlocked);
+  assert.equal(blockedMoves.includes("/"), false);
+  assert.ok(blockedMoves.length > 0);
+  assert.deepEqual(slashBlockedStart.top, ["H", "4", "B", "6", "3", "A", "8", "D"]);
 });
