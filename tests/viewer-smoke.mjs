@@ -856,7 +856,17 @@ try {
         faceCentres: Number(host.dataset.babyFtoFaceCentreCount),
         moves: Number(host.dataset.babyFtoMoveCount),
         algorithm: host.dataset.babyFtoAlgorithm,
+        backView: await player.experimentalModel.backView.get(),
         canvasCount: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100).length,
+        canvasViewports: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100)
+          .map((canvas) => {
+            const rect = canvas.getBoundingClientRect();
+            return [Math.round(rect.width), Math.round(rect.height)];
+          }),
+        playerViewport: [
+          Math.round(player.getBoundingClientRect().width),
+          Math.round(player.getBoundingClientRect().height),
+        ],
         rendererOutputKind: host.dataset.rendererOutputKind,
         visiblePixels: Number(host.dataset.rendererVisiblePixels),
         colourBuckets: Number(host.dataset.rendererColourBuckets),
@@ -1509,8 +1519,17 @@ try {
           movePressInput: await player.experimentalModel.twistySceneModel.movePressInput.get(),
         },
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
+        backView: await player.experimentalModel.backView.get(),
+        playerViewport: [
+          Math.round(player.getBoundingClientRect().width),
+          Math.round(player.getBoundingClientRect().height),
+        ],
         canvases: valid.length,
         canvasSizes: valid.map((canvas) => [canvas.width, canvas.height]),
+        canvasViewports: valid.map((canvas) => {
+          const rect = canvas.getBoundingClientRect();
+          return [Math.round(rect.width), Math.round(rect.height)];
+        }),
         screenshotLength,
         status: document.querySelector("#engine-tag")?.textContent ?? null,
       };
@@ -1519,6 +1538,9 @@ try {
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
         model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-press-bridge" ||
         model.nativeInput.dragInput !== "none" || model.nativeInput.movePressInput !== "none" ||
+        model.backView !== "none" || model.canvases !== 1 ||
+        model.canvasViewports[0]?.[0] < model.playerViewport[0] * 0.9 ||
+        model.canvasViewports[0]?.[1] < model.playerViewport[1] * 0.9 ||
         model.movePadButtons < 2) {
       throw new Error("Polyhedral model must use Cubeverse move pads and hide the native viewer toolbar: " + JSON.stringify(model));
     }
@@ -1733,7 +1755,9 @@ try {
       !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
       babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
       babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-press-bridge" ||
-      (babyFto.canvasCount < 1 && babyFto.screenshotLength < 2_000) ||
+      babyFto.backView !== "none" || babyFto.canvasCount !== 1 ||
+      babyFto.canvasViewports[0]?.[0] < babyFto.playerViewport[0] * 0.9 ||
+      babyFto.canvasViewports[0]?.[1] < babyFto.playerViewport[1] * 0.9 ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
       babyFto.width < 200 || babyFto.height < 200 ||
       !babyFto.status?.includes("BABY FTO ENGINE READY")) {
