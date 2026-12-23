@@ -327,3 +327,15 @@ test("cubing.js models are not marked ready until the hidden control row release
   assert.ok(babyReady >= 0 && babyMarked > babyReady);
   assert.ok(standardReady >= 0 && standardMarked > standardReady);
 });
+
+test("NxN renderers publish deterministic turn-queue idle state for visual verification", async () => {
+  const cube = await read("cube-engine.js");
+  assert.match(cube, /publishMotionState\(\)/);
+  assert.match(cube, /dataset\.rendererMotion = this\.activeTurn \|\| queued \? "busy" : "idle"/);
+  assert.match(cube, /dataset\.rendererQueuedTurns = String\(queued\)/);
+  assert.match(cube, /this\.publishMotionState\(\);\s*return true;/);
+  assert.match(cube, /delete this\.host\.dataset\.rendererMotion/);
+  const smoke = await read("tests/viewer-smoke.mjs");
+  assert.match(smoke, /dataset\.rendererMotion === "busy"/);
+  assert.match(smoke, /dataset\.rendererQueuedTurns === "0"/);
+});
