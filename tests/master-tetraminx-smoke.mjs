@@ -33,9 +33,18 @@ try {
   }
 
   await page.locator('#move-grid [data-move="b"]').click();
-  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "1");
-  if (!(await page.locator("#move-log").textContent()).trim().includes("b")) {
-    throw new Error("Master Tetraminx lowercase face move did not reach move history.");
+  await page.waitForTimeout(350);
+  const afterMove = await page.evaluate(() => ({
+    count: document.querySelector("#history-count")?.textContent,
+    log: document.querySelector("#move-log")?.textContent,
+    toast: document.querySelector("#toast")?.textContent,
+    algorithm: document.querySelector("#viewer-host twisty-player")?.alg?.toString?.() || "",
+    controls: document.querySelector("#move-grid")?.innerText,
+    renderer: document.querySelector("#viewer-host")?.dataset.renderer,
+    ready: document.querySelector("#viewer-host")?.dataset.rendererReady,
+  }));
+  if (afterMove.count !== "1" || !afterMove.log.trim().includes("b")) {
+    throw new Error("Master Tetraminx lowercase face move failed: " + JSON.stringify(afterMove));
   }
 
   await page.locator("#reset-btn").click();
