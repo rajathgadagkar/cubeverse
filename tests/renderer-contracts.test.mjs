@@ -283,3 +283,16 @@ test("camera sensitivity control persists and updates active camera gestures", a
   assert.match(html, /id="camera-sensitivity"/);
   assert.match(html, /id="camera-sensitivity-value"/);
 });
+
+test("cubing.js viewers use one full-stage viewport instead of a competing back-view inset", async () => {
+  const app = await read("app.js");
+  const baby = await read("baby-fto-engine.js");
+  const smoke = await read("tests/viewer-smoke.mjs");
+  assert.match(app, /backView: "none"/);
+  assert.match(baby, /backView: "none"/);
+  assert.doesNotMatch(app, /backView: "top-right"/);
+  assert.doesNotMatch(baby, /backView: "top-right"/);
+  assert.match(smoke, /experimentalModel\.backView\.get\(\)/);
+  assert.match(smoke, /model\.backView !== "none" \|\| model\.canvases !== 1/);
+  assert.match(smoke, /babyFto\.backView !== "none" \|\| babyFto\.canvasCount !== 1/);
+});
