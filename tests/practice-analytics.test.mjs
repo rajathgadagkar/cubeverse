@@ -87,3 +87,105 @@ test("solve trend validates range and returns empty summaries for invalid rows",
   assert.deepEqual(trend.records, []);
   assert.equal(trend.bestMs, null);
 });
+
+
+const practiceSession = (overrides = {}) => ({
+  id: "session-20261223-a1",
+  name: "Sub-20 practice",
+  puzzle: "3x",
+  targetSolves: 12,
+  targetAverageMs: 20_000,
+  createdAt: "2026-12-23T06:00:00.000Z",
+  status: "active",
+  completedAt: null,
+  ...overrides,
+});
+
+test("progress normalization preserves named sessions and links recorded solves", () => {
+  const progress = normalizeProgress({
+    completed: [],
+    sessions: [practiceSession()],
+    activeSessionId: "session-20261223-a1",
+    solves: [solve("3x", "2026-12-23T06:01:00Z", 18_500, {
+      sessionId: "session-20261223-a1",
+    })],
+  });
+  assert.equal(progress.sessions.length, 1);
+  assert.equal(progress.activeSessionId, "session-20261223-a1");
+  assert.equal(progress.solves[0].sessionId, "session-20261223-a1");
+  assert.equal(progress.sessions[0].targetSolves, 12);
+  assert.equal(progress.sessions[0].targetAverageMs, 20_000);
+});
+
+test("invalid sessions are dropped and an inactive session cannot remain selected", () => {
+  const progress = normalizeProgress({
+    completed: [],
+    solves: [],
+    sessions: [
+      practiceSession({ id: "bad id" }),
+      practiceSession({ id: "session-paused", status: "paused" }),
+    ],
+    activeSessionId: "session-paused",
+  });
+  assert.deepEqual(progress.sessions.map((session) => session.id), ["session-paused"]);
+  assert.equal(progress.activeSessionId, null);
+});
+
+test("version 1 backups created before solve sessions remain importable", () => {
+  const legacy = JSON.stringify({
+    app: "cubeverse",
+    version: 1,
+    exportedAt: "2026-12-20T00:00:00.000Z",
+    progress: { completed: [], solves: [] },
+  });
+  assert.deepEqual(parseProgressBackup(legacy), {
+    completed: [],
+    solves: [],
+    sessions: [],
+    activeSessionId: null,
+  });
+});
+
+test("session records and solve links survive a backup round-trip", () => {
+  const progress = {
+    completed: [],
+    sessions: [practiceSession()],
+    activeSessionId: "session-20261223-a1",
+    solves: [solve("3x", "2026-12-23T06:01:00Z", 18_500, {
+      sessionId: "session-20261223-a1",
+    })],
+  };
+  const restored = parseProgressBackup(createProgressBackup(progress, "2026-12-23T07:00:00Z"));
+  assert.deepEqual(restored, normalizeProgress(progress));
+});
+
+test("backup merge combines sessions without duplicating existing IDs", () => {
+  const existing = {
+    completed: [],
+    sessions: [practiceSession()],
+    activeSessionId: "session-20261223-a1",
+    solves: [],
+  };
+  const imported = {
+    completed: [],
+    sessions: [
+      practiceSession(),
+      practiceSession({
+        id: "session-imported-b2",
+        name: "Daily 5",
+        targetSolves: 5,
+        targetAverageMs: null,
+        status: "paused",
+      }),
+    ],
+    activeSessionId: null,
+    solves: [solve("3x", "2026-12-23T06:01:00Z", 18_500, {
+      sessionId: "session-imported-b2",
+    })],
+  };
+  const merged = mergeProgress(existing, imported);
+  assert.equal(merged.addedSessions, 1);
+  assert.equal(merged.progress.sessions.length, 2);
+  assert.equal(merged.progress.solves[0].sessionId, "session-imported-b2");
+  assert.equal(merged.progress.activeSessionId, "session-20261223-a1");
+});
