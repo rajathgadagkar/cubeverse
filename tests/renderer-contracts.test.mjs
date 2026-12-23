@@ -242,3 +242,44 @@ test("custom Three.js renderers share one bounded inertial orbit controller", as
     assert.match(source, /mouseOrbitInertiaFrames/);
   }
 });
+
+
+test("custom renderer canvases attach the shared pinch controller and read live sensitivity", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function createTouchCameraController/);
+  assert.match(input, /zoomCameraFromPinch\(/);
+  assert.match(input, /options\.cancelActiveGesture\?\.\(\)/);
+  assert.match(input, /options\.getDistanceLimits\(\)/);
+  assert.match(input, /options\.inertia\?\.release\?\.\(\)/);
+  for (const path of [
+    "cube-engine.js",
+    "shape-mod-engine.js",
+    "ghost-cube-engine.js",
+    "square1-engine.js",
+    "clock-engine.js",
+    "redi-engine.js",
+  ]) {
+    const source = await read(path);
+    assert.match(source, /createTouchCameraController\(canvas/);
+    assert.match(source, /getDistance: \(\) => this\.distance/);
+    assert.match(source, /setDistance: \(distance\) =>/);
+    assert.match(source, /getDistanceLimits: \(\) =>/);
+    assert.match(source, /getSensitivity: \(\) => this\.host\.dataset\.cameraSensitivity/);
+    assert.match(source, /cancelActiveGesture: \(\) =>/);
+    assert.match(source, /touchCameraController\?\.dispose\(\)/);
+    assert.match(source, /normalizeCameraSensitivity\(this\.host\.dataset\.cameraSensitivity\)/);
+  }
+});
+
+test("camera sensitivity control persists and updates active camera gestures", async () => {
+  const app = await read("app.js");
+  const html = await read("index.html");
+  assert.match(app, /cameraSensitivity: 1/);
+  assert.match(app, /function setCameraSensitivity\(value, persist = true\)/);
+  assert.match(app, /localStorage\.setItem\("cubeverse-camera-sensitivity"/);
+  assert.match(app, /localStorage\.getItem\("cubeverse-camera-sensitivity"/);
+  assert.match(app, /host\.dataset\.cameraSensitivity = String\(state\.cameraSensitivity\)/);
+  assert.match(app, /camera\.cameraSensitivity|host\.dataset\.mouseOrbitSensitivity/);
+  assert.match(html, /id="camera-sensitivity"/);
+  assert.match(html, /id="camera-sensitivity-value"/);
+});
