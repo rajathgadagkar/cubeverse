@@ -12,6 +12,8 @@ import {
   advanceOrbitWithInertia,
   zoomCameraFromPinch,
   createOrbitInertiaDriver,
+  createTouchCameraController,
+  normalizeCameraSensitivity,
 } from "../viewer-input.js";
 
 test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
@@ -184,4 +186,90 @@ test("shared inertia driver streams camera deltas and cancels its animation safe
     globalThis.requestAnimationFrame = originalRequest;
     globalThis.cancelAnimationFrame = originalCancel;
   }
+});
+
+
+test("camera sensitivity is clamped and scales orbit drag predictably", () => {
+  assert.equal(normalizeCameraSensitivity(0.1), 0.5);
+  assert.equal(normalizeCameraSensitivity(1.5), 1.5);
+  assert.equal(normalizeCameraSensitivity(9), 2);
+  assert.equal(normalizeCameraSensitivity("invalid"), 1);
+  const normal = orbitCameraFromDrag({ longitude: 20, latitude: 10 }, 10, 10, 1);
+  const fast = orbitCameraFromDrag({ longitude: 20, latitude: 10 }, 10, 10, 2);
+  assert.equal(normal.longitude, 15.5);
+  assert.equal(fast.longitude, 11);
+  assert.equal(normal.latitude, 14);
+  assert.equal(fast.latitude, 18);
+});
+
+test("custom renderer pinch zoom cancels a pending turn and transitions to one-finger orbit", () => {
+  class PointerTarget extends EventTarget {
+    constructor() {
+      super();
+      this.dataset = {};
+      this.captured = new Set();
+    }
+    setPointerCapture(id) { this.captured.add(id); }
+    releasePointerCapture(id) { this.captured.delete(id); }
+  }
+  const target = new PointerTarget();
+  const observed = { cancelled: 0, orbit: [], sampled: [], released: 0, stopped: 0 };
+  let distance = 8;
+  const inertia = {
+    sample(dx, dy, elapsed, sensitivity) {
+      observed.sampled.push({ dx, dy, elapsed, sensitivity });
+    },
+    release() { observed.released += 1; },
+    stop() { observed.stopped += 1; },
+  };
+  const controller = createTouchCameraController(target, {
+    diagnosticsElement: target,
+    getDistance: () => distance,
+    setDistance: (next) => { distance = next; },
+    getDistanceLimits: () => ({ min: 4, max: 12 }),
+    getSensitivity: () => 1.4,
+    inertia,
+    cancelActiveGesture: () => { observed.cancelled += 1; },
+    onOrbit: (dx, dy, sensitivity) => observed.orbit.push({ dx, dy, sensitivity }),
+  });
+  const dispatch = (type, pointerId, x, y) => {
+    const event = new Event(type, { cancelable: true });
+    for (const [key, value] of Object.entries({
+      pointerType: "touch",
+      pointerId,
+      clientX: x,
+      clientY: y,
+    })) Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  const firstDown = dispatch("pointerdown", 1, 100, 100);
+  assert.equal(firstDown.defaultPrevented, false); // One finger stays with the puzzle renderer.
+  dispatch("pointerdown", 2, 200, 100);
+  assert.equal(observed.cancelled, 1);
+  assert.equal(target.dataset.touchGesture, "pinch");
+  dispatch("pointermove", 2, 270, 110);
+  dispatch("pointermove", 1, 90, 120);
+  assert.ok(distance < 8 && distance >= 4);
+  assert.ok(Number(target.dataset.touchPinchMoves) >= 2);
+  assert.ok(observed.orbit.length >= 2);
+  assert.ok(observed.orbit.every((sample) => sample.sensitivity === 1.4));
+
+  dispatch("pointerup", 2, 270, 110);
+  assert.equal(target.dataset.touchGesture, "orbit");
+  dispatch("pointermove", 1, 120, 145);
+  dispatch("pointerup", 1, 120, 145);
+  assert.equal(target.dataset.touchGesture, undefined);
+  assert.equal(observed.released, 1);
+  assert.ok(observed.sampled.length >= 2);
+  assert.ok(observed.sampled.every((sample) => sample.sensitivity === 1.4));
+  controller.dispose();
+  assert.equal(target.captured.size, 0);
+});
+
+test("custom renderer pinch zoom respects each renderer's own camera limits", () => {
+  assert.equal(zoomCameraFromPinch(20, 100, 400, { min: 4.5, max: 13 }), 5);
+  assert.equal(zoomCameraFromPinch(20, 100, 800, { min: 4.5, max: 13 }), 4.5);
+  assert.equal(zoomCameraFromPinch(8, 100, 20, { min: 4.5, max: 13 }), 13);
 });
