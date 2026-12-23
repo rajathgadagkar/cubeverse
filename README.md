@@ -42,7 +42,7 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 
 - **Interactive 3D studio:** orbit, zoom, and reset the view.
 - **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences, including WCA Clock notation.
-- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; size-scaled 8×8–20×20 practice scrambles that mix outer, inner and wide turns; and cuboid practice scrambles generated only from dimension-legal turns.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
 - **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5 and Ao12, plus named practice sessions with solve-count and average-time goals.
 - **Local-first progress:** theme, lessons, solve records, and named practice sessions stay in browser storage. Group attempts into puzzle-specific sessions, set optional solve-count and average-time goals, review per-puzzle solve-time trends, export a versioned JSON backup, import and merge backups safely, or export solve records as CSV. Version 2 backups retain sessions and remain compatible with version 1 imports. No account is required.
@@ -73,7 +73,7 @@ Notation includes:
 - Inner depth turns: 2R, 3U
 - Odd-sized middle slices: M, E, S
 
-For 8×8–20×20, local move-based scrambles are intended for practice and are **not** official WCA random-state scrambles.
+For 8×8–20×20, Cubeverse generates size-scaled practice sequences that mix outer turns, individual inner-layer turns and variable-width turns. The generator avoids consecutive moves on the same axis and validates every token against the selected cube size. These are useful practice scrambles, but they are **not uniformly random states or official WCA random-state scrambles**.
 
 ## Cuboid engine
 
@@ -85,7 +85,7 @@ The cuboid engine supports three aspect ratios:
 | 3×2×3 | Quarter turns around the 3×3 cross-section; other axes are half-turn only. |
 | 3×3×4 | Quarter turns around the 3×3 cross-section; other axes are half-turn only. |
 
-The notation parser rejects a quarter turn whenever rotating the cross-section would exchange unequal dimensions. The cuboid scramble generator only emits legal turns.
+The notation parser rejects a quarter turn whenever rotating the cross-section would exchange unequal dimensions. The cuboid scramble generator precomputes the legal face/turn choices for the selected dimensions, scales its sequence length with the cuboid size, and avoids consecutive turns on the same axis. These are legal-move practice scrambles, not uniformly random-state scrambles.
 
 ## Shape-mod status
 
@@ -173,7 +173,9 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
 - [x] Baby FTO / Skewb Diamond dedicated two-layer puzzle model, legal four-axis move controls and random-state scrambles.
-- [ ] Random-state scrambles for 8×8–20×20 and cuboids.
+- [x] Size-scaled 8×8–20×20 practice scrambles with outer, inner and wide-layer turns.
+- [x] Dimension-legal cuboid practice scrambles with axis-aware move selection.
+- [ ] True uniformly random-state scrambles for 8×8–20×20 and cuboids.
 
 ### Phase 3 · Learning studio
 - [x] Puzzle-family tutorials for Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, Baby FTO, Mirror Cube, shape mods, Ghost Cube, and cuboids.
