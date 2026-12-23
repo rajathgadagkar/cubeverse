@@ -259,7 +259,7 @@ function renderInteractionCoach() {
   const mode = state.interactionMode || "turn";
   const tip = $("interaction-coach-tip");
   const status = $("interaction-coach-status");
-  if (tip) tip.textContent = interactionCoachCopy(puzzle, mode);
+  if (tip) tip.textContent = interactionCoachCopy(puzzle, mode) + " Use two fingers to pinch-zoom; adjust camera sensitivity below.";
   if (status) status.textContent = mode === "turn" ? "TURN PIECES" : "ORBIT VIEW";
 }
 
