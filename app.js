@@ -62,10 +62,10 @@ const puzzles = [
   { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
   { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 3, 4], status: "ready" },
   { id: "gear", name: "Gear Cube", subtitle: "Interlocking gear-driven turns.", family: "Mechanical", category: "other", glyph: "⚙", status: "planned" },
-  { id: "helicopter", name: "Helicopter Cube", subtitle: "Edge-turning mechanics.", family: "Mechanical", category: "other", glyph: "✥", status: "planned" },
+  { id: "helicopter", name: "Helicopter Cube", subtitle: "A puzzle with corner-cutting edge turns, rendered from cubing.js puzzle geometry.", family: "Mechanical", category: "other", glyph: "✥", viewer: "helicopter", experimentalPuzzleDescription: "c e 0.707106781186547", practiceScrambleLength: 24, status: "ready" },
   { id: "ivy", name: "Ivy Cube", subtitle: "A compact corner-turning puzzle.", family: "Other", category: "other", glyph: "❖", status: "planned" },
   { id: "rex", name: "Rex Cube", subtitle: "A corner-turning dodecahedral puzzle.", family: "Other", category: "other", glyph: "⬟", status: "planned" },
-  { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
+  { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape-mod geometry rendered by cubing.js.", family: "Shape mod", category: "shape", glyph: "△", viewer: "mastermorphix", experimentalPuzzleDescription: "t e 0.346184634065199", practiceScrambleLength: 24, status: "ready" },
 ];
 
 const lessonTracks = {
@@ -2568,7 +2568,9 @@ async function makePlayer(puzzle, revision) {
       const module = await loadViewerModule();
       if (revision !== state.playerRevision) return;
       const player = new module.TwistyPlayer({
-        puzzle: puzzle.viewer,
+        ...(puzzle.experimentalPuzzleDescription
+          ? { experimentalPuzzleDescription: puzzle.experimentalPuzzleDescription }
+          : { puzzle: puzzle.viewer }),
         alg: "",
         visualization: puzzle.visualization || (puzzle.id === "loopover" ? "2D" : "3D"),
         hintFacelets: "none",
@@ -2616,7 +2618,7 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererOutputKind = renderResult.kind;
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
-      host.dataset.puzzleId = puzzle.viewer;
+      host.dataset.puzzleId = puzzle.viewer || puzzle.id;
       host.dataset.viewerControlPanel = "none";
       host.dataset.mouseTurnMode = isTwoDimensional ? "cubing.js-2d-controls" : "cubing.js-press-bridge";
       $("engine-tag").textContent = isTwoDimensional ? "● 2D PUZZLE READY" : "● 3D MODEL READY";
