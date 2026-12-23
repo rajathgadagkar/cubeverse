@@ -30,7 +30,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
-| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO / Skewb Diamond has its own 14-piece engine; Master Tetraminx remains planned. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, Gigaminx, and Master Tetraminx use cubing.js 3D models. Baby FTO / Skewb Diamond has its own 14-piece engine. Master Tetraminx includes face/inner-layer move controls, an unofficial event scramble adapter, inverse playback and a dedicated learning track. |
 | **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
 | **Clock** | Dedicated two-sided 18-dial model with 14 independent positions, four coupled pins, corner-wheel mechanics, WCA notation, scrambles, inverse solving and a 3D renderer. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with directional layer drags, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with live drag previews, three custom horizontal turn increments and alignment-gated side/slice turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
@@ -148,7 +148,7 @@ node --check practice-analytics.js
 node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/practice-analytics.test.mjs
 ~~~
 
-The deployment workflow also runs headless Chromium against the exact Pages package, including create/pause/resume/complete coverage for named solve sessions. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
+The deployment workflow also runs headless Chromium against the exact Pages package, including create/pause/resume/complete coverage for named solve sessions and a dedicated Master Tetraminx model, move, scramble, inverse and learning-path check. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
 
 ## Roadmap
 
@@ -167,6 +167,7 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Fisher Cube convex cut geometry and move engine.
 - [x] Experimental Ghost Cube offset-layer geometry and alignment-gated move state.
 - [x] Square-1 piece-aware state, 30° layer turns, slash legality and 3D sector renderer.
+- [x] Master Tetraminx cubing.js model, face/inner-layer move controls, unofficial random-state scramble integration, inverse playback and four-lesson learning path.
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
