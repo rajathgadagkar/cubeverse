@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
 import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
 import { buildShapeModGeometry } from "./shape-mod-geometry.js";
 
@@ -511,9 +511,12 @@ export class ShapeModRenderer {
       if (this.dragState.mode === "turn" && this.dragState.pick) {
         this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
       } else if (this.dragState.mode === "orbit") {
-        this.orbitInertia?.sample(dx, dy, elapsedMs);
-        this.theta -= dx * 0.008;
-        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
@@ -567,6 +570,33 @@ export class ShapeModRenderer {
       this.updateCamera();
     };
     this.handleContextMenu = (event) => event.preventDefault();
+    this.touchCameraController = createTouchCameraController(canvas, {
+      diagnosticsElement: this.host,
+      getDistance: () => this.distance,
+      setDistance: (distance) => {
+        this.distance = distance;
+        this.updateCamera();
+      },
+      getDistanceLimits: () => ({ min: 4.7, max: 14 }),
+      getSensitivity: () => this.host.dataset.cameraSensitivity,
+      inertia: this.orbitInertia,
+      cancelActiveGesture: () => {
+        const drag = this.dragState;
+        this.dragState = null;
+        if (drag) this.restorePointerPreview(drag);
+        else this.pointerTurn = null;
+      },
+      onOrbit: (dx, dy, sensitivity) => {
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
+        this.host.dataset.mouseOrbitMoves = String(
+          Number(this.host.dataset.mouseOrbitMoves || 0) + 1,
+        );
+        this.updateCamera();
+      },
+    });
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
@@ -605,6 +635,7 @@ export class ShapeModRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.touchCameraController?.dispose();
     this.dragState = null;
     this.pointerTurn = null;
     this.orbitInertia?.dispose();
