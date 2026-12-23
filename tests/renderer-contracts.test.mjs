@@ -314,18 +314,29 @@ test("puzzle-specific move pads bind controls only inside the active panel", asy
   assert.match(movePad, /\$\("move-grid"\)\.querySelectorAll\("\[data-move\]"\)/);
 });
 
-test("cubing.js models are not marked ready until the hidden control row releases the full viewport", async () => {
+test("cubing.js 3D and 2D models wait for their own full-stage renderer before becoming ready", async () => {
   const app = await read("app.js");
   assert.match(app, /async function waitForTwistyViewportLayout\(player, revision/);
+  assert.match(app, /async function waitForTwisty2DRender\(player, revision/);
+  assert.match(app, /async function waitForTwisty2DViewportLayout\(player, revision/);
   assert.match(app, /wrapper\?\.classList\.contains\("controls-none"\)/);
   assert.match(app, /vantageBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
   assert.match(app, /canvasBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
+  assert.match(app, /pieces === 25 && renderedPieces === 25/);
+  assert.match(app, /puzzle\.id === "loopover" \? "2D" : "3D"/);
+
   const babyReady = app.indexOf("const babyViewport = await waitForTwistyViewportLayout");
   const babyMarked = app.indexOf('host.dataset.rendererReady = "true"', babyReady);
-  const standardReady = app.indexOf("const fullViewport = await waitForTwistyViewportLayout");
-  const standardMarked = app.indexOf('host.dataset.rendererReady = "true"', standardReady);
   assert.ok(babyReady >= 0 && babyMarked > babyReady);
-  assert.ok(standardReady >= 0 && standardMarked > standardReady);
+
+  const standard = app.indexOf("const isTwoDimensional = puzzle.id === \"loopover\"");
+  const standardMarked = app.indexOf('host.dataset.rendererReady = "true"', standard);
+  assert.ok(standard >= 0 && standardMarked > standard);
+  const setup = app.slice(standard, standardMarked);
+  assert.match(setup, /waitForTwisty2DRender\(player, revision\)/);
+  assert.match(setup, /waitForTwistyRender\(player, revision\)/);
+  assert.match(setup, /waitForTwisty2DViewportLayout\(player, revision\)/);
+  assert.match(setup, /waitForTwistyViewportLayout\(player, revision\)/);
 });
 
 test("NxN renderers publish deterministic turn-queue idle state for visual verification", async () => {
