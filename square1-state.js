@@ -216,6 +216,29 @@ export function getSquare1ShapeStatus(state) {
   };
 }
 
+export function getSquare1AvailableMoves(state) {
+  const moves = [];
+  for (let amount = MIN_TURN; amount <= MAX_TURN; amount += 1) {
+    if (amount === 0) continue;
+    const tokenTop = "(" + amount + ",0)";
+    const tokenBottom = "(0," + amount + ")";
+    try {
+      applySquare1Move(state, tokenTop);
+      moves.push(tokenTop);
+    } catch {
+      // The turn must stop on a complete piece boundary.
+    }
+    try {
+      applySquare1Move(state, tokenBottom);
+      moves.push(tokenBottom);
+    } catch {
+      // The turn must stop on a complete piece boundary.
+    }
+  }
+  if (isSquare1SlashLegal(state)) moves.push("/");
+  return moves;
+}
+
 function legalTurnAmounts(layer) {
   const candidates = [];
   for (let amount = MIN_TURN; amount <= MAX_TURN; amount += 1) {
