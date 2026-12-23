@@ -8,6 +8,20 @@ const FACES = {
 };
 const AXIS_NAMES = ["x", "y", "z"];
 
+function randomIndex(length, random) {
+  if (typeof random !== "function") throw new TypeError("A random-number function is required.");
+  if (!Number.isInteger(length) || length < 1) throw new RangeError("A non-empty choice set is required.");
+  const value = random();
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    throw new RangeError("The random-number function must return a finite value in [0, 1).");
+  }
+  return Math.floor(value * length);
+}
+
+function randomChoice(values, random) {
+  return values[randomIndex(values.length, random)];
+}
+
 export function parseCubeMove(token, size) {
   if (!Number.isInteger(size) || size < 2 || size > 20) {
     throw new RangeError("Cube size must be an integer from 2 through 20.");
@@ -91,25 +105,48 @@ export function generateRandomMoveScramble(size, random = Math.random) {
   if (!Number.isInteger(size) || size < 2 || size > 20) {
     throw new RangeError("Cube size must be an integer from 2 through 20.");
   }
-  const length = size === 2 ? 11 : size === 3 ? 25 : Math.min(160, 20 + size * 4);
-  const faces = ["R", "L", "U", "D", "F", "B"];
-  const axes = { R: "x", L: "x", U: "y", D: "y", F: "z", B: "z" };
-  const moves = [];
-  let previousAxis = null;
+  if (typeof random !== "function") throw new TypeError("A random-number function is required.");
 
-  for (let i = 0; i < length; i += 1) {
-    const candidates = faces.filter((face) => axes[face] !== previousAxis);
-    const face = candidates[Math.floor(random() * candidates.length)];
-    previousAxis = axes[face];
-    const maximumWidth = Math.min(4, Math.max(1, Math.floor(size / 2)));
-    const width = size >= 4 ? 1 + Math.floor(random() * maximumWidth) : 1;
-    const turn = ["", "'", "2"][Math.floor(random() * 3)];
-    const base = width === 1 ? face : (width === 2 ? face + "w" : width + face + "w");
-    moves.push(base + turn);
+  const length = size === 2 ? 11 : size === 3 ? 25 : Math.min(160, 20 + size * 4);
+  const facesByAxis = [["R", "L"], ["U", "D"], ["F", "B"]];
+  const moves = [];
+  let previousAxis = -1;
+
+  for (let index = 0; index < length; index += 1) {
+    const availableAxes = [0, 1, 2].filter((axis) => axis !== previousAxis);
+    const axis = randomChoice(availableAxes, random);
+    const face = randomChoice(facesByAxis[axis], random);
+    const suffix = randomChoice(["", "'", "2"], random);
+    let base = face;
+
+    if (size >= 8) {
+      // Larger cubes need a mixture of outer, individual inner and wide-layer turns.
+      const kind = randomIndex(100, random);
+      const maximumDepth = Math.floor(size / 2);
+      const maximumWide = Math.min(6, maximumDepth);
+
+      if (kind < 34) {
+        base = face;
+      } else if (kind < 68) {
+        const depth = 2 + randomIndex(maximumDepth - 1, random);
+        base = depth + face;
+      } else {
+        const width = 2 + randomIndex(maximumWide - 1, random);
+        base = width === 2 ? face + "w" : width + face + "w";
+      }
+    } else if (size >= 4) {
+      const maximumWidth = Math.min(4, Math.max(1, Math.floor(size / 2)));
+      const width = 1 + randomIndex(maximumWidth, random);
+      base = width === 1 ? face : (width === 2 ? face + "w" : width + face + "w");
+    }
+
+    const token = base + suffix;
+    parseCubeMove(token, size);
+    moves.push(token);
+    previousAxis = axis;
   }
   return moves;
 }
-
 
 export function parseCuboidMove(token, dimensions) {
   if (!Array.isArray(dimensions) || dimensions.length !== 3 ||
@@ -147,29 +184,42 @@ export function parseCuboidAlgorithm(algorithm, dimensions) {
 }
 
 export function generateRandomCuboidScramble(dimensions, random = Math.random) {
-  const faces = ["R", "L", "U", "D", "F", "B"];
-  const moves = [];
-  let previousAxis = null;
-  const length = Math.max(16, dimensions.reduce((sum, dimension) => sum + dimension, 0) * 5);
+  if (!Array.isArray(dimensions) || dimensions.length !== 3 ||
+      dimensions.some((dimension) => !Number.isInteger(dimension) || dimension < 2 || dimension > 20)) {
+    throw new RangeError("Cuboid dimensions must be three integers from 2 through 20.");
+  }
+  if (typeof random !== "function") throw new TypeError("A random-number function is required.");
 
-  for (let index = 0; index < length; index += 1) {
-    const candidates = [];
-    for (const face of faces) {
-      const axis = FACES[face].axis;
-      if (axis === previousAxis) continue;
-      for (const suffix of ["", "'", "2"]) {
-        try {
-          parseCuboidMove(face + suffix, dimensions);
-          candidates.push(face + suffix);
-        } catch {
-          // This face/turn is not legal for the current rectangular cross-section.
-        }
+  const faces = ["R", "L", "U", "D", "F", "B"];
+  const movesByAxis = [[], [], []];
+  for (const face of faces) {
+    for (const suffix of ["", "'", "2"]) {
+      try {
+        const move = face + suffix;
+        const spec = parseCuboidMove(move, dimensions);
+        movesByAxis[spec.axis].push(move);
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        // A quarter turn around a rectangular cross-section is not legal.
       }
     }
-    if (!candidates.length) throw new Error("No legal cuboid turn is available.");
-    const move = candidates[Math.floor(random() * candidates.length)];
-    moves.push(move);
-    previousAxis = FACES[move[0]].axis;
   }
-  return moves;
+
+  if (movesByAxis.some((moves) => moves.length === 0)) {
+    throw new Error("The selected cuboid has an axis without any legal turns.");
+  }
+
+  const length = Math.max(24, dimensions.reduce((sum, dimension) => sum + dimension, 0) * 6);
+  const result = [];
+  let previousAxis = -1;
+
+  for (let index = 0; index < length; index += 1) {
+    const availableAxes = [0, 1, 2].filter((axis) => axis !== previousAxis);
+    const axis = randomChoice(availableAxes, random);
+    const move = randomChoice(movesByAxis[axis], random);
+    parseCuboidMove(move, dimensions);
+    result.push(move);
+    previousAxis = axis;
+  }
+  return result;
 }
