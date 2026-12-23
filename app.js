@@ -2064,7 +2064,7 @@ function attachLoopoverSVGControls(player, host, revision) {
 
   const tileAt = (target) => {
     const tile = target instanceof Element ? target.closest('use[id^="SQUARES-l"]') : null;
-    const match = tile?.id?.match(/^SQUARES-l(\\d+)-o\\d+$/);
+    const match = tile?.id?.match(/^SQUARES-l(\d+)-o\d+$/);
     return match ? Number(match[1]) : null;
   };
   const onPointerDown = (event) => {
@@ -2127,7 +2127,7 @@ async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
     const svgRect = svg?.getBoundingClientRect?.();
     const pieceElements = svg
       ? Array.from(svg.querySelectorAll("[id]")).filter((node) =>
-          /-l\\d+-o\\d+$/.test(node.id)
+          /-l\d+-o\d+$/.test(node.id)
         )
       : [];
     const renderedPieces = pieceElements.filter((node) =>
@@ -2177,7 +2177,7 @@ async function waitForTwisty2DViewportLayout(player, revision, timeoutMs = 4_000
     const fullHeight = playerRect.height >= 180 && sceneRect?.height >= playerRect.height * 0.9 &&
       puzzleRect?.height >= playerRect.height * 0.9 && svgRect?.height >= playerRect.height * 0.85;
     const pieceCount = svg ? Array.from(svg.querySelectorAll("[id]"))
-      .filter((node) => /-l\\d+-o\\d+$/.test(node.id)).length : 0;
+      .filter((node) => /-l\d+-o\d+$/.test(node.id)).length : 0;
     const hasPuzzleSVG = pieceCount >= minimumPieces;
     lastState = {
       puzzle: state.selected,
