@@ -2076,8 +2076,12 @@ function attachLoopoverSVGControls(player, host, revision) {
   };
   const onPointerDown = (event) => {
     if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
+    host.dataset.loopoverPointerEventSeen = "true";
     const tileIndex = tileAt(event.clientX, event.clientY);
-    if (tileIndex === null) return;
+    if (tileIndex === null) {
+      host.dataset.loopoverPointerOutsideBoard = "true";
+      return;
+    }
     activePointer = {
       id: event.pointerId,
       tileIndex,
@@ -2086,7 +2090,7 @@ function attachLoopoverSVGControls(player, host, revision) {
     };
     host.dataset.loopoverPointerDown = "true";
     host.dataset.loopoverPointerTile = String(tileIndex);
-    try { svg.setPointerCapture?.(event.pointerId); } catch { /* Bubbling remains available without capture. */ }
+    try { host.setPointerCapture?.(event.pointerId); } catch { /* The bubbling pointerup remains available. */ }
     svg.style.cursor = "grabbing";
     event.preventDefault();
   };
@@ -2094,7 +2098,7 @@ function attachLoopoverSVGControls(player, host, revision) {
     if (!activePointer || activePointer.id !== event.pointerId) return;
     const gesture = activePointer;
     activePointer = null;
-    try { svg.releasePointerCapture?.(event.pointerId); } catch { /* Pointer may already be released. */ }
+    try { host.releasePointerCapture?.(event.pointerId); } catch { /* Pointer may already be released. */ }
     svg.style.cursor = "grab";
     host.dataset.loopoverPointerUp = "true";
     if (cancelled || revision !== state.playerRevision) return;
@@ -2114,14 +2118,14 @@ function attachLoopoverSVGControls(player, host, revision) {
   };
   const onPointerUp = (event) => finishPointer(event, false);
   const onPointerCancel = (event) => finishPointer(event, true);
-  svg.addEventListener("pointerdown", onPointerDown);
-  svg.addEventListener("pointerup", onPointerUp);
-  svg.addEventListener("pointercancel", onPointerCancel);
+  host.addEventListener("pointerdown", onPointerDown, true);
+  host.addEventListener("pointerup", onPointerUp, true);
+  host.addEventListener("pointercancel", onPointerCancel, true);
   player._cubeverseDisposeLoopover = () => {
     activePointer = null;
-    svg.removeEventListener("pointerdown", onPointerDown);
-    svg.removeEventListener("pointerup", onPointerUp);
-    svg.removeEventListener("pointercancel", onPointerCancel);
+    host.removeEventListener("pointerdown", onPointerDown, true);
+    host.removeEventListener("pointerup", onPointerUp, true);
+    host.removeEventListener("pointercancel", onPointerCancel, true);
   };
   return svg;
 }
