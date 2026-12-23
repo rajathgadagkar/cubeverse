@@ -2143,7 +2143,7 @@ async function makePlayer(puzzle, revision) {
         alg: "",
         visualization: puzzle.visualization || "3D",
         hintFacelets: "none",
-        backView: "top-right",
+        backView: "none",
         background: "none",
         controlPanel: "bottom-row",
         experimentalDragInput: "none",
