@@ -170,6 +170,7 @@ const state = {
   timerMode: "idle",
   activeSessionId: null,
   attemptSessionId: null,
+  attemptPuzzleId: null,
   timerFrame: null,
   timerStart: 0,
   elapsed: 0,
@@ -1335,7 +1336,7 @@ function createPracticeSession() {
   }
 
   const nameInput = $("practice-session-name");
-  const name = nameInput.value.trim().replace(/\\s+/g, " ");
+  const name = nameInput.value.trim().replace(/\s+/g, " ");
   if (!name || name.length > 48) {
     toast("Enter a session name of up to 48 characters.");
     nameInput.focus();
@@ -3247,6 +3248,7 @@ function timerAction() {
 function startAttempt() {
   stopAnimation();
   state.attemptSessionId = state.activeSessionId;
+  state.attemptPuzzleId = state.selected;
   renderPracticeSessions();
   state.elapsed = 0;
   state.inspectionPenaltyMs = 0;
@@ -3320,11 +3322,12 @@ function recordDNF(inspectionMs) {
     dnf: true,
     inspectionMs: Math.round(inspectionMs),
     date: new Date().toISOString(),
-    puzzle: state.selected,
+    puzzle: state.attemptPuzzleId || state.selected,
     ...(state.attemptSessionId ? { sessionId: state.attemptSessionId } : {}),
   };
   appendSolve(record);
   state.attemptSessionId = null;
+  state.attemptPuzzleId = null;
   state.timerMode = "idle";
   state.elapsed = 0;
   $("timer-display").textContent = "DNF";
@@ -3344,11 +3347,12 @@ function stopSolve() {
     dnf: false,
     inspectionMs: state.inspectionDuration,
     date: new Date().toISOString(),
-    puzzle: state.selected,
+    puzzle: state.attemptPuzzleId || state.selected,
     ...(state.attemptSessionId ? { sessionId: state.attemptSessionId } : {}),
   };
   appendSolve(record);
   state.attemptSessionId = null;
+  state.attemptPuzzleId = null;
   state.timerMode = "idle";
   $("timer-display").textContent = formatSolveResult(record);
   setTimerStatus(record.penaltyMs ? "STOPPED · +2 PENALTY INCLUDED" : "STOPPED", record.penaltyMs ? "warning" : null);
@@ -3367,6 +3371,7 @@ function resetTimer() {
   stopAnimation();
   state.timerMode = "idle";
   state.attemptSessionId = null;
+  state.attemptPuzzleId = null;
   state.timerStart = 0;
   state.inspectionStart = 0;
   state.elapsed = 0;
