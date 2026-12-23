@@ -322,7 +322,9 @@ test("cubing.js 3D and 2D models wait for their own full-stage renderer before b
   assert.match(app, /wrapper\?\.classList\.contains\("controls-none"\)/);
   assert.match(app, /vantageBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
   assert.match(app, /canvasBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
-  assert.match(app, /pieces === 25 && renderedPieces === 25/);
+  assert.match(app, /pieceElements\.length >= minimumPieces/);
+  assert.match(app, /renderedPieces >= minimumPieces/);
+  assert.match(app, /minimumPieces = \{ loopover: 25, tri_quad: 83, melindas: 64 \}/);
   assert.match(app, /puzzle\.id === "loopover" \? "2D" : "3D"/);
 
   const babyReady = app.indexOf("const babyViewport = await waitForTwistyViewportLayout");
