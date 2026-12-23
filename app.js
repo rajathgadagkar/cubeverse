@@ -1042,14 +1042,12 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
 
   const algorithmProp = player.experimentalModel?.alg;
   if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
-    algorithmProp.addFreshListener((algorithm) => {
+    algorithmProp.addFreshListener(() => {
       if (state.player !== player || pendingNativeTurnSync) return;
-      const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
-      if (tokens.join(" ") === state.history.join(" ")) return;
-      state.history = tokens;
-      state.solutionApplied = false;
-      updateHistory();
+      // Read the canonical Alg through TwistyPlayer's async getter. The
+      // experimental prop listener value is not consistently an Alg object
+      // across puzzle implementations (some expose a wrapper object).
+      void syncNativeAlgorithm();
     });
   }
 
