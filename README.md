@@ -44,7 +44,7 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 - **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences, including WCA Clock notation.
 - **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
-- **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
+- **Speed timer and practice sessions:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5 and Ao12. Create named sessions per puzzle with solve-count goals and optional mean-time targets; pause and resume sessions, and automatically complete them when the solve goal is reached.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. Review per-puzzle solve-time trends, export a full versioned JSON backup, import and merge backups safely, or export solve records as CSV. No account is required.
 
 ## Baby FTO engine
@@ -148,7 +148,7 @@ node --check practice-analytics.js
 node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/practice-analytics.test.mjs
 ~~~
 
-The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
+The deployment workflow also runs headless Chromium against the exact Pages package, including create/pause/resume/complete coverage for named solve sessions. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
 
 ## Roadmap
 
@@ -180,7 +180,7 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 
 ### Phase 4 · Speedcubing
 - [x] Inspection, +2/DNF, per-puzzle results, Ao5 and Ao12.
-- [ ] Named/configurable solve sessions and session targets.
+- [x] Named/configurable solve sessions with per-puzzle solve-count goals, optional mean-time targets, pause/resume, automatic completion and backup support.
 - [x] Shared mouse contract: drag a puzzle surface to turn it, drag the transparent stage to orbit, and use the wheel to zoom.
 - [x] Cubing.js sticker/background detection raycasts its own legal-move control targets; clockwise/inverse direction uses the active front/back vantage pane.
 - [x] Redi Cube background drags orbit automatically; Clock model drags orbit independently from its move-pad controls.
