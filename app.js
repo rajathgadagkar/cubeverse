@@ -20,6 +20,7 @@ import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis
 import { buildSolveTrend, createProgressBackup, mergeProgress, normalizeProgress, parseProgressBackup } from "./practice-analytics.js";
 import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
+import { generatePuzzlePracticeScramble } from "./puzzle-scrambles.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const ENGINE_MODULE_TIMEOUT_MS = 20_000;
@@ -49,9 +50,9 @@ const puzzles = [
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
   { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle with independently tracked face and inner-layer turns.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", event: "master_tetraminx", status: "ready" },
   { id: "redicube", name: "Redi Cube", subtitle: "An eight-corner, twelve-edge corner-turning puzzle with animated 120° vertex turns.", family: "Corner-turning", category: "other", glyph: "◇", engine: "redi", status: "ready" },
-  { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle; a dedicated viewer is in development.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "planned" },
-  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle; a reliable 3D viewer is in development.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "planned" },
-  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle projection; a dedicated renderer is in development.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "planned" },
+  { id: "loopover", name: "Loopover", subtitle: "A 5×5 cyclic sliding-tile puzzle with five independently shiftable rows and columns.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "ready" },
+  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle with two tracked turn axes and linked piece orbits.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "ready" },
+  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle with outer, middle, gyro and 180° face turns.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "ready" },
   { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
   { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
@@ -152,6 +153,24 @@ const lessonTracks = {
     ["Distinguish large and small turns","Beginner · 6 min","—","The notation distinguishes different turning layers. Uppercase and lowercase moves are not interchangeable: read the notation carefully and observe which group of pieces follows each axis.","Explain which layer a selected move rotates.",["Choose one uppercase face move and apply it.","Undo it, then apply the corresponding lowercase move.","Compare the pieces carried by the two turns."]],
     ["Build a tetrahedral face","Intermediate · 8 min","—","Work from one face outward. Match the pieces around its vertex before moving on to an adjacent face; use short move sequences and inspect the shared edges after each turn.","Bring one face region into a consistent solved arrangement.",["Select one target face.","Identify pieces that belong to its face region.","Use the move pad or a legal face drag, checking adjacent colours after each turn."]],
     ["Track and reverse a scramble","Intermediate · 8 min","—","A random-state scramble is a setup, not a solution. Cubeverse records the notation so you can inspect, undo, and reverse the exact sequence after practising a solve method.","Return the puzzle to its starting arrangement by reversing the tracked sequence.",["Generate a fresh random-state scramble.","Inspect the notation and identify repeated axes.","Use Solve to apply the inverse, then verify the original arrangement."]]
+  ]},
+  loopover: { title:"Loopover fundamentals", description:"Learn the five cyclic rows and five cyclic columns of the 5×5 sliding puzzle.", notation:"Loopover notation · U / 2U / … / 5U and R / 2R / … / 5R", lessons:[
+    ["Read the 5×5 board","Beginner · 4 min","—","Loopover has twenty-five tiles arranged in five rows and five columns. Each move shifts one entire row or column cyclically by one place; the tile that leaves one edge re-enters at the other edge.","Identify the five rows and five columns and explain how a cyclic shift works.",["Choose one row and trace all five tiles from left to right.","Choose one column and trace all five tiles from top to bottom.","Notice that every tile remains on the board after a shift."]],
+    ["Shift rows","Beginner · 6 min","U 2U 3U 4U 5U","U names the top row and the numbered forms select the next rows from top to bottom. A prime reverses the direction. Each row shift is a five-cycle of its tiles.","Perform a row shift and its inverse without changing any other row.",["Select a row with the move pad.","Apply its shift and inspect the tile order.","Apply the inverse and verify that the row returns."]],
+    ["Shift columns","Beginner · 6 min","R 2R 3R 4R 5R","R names the rightmost column and the numbered forms select columns from right to left. Column shifts move the whole stack cyclically; they do not rotate individual tiles.","Perform a column shift and restore it with the inverse.",["Choose a column layer.","Apply a clockwise shift and inspect the new top and bottom tiles.","Apply the inverse and check the original column."]],
+    ["Plan a solve sequence","Intermediate · 10 min","U 2R 3U' R'","Rows and columns interact: a row move can place a tile in the right column, and a column move can move it toward its target row. Treat the generated sequence as a practice setup, then reverse it to inspect the tracked state.","Use row and column moves to reposition tiles and reverse a tracked sequence.",["Generate a local practice scramble.","Identify one tile and plan the row/column moves that would move it closer to its target.","Use Solve to reverse the exact tracked sequence and verify restoration."]]
+  ]},
+  tri_quad: { title:"Tri-Quad foundations", description:"Explore the linked corner, edge and centre orbits of the Tri-Quad puzzle.", notation:"Tri-Quad notation · U and R generators with inverse turns", lessons:[
+    ["Understand the piece orbits","Beginner · 4 min","—","Tri-Quad is not a simple cube: its state includes several linked orbits, including corners, edges, large centres and small centres. A single turn moves pieces from several orbits together.","Identify how one turn affects more than one piece family.",["Orbit the model and identify its large and small centre pieces.","Apply U once and compare the corners, edges and centres.","Reset the puzzle before trying the other axis."]],
+    ["Explore the U axis","Beginner · 6 min","U U'","The U generator cycles a group of corners, edges and centres. Its inverse returns those orbits to their previous arrangement. Use the model to follow the linked movement rather than treating stickers as independent tiles.","Apply U and U' and verify that the linked piece groups return.",["Apply U.","Inspect the corners, edges and centres that moved.","Apply U' and check the solved pattern."]],
+    ["Explore the R axis","Beginner · 6 min","R R'","The R generator changes a different linked set of orbits and also changes corner orientation. Compare it with U to understand why the puzzle has multiple interacting turning mechanisms.","Recognise how the R turn differs from U.",["Apply R and inspect the affected corners and centres.","Compare the result with the U turn.","Apply R' to restore the starting state."]],
+    ["Reverse a practice sequence","Intermediate · 8 min","U R U' R'","Use a tracked practice scramble to explore how the two generators interact. The local scramble is a move sequence, not a claim of a uniformly sampled random state.","Reverse a tracked sequence and verify the original pattern.",["Generate a practice scramble.","Inspect the move log and observe the mixed orbit changes.","Use Solve to apply the inverse and reset."]]
+  ]},
+  melindas: { title:"Melinda's 4D puzzle lab", description:"Explore the 2×2×2×2 hypercube through its canonical four-dimensional turns.", notation:"4D canonical notation · Rx / Lx, Mx, Ox and 180° cell turns", lessons:[
+    ["Visualise the four dimensions","Beginner · 5 min","—","Melinda's 2×2×2×2 is a four-dimensional analogue of a 2×2×2 cube. Its KPuzzle state contains sixty-four corner-like vertices. The 3D view is a projection: pieces that appear separated in the projection can still be neighbours in four dimensions.","Understand that the visible model is a projection of a four-dimensional puzzle.",["Orbit the projected model and inspect the nested cells.","Compare the projected arrangement before and after one turn.","Remember that apparent 3D proximity does not define 4D adjacency."]],
+    ["Turn an outer 4D face","Beginner · 7 min","Rx Rx'","Rx and its related Lx / Ry / Rz moves are quarter-turns of outer 4D faces in different axes. The inverse restores the original orientation and permutation.","Apply an outer face turn and its inverse.",["Choose Rx from the move pad.","Inspect how the projected cells move.","Apply Rx' and compare with the starting projection."]],
+    ["Explore middle and gyro turns","Intermediate · 8 min","Mx Ox","Mx / My / Mz are central axial turns, while Ox / Oy / Oz are gyro turns. These are distinct transformations; they are not ordinary rotations of the camera.","Distinguish a central turn from a gyro turn.",["Apply Mx and inspect the moved cells.","Reset, then apply Ox.","Compare the two patterns and reverse each turn."]],
+    ["Use long 180° cell turns","Intermediate · 8 min","U2 D2 F2 B2","The long cell turns rotate a side face by 180°. Try each axis, inspect the projection, and use the inverse sequence to restore the puzzle after a practice scramble.","Track 180° turns and reverse a mixed 4D sequence.",["Apply U2 and inspect the result.","Try a different long cell turn such as F2.","Generate a local practice scramble and use Solve to reverse it."]]
   ]},
   cuboid223: { title:"Cuboid mechanics", description:"Learn why rectangular dimensions constrain legal turns.", notation:"Cuboid notation · legal turns vary by axis", lessons:[
     ["Read the dimensions","Beginner · 4 min","—","A cuboid has unequal side lengths. A quarter turn is legal only when the rotated cross-section preserves its dimensions; otherwise the puzzle permits only a half turn on that axis.","Identify the three dimensions and unequal axes.",["Orbit the cuboid.","Compare width, height and depth.","Predict which axes can quarter-turn."]],
@@ -1070,7 +1089,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
 }
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
-  const matches = algorithm.match(/(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
+  const matches = algorithm.match(/(?:[RLMO][xyz](?:')?|[UDFB]2|(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
   return matches ? matches.length : 0;
 }
 
@@ -1784,7 +1803,8 @@ function updatePuzzleControls(ready) {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" ||
+    ["loopover", "tri_quad", "melindas"].includes(puzzle.id) || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
@@ -2645,6 +2665,45 @@ function renderMovePad(puzzle) {
   }
 
   if (state.player && puzzle.viewer) {
+    if (puzzle.id === "loopover") {
+      const rowLayers = ["U", "2U", "3U", "4U", "5U"];
+      const columnLayers = ["R", "2R", "3R", "4R", "5R"];
+      const renderLayers = (layers) => layers.flatMap((move) => [move, move + "'"])
+        .map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
+      $("move-grid").innerHTML =
+        '<div class="poly-move-status tag">LOOPOVER · 5×5 CYCLIC ROWS AND COLUMNS' +
+        '<small>Shift one complete row or column by one tile. The move wraps at the opposite edge. Local scrambles are practice sequences, not random-state scrambles.</small></div>' +
+        '<div class="move-pad-section"><div class="move-pad-section-title">Rows · top to bottom</div>' +
+        '<div class="poly-move-buttons">' + renderLayers(rowLayers) + '</div></div>' +
+        '<div class="move-pad-section"><div class="move-pad-section-title">Columns · right to left</div>' +
+        '<div class="poly-move-buttons">' + renderLayers(columnLayers) + '</div></div>';
+      $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+        button.addEventListener("click", () => applyMove(button.dataset.move));
+      });
+      return;
+    }
+    if (puzzle.id === "melindas") {
+      const renderGroup = (title, moves) =>
+        '<div class="move-pad-section"><div class="move-pad-section-title">' + title + '</div>' +
+        '<div class="poly-move-buttons">' + moves.map((move) =>
+          '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+        ).join("") + '</div></div>';
+      const outer = ["Rx", "Rx'", "Ry", "Ry'", "Rz", "Rz'", "Lx", "Lx'", "Ly", "Ly'", "Lz", "Lz'"];
+      const middle = ["Mx", "Mx'", "My", "My'", "Mz", "Mz'"];
+      const gyro = ["Ox", "Ox'", "Oy", "Oy'", "Oz", "Oz'"];
+      const long = ["U2", "D2", "F2", "B2"];
+      $("move-grid").innerHTML =
+        '<div class="poly-move-status tag">MELINDA\'S 2×2×2×2 · FOUR-DIMENSIONAL MOVE SET' +
+        '<small>Outer face turns, central axial turns, gyro turns and long 180° cell turns. The 3D model is a projection of the 4D state.</small></div>' +
+        renderGroup("Outer 90° face turns", outer) +
+        renderGroup("Central axial turns", middle) +
+        renderGroup("Gyro turns", gyro) +
+        renderGroup("Long 180° cell turns", long);
+      $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+        button.addEventListener("click", () => applyMove(button.dataset.move));
+      });
+      return;
+    }
     const moveSets = {
       pyraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
       megaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
@@ -2653,6 +2712,7 @@ function renderMovePad(puzzle) {
       skewb: ["R", "R'", "L", "L'", "U", "U'", "B", "B'"],
       fto: ["U", "U'", "D", "D'", "L", "L'", "BR", "BR'", "F", "F'", "B", "B'", "R", "R'", "BL", "BL'"],
       mastertetraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
+      tri_quad: ["U", "U'", "R", "R'"],
     };
     const moves = moveSets[puzzle.id];
     if (moves) {
@@ -2664,7 +2724,9 @@ function renderMovePad(puzzle) {
             ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
             : puzzle.id === "mastertetraminx"
               ? "Tetrahedral face layers and their inner turns · uppercase and lowercase moves are distinct."
-              : "Four corner-turning axes · clockwise and inverse turns.";
+              : puzzle.id === "tri_quad"
+                ? "Two linked generators move the corners, edges and centre orbits together."
+                : "Four corner-turning axes · clockwise and inverse turns.";
       $("move-grid").innerHTML =
         '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
         '<small>' + note + '</small></div>' +
