@@ -38,7 +38,6 @@ try {
     count: document.querySelector("#history-count")?.textContent,
     log: document.querySelector("#move-log")?.textContent,
     toast: document.querySelector("#toast")?.textContent,
-    algorithm: document.querySelector("#viewer-host twisty-player")?.alg?.toString?.() || "",
     controls: document.querySelector("#move-grid")?.innerText,
     renderer: document.querySelector("#viewer-host")?.dataset.renderer,
     ready: document.querySelector("#viewer-host")?.dataset.rendererReady,
