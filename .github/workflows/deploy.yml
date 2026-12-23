@@ -50,6 +50,8 @@ jobs:
           node --check tests/viewer-smoke.mjs
           node --check tests/session-smoke.mjs
           node --check tests/master-tetraminx-smoke.mjs
+          node --check tests/twisty-specialist-smoke.mjs
+          node --check puzzle-scrambles.js
           node --check tests/puzzle-scrambles.test.mjs
           node --check tests/renderer-contracts.test.mjs
           node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/practice-analytics.test.mjs tests/viewer-input.test.mjs tests/renderer-load-guard.test.mjs tests/puzzle-scrambles.test.mjs tests/renderer-contracts.test.mjs
@@ -99,6 +101,7 @@ jobs:
           done
           node tests/session-smoke.mjs
           node tests/master-tetraminx-smoke.mjs
+          node tests/twisty-specialist-smoke.mjs
           node tests/viewer-smoke.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
