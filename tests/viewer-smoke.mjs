@@ -1204,14 +1204,14 @@ try {
   const highOrderScramble = await page.evaluate(async () => {
     const { parseCubeMove } = await import("./cube-notation.js");
     const size = 20;
-    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\\s+/).filter(Boolean);
+    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\s+/).filter(Boolean);
     const moves = tokens.map((token) => parseCubeMove(token, size));
     return {
       count: tokens.length,
       allValid: moves.length === tokens.length && moves.every((move) =>
         move.layers.length > 0 && move.layers.length <= size),
       axes: moves.map((move) => move.axis),
-      hasInner: tokens.some((token) => /^\\d+[URFDLB](?:2|')?$/.test(token)),
+      hasInner: tokens.some((token) => /^\d+[URFDLB](?:2|')?$/.test(token)),
       hasWide: tokens.some((token) => /w/.test(token)),
     };
   });
@@ -1224,7 +1224,7 @@ try {
   await page.locator('[data-puzzle="cuboid223"]').click();
   await page.waitForFunction(
     () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
-      document.querySelector("#viewer-host")?.dataset.renderer === "three.js-cuboid",
+      document.querySelector("#viewer-host")?.dataset.engineVariant === "cuboid",
     null,
     { timeout: 30_000 },
   );
@@ -1238,7 +1238,7 @@ try {
   const cuboidScramble = await page.evaluate(async () => {
     const { parseCuboidMove } = await import("./cube-notation.js");
     const dimensions = [2, 2, 3];
-    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\\s+/).filter(Boolean);
+    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\s+/).filter(Boolean);
     const moves = tokens.map((token) => parseCuboidMove(token, dimensions));
     return { count: tokens.length, axes: moves.map((move) => move.axis), allLegal: moves.length === tokens.length };
   });
