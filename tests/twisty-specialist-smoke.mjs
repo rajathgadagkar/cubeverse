@@ -47,17 +47,36 @@ try {
       null,
       { timeout: 45_000 },
     );
-    const model = await page.evaluate(() => ({
-      ready: document.querySelector("#viewer-host")?.dataset.rendererReady,
-      puzzleId: document.querySelector("#viewer-host")?.dataset.puzzleId,
-      renderer: document.querySelector("#viewer-host")?.dataset.renderer,
-      childTag: document.querySelector("#viewer-host")?.firstElementChild?.tagName,
-      viewport: document.querySelector("#viewer-host")?.dataset.rendererViewport,
-      error: document.querySelector("#viewer-host .viewer-error-detail")?.textContent || "",
-    }));
+    const model = await page.evaluate(() => {
+      const host = document.querySelector("#viewer-host");
+      const player = host?.querySelector("twisty-player");
+      const scene = player?.shadow?.querySelector("twisty-2d-scene-wrapper");
+      const nestedPuzzle = scene?.shadow?.querySelector("twisty-2d-puzzle");
+      const svg = nestedPuzzle?.contentWrapper?.querySelector("svg");
+      return {
+        ready: host?.dataset.rendererReady,
+        puzzleId: host?.dataset.puzzleId,
+        renderer: host?.dataset.renderer,
+        rendererOutputKind: host?.dataset.rendererOutputKind,
+        mouseTurnMode: host?.dataset.mouseTurnMode,
+        childTag: host?.firstElementChild?.tagName,
+        svgPieces: svg?.querySelectorAll('use[id^="SQUARES-l"]').length || 0,
+        svgWidth: Math.round(svg?.getBoundingClientRect()?.width || 0),
+        svgHeight: Math.round(svg?.getBoundingClientRect()?.height || 0),
+        viewport: host?.dataset.rendererViewport,
+        error: host?.querySelector(".viewer-error-detail")?.textContent || "",
+      };
+    });
+    const validLoopover2D = puzzle.id === "loopover" &&
+      model.rendererOutputKind === "svg" && model.svgPieces === 25 &&
+      model.svgWidth >= 200 && model.svgHeight >= 200 &&
+      model.mouseTurnMode === "cubing.js-2d-controls";
+    const validThreeDimensional = model.rendererOutputKind !== "svg" &&
+      model.mouseTurnMode === "cubing.js-press-bridge";
     if (model.ready !== "true" || model.puzzleId !== puzzle.viewer ||
-        model.renderer !== "cubing.js" || model.childTag !== "TWISTY-PLAYER") {
-      throw new Error(puzzle.id + " did not initialise as an interactive cubing.js model: " + JSON.stringify(model));
+        model.renderer !== "cubing.js" || model.childTag !== "TWISTY-PLAYER" ||
+        !(validLoopover2D || validThreeDimensional)) {
+      throw new Error(puzzle.id + " did not initialise as a usable cubing.js puzzle model: " + JSON.stringify(model));
     }
 
     const moveButton = page.locator('#move-grid [data-move="' + puzzle.move + '"]');
