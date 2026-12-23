@@ -530,6 +530,7 @@ export class RediCubeRenderer {
       this.dragState.lastAt = now;
       if (this.dragState.mode === "orbit" && this.dragState.moved) {
         const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.host.dataset.mouseOrbitSensitivity = sensitivity.toFixed(2);
         this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
         this.theta -= dx * 0.008 * sensitivity;
         this.phi = Math.max(0.16, Math.min(
