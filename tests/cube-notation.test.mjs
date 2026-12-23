@@ -100,3 +100,63 @@ test("cuboid random scrambles contain only legal moves and avoid adjacent same-a
     }
   }
 });
+
+
+function seededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return value / 0x1_0000_0000;
+  };
+}
+
+test("8×8–20×20 practice scrambles mix outer, inner and wide layers", () => {
+  for (const size of [8, 12, 16, 20]) {
+    const scramble = generateRandomMoveScramble(size, seededRandom(size * 101));
+    assert.equal(scramble.length, 20 + size * 4);
+    const parsed = scramble.map((move) => parseCubeMove(move, size));
+    const axes = parsed.map((move) => move.axis);
+    for (let index = 1; index < axes.length; index += 1) {
+      assert.notEqual(axes[index], axes[index - 1], "adjacent moves must use different axes");
+    }
+    assert.ok(parsed.every((move) => move.layers.length >= 1 && move.layers.length <= size));
+  }
+
+  const sample = [8, 12, 16, 20].flatMap((size) =>
+    generateRandomMoveScramble(size, seededRandom(size * 733))
+      .map((move) => parseCubeMove(move, size))
+  );
+  assert.ok(sample.some((move) => move.layers.length === 1 && !move.wide && move.token.length === 1),
+    "the combined sample should include outer turns");
+  assert.ok(sample.some((move) => !move.wide && move.layers[0] > 0 && move.layers.length === 1 &&
+    /^\d+[URFDLB]/.test(move.token)), "the combined sample should include individual inner turns");
+  assert.ok(sample.some((move) => move.wide), "the combined sample should include wide turns");
+});
+
+test("practice scramble generators reject invalid random sources and invalid cuboid dimensions", () => {
+  assert.throws(() => generateRandomMoveScramble(8, null), /random-number function/);
+  assert.throws(() => generateRandomMoveScramble(8, () => 1), /in \[0, 1\)/);
+  assert.throws(() => generateRandomMoveScramble(8, () => Number.NaN), /in \[0, 1\)/);
+  assert.throws(() => generateRandomCuboidScramble([2, 2, 3], () => -0.1), /in \[0, 1\)/);
+  assert.throws(() => generateRandomCuboidScramble([2, 2], seededRandom(1)), /three integers/);
+  assert.throws(() => generateRandomCuboidScramble([2, 2, 21], seededRandom(1)), /three integers/);
+});
+
+test("cuboid practice scrambles scale with dimensions and precompute only legal turns", () => {
+  const cases = [
+    { dimensions: [2, 2, 3], expectedLength: 42 },
+    { dimensions: [3, 2, 3], expectedLength: 48 },
+    { dimensions: [3, 3, 4], expectedLength: 60 },
+  ];
+  for (const { dimensions, expectedLength } of cases) {
+    const scramble = generateRandomCuboidScramble(dimensions, seededRandom(dimensions[0] * 100 + dimensions[2]));
+    assert.equal(scramble.length, expectedLength);
+    const parsed = parseCuboidAlgorithm(scramble, dimensions).map((move) =>
+      parseCuboidMove(move, dimensions)
+    );
+    for (let index = 1; index < parsed.length; index += 1) {
+      assert.notEqual(parsed[index].axis, parsed[index - 1].axis);
+    }
+    assert.ok(parsed.every((move) => move.cuboid));
+  }
+});
