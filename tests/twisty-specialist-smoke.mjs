@@ -122,11 +122,29 @@ try {
       await page.mouse.down();
       await page.mouse.move(startX - 36, startY, { steps: 4 });
       await page.mouse.up();
-      await page.waitForFunction(() =>
-        document.querySelector("#viewer-host")?.dataset.loopoverLastDragMove === "U" &&
-        Number(document.querySelector("#viewer-host")?.dataset.loopoverDragMoves || 0) === 1 &&
-        document.querySelector("#history-count")?.textContent === "3"
-      );
+      try {
+        await page.waitForFunction(() =>
+          document.querySelector("#viewer-host")?.dataset.loopoverLastDragMove === "U" &&
+          Number(document.querySelector("#viewer-host")?.dataset.loopoverDragMoves || 0) === 1 &&
+          document.querySelector("#history-count")?.textContent === "3",
+          null,
+          { timeout: 8_000 },
+        );
+      } catch {
+        const diagnostics = await page.evaluate(() => {
+          const host = document.querySelector("#viewer-host");
+          return {
+            pointerDown: host?.dataset.loopoverPointerDown,
+            pointerTile: host?.dataset.loopoverPointerTile,
+            pointerUp: host?.dataset.loopoverPointerUp,
+            move: host?.dataset.loopoverLastDragMove,
+            dragCount: host?.dataset.loopoverDragMoves,
+            history: document.querySelector("#history-count")?.textContent,
+            log: document.querySelector("#move-log")?.textContent,
+          };
+        });
+        throw new Error("Loopover direct swipe did not commit a row move: " + JSON.stringify(diagnostics));
+      }
       await page.locator('#move-grid [data-move="U\'"]').click();
       await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "4");
     }
