@@ -84,10 +84,9 @@ try {
       throw new Error(puzzle.id + " is missing its documented " + puzzle.move + " move control.");
     }
     await moveButton.click();
-    await page.waitForFunction(() => {
-      const log = document.querySelector("#move-log")?.textContent || "";
-      return log !== "Your moves will appear here." && log.length > 0;
-    });
+    await page.waitForFunction(() =>
+      Number(document.querySelector("#history-count")?.textContent || 0) >= 1
+    );
     await page.waitForTimeout(250);
     const moveResult = await page.evaluate(() => ({
       count: document.querySelector("#history-count")?.textContent,
@@ -104,6 +103,32 @@ try {
     }
     await inverseButton.click();
     await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "2");
+
+    if (puzzle.id === "loopover") {
+      const tileBounds = await page.locator("#viewer-host twisty-player").evaluate((player) => {
+        const scene = player.shadow?.querySelector("twisty-2d-scene-wrapper");
+        const puzzle = scene?.shadow?.querySelector("twisty-2d-puzzle");
+        const tile = puzzle?.contentWrapper?.querySelector('svg use[id="SQUARES-l0-o0"]');
+        const rect = tile?.getBoundingClientRect();
+        return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+      });
+      if (!tileBounds || tileBounds.width < 20 || tileBounds.height < 20) {
+        throw new Error("Loopover first tile does not expose a usable SVG pointer target: " + JSON.stringify(tileBounds));
+      }
+      const startX = tileBounds.x + tileBounds.width / 2;
+      const startY = tileBounds.y + tileBounds.height / 2;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX - 36, startY, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForFunction(() =>
+        document.querySelector("#viewer-host")?.dataset.loopoverLastDragMove === "U" &&
+        Number(document.querySelector("#viewer-host")?.dataset.loopoverDragMoves || 0) === 1 &&
+        document.querySelector("#history-count")?.textContent === "3"
+      );
+      await page.locator('#move-grid [data-move="U\'"]').click();
+      await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "4");
+    }
 
     await page.locator("#reset-btn").click();
     await page.locator("#scramble-btn").click();
