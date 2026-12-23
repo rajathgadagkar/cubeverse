@@ -16,6 +16,9 @@ const LAYER_PIECE_HALF_HEIGHT = 0.49;
 const LAYER_CENTRE_Y = 0.96;
 const INNER_RADIUS = 0.20;
 const OUTER_HALF_SIZE = 1.5;
+// Leave a narrow dark body border around each sticker so individual wedge cuts
+// remain legible from the top and bottom views, not only around the outer wall.
+const STICKER_INSET = 0.965;
 const DEG = Math.PI / 180;
 
 const FACE_COLORS = {
@@ -87,6 +90,17 @@ function makePieceGeometry(startUnit, size, initialLayer) {
     inner.push(localPoint(anglePoint(angle, INNER_RADIUS), centreAngle));
   }
 
+  const stickerCentre = [...outer, ...inner].reduce((sum, point) => [
+    sum[0] + point[0] / (outer.length + inner.length),
+    sum[1] + point[1] / (outer.length + inner.length),
+  ], [0, 0]);
+  const insetPoint = (point) => [
+    stickerCentre[0] + (point[0] - stickerCentre[0]) * STICKER_INSET,
+    stickerCentre[1] + (point[1] - stickerCentre[1]) * STICKER_INSET,
+  ];
+  const stickerOuter = outer.map(insetPoint);
+  const stickerInner = inner.map(insetPoint);
+
   const body = [];
   const topSticker = [];
   const bottomSticker = [];
@@ -122,16 +136,20 @@ function makePieceGeometry(startUnit, size, initialLayer) {
       [innerA[0], high, innerA[1]],
       [innerB[0], high, innerB[1]]);
 
+    const stickerOuterA = stickerOuter[index];
+    const stickerOuterB = stickerOuter[index + 1];
+    const stickerInnerA = stickerInner[index];
+    const stickerInnerB = stickerInner[index + 1];
     pushQuad(topSticker,
-      [innerA[0], high + stickerY, innerA[1]],
-      [outerA[0], high + stickerY, outerA[1]],
-      [outerB[0], high + stickerY, outerB[1]],
-      [innerB[0], high + stickerY, innerB[1]]);
+      [stickerInnerA[0], high + stickerY, stickerInnerA[1]],
+      [stickerOuterA[0], high + stickerY, stickerOuterA[1]],
+      [stickerOuterB[0], high + stickerY, stickerOuterB[1]],
+      [stickerInnerB[0], high + stickerY, stickerInnerB[1]]);
     pushQuad(bottomSticker,
-      [innerB[0], low - stickerY, innerB[1]],
-      [outerB[0], low - stickerY, outerB[1]],
-      [outerA[0], low - stickerY, outerA[1]],
-      [innerA[0], low - stickerY, innerA[1]]);
+      [stickerInnerB[0], low - stickerY, stickerInnerB[1]],
+      [stickerOuterB[0], low - stickerY, stickerOuterB[1]],
+      [stickerOuterA[0], low - stickerY, stickerOuterA[1]],
+      [stickerInnerA[0], low - stickerY, stickerInnerA[1]]);
 
     const midAngle = startAngle + (size * 30 * (index + 0.5)) / segments;
     const side = sideNameForAngle(midAngle);
@@ -191,6 +209,7 @@ function makePieceGeometry(startUnit, size, initialLayer) {
 
   group.userData.initialCentreAngle = centreAngle;
   group.userData.initialLayer = initialLayer;
+  group.userData.stickerInset = STICKER_INSET;
   group.userData.pieceId = null;
   return group;
 }
@@ -355,6 +374,7 @@ export class Square1Renderer {
     host.dataset.engineVariant = "square1";
     host.dataset.square1PieceCount = String(this.pieces.size);
     host.dataset.square1Geometry = "30-degree-sector-prisms";
+    host.dataset.square1StickerInset = String(STICKER_INSET);
     this.syncTransforms();
     this.publishState();
   }
