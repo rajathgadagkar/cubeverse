@@ -1126,6 +1126,9 @@ try {
     return samples;
   });
   await page.locator("#reset-view").click(); // Stop any residual orbit inertia before comparing identical frames.
+  await page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  )); // Read the frame after the camera reset has actually been rendered.
   const solvedCubeSamples = await captureCubeSamples();
   await page.locator('#move-grid [data-move="R"]').click();
   await page.locator('#move-grid [data-move="R' + String.fromCharCode(39) + '"]').click();
