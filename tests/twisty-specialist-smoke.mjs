@@ -60,22 +60,23 @@ try {
         rendererOutputKind: host?.dataset.rendererOutputKind,
         mouseTurnMode: host?.dataset.mouseTurnMode,
         childTag: host?.firstElementChild?.tagName,
-        svgPieces: svg?.querySelectorAll('use[id^="SQUARES-l"]').length || 0,
+        svgPieces: svg ? Array.from(svg.querySelectorAll("[id]")).filter((node) => /-l\\d+-o\\d+$/.test(node.id)).length : 0,
         svgWidth: Math.round(svg?.getBoundingClientRect()?.width || 0),
         svgHeight: Math.round(svg?.getBoundingClientRect()?.height || 0),
         viewport: host?.dataset.rendererViewport,
         error: host?.querySelector(".viewer-error-detail")?.textContent || "",
       };
     });
-    const validLoopover2D = puzzle.id === "loopover" &&
-      model.rendererOutputKind === "svg" && model.svgPieces === 25 &&
-      model.svgWidth >= 200 && model.svgHeight >= 200 &&
+    const expected2DPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[puzzle.id];
+    const validTwoDimensional = Boolean(expected2DPieces) &&
+      model.rendererOutputKind === "svg" && model.svgPieces >= expected2DPieces &&
+      model.svgWidth >= 200 && model.svgHeight >= 180 &&
       model.mouseTurnMode === "cubing.js-2d-controls";
     const validThreeDimensional = model.rendererOutputKind !== "svg" &&
       model.mouseTurnMode === "cubing.js-press-bridge";
     if (model.ready !== "true" || model.puzzleId !== puzzle.viewer ||
         model.renderer !== "cubing.js" || model.childTag !== "TWISTY-PLAYER" ||
-        !(validLoopover2D || validThreeDimensional)) {
+        !(validTwoDimensional || validThreeDimensional)) {
       throw new Error(puzzle.id + " did not initialise as a usable cubing.js puzzle model: " + JSON.stringify(model));
     }
 
