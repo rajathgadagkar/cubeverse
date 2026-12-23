@@ -106,6 +106,7 @@ try {
     await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "2");
 
     if (puzzle.id === "loopover") {
+      await page.locator("#viewer-host twisty-player").scrollIntoViewIfNeeded();
       const tileBounds = await page.locator("#viewer-host twisty-player").evaluate((player) => {
         const scene = player.shadow?.querySelector("twisty-2d-scene-wrapper");
         const puzzle = scene?.shadow?.querySelector("twisty-2d-puzzle");
@@ -134,6 +135,10 @@ try {
         const diagnostics = await page.evaluate(() => {
           const host = document.querySelector("#viewer-host");
           return {
+            pointerEventSeen: host?.dataset.loopoverPointerEventSeen,
+            pointerRevisionMismatch: host?.dataset.loopoverPointerRevisionMismatch,
+            revisionAtAttach: host?.dataset.loopoverRevisionAtAttach,
+            revisionAtReady: host?.dataset.loopoverRevisionAtReady,
             pointerDown: host?.dataset.loopoverPointerDown,
             pointerTile: host?.dataset.loopoverPointerTile,
             pointerUp: host?.dataset.loopoverPointerUp,
@@ -143,7 +148,7 @@ try {
             log: document.querySelector("#move-log")?.textContent,
           };
         });
-        throw new Error("Loopover direct swipe did not commit a row move: " + JSON.stringify(diagnostics));
+        throw new Error("Loopover direct swipe did not commit a row move: " + JSON.stringify({ tileBounds, diagnostics }));
       }
       await page.locator('#move-grid [data-move="U\'"]').click();
       await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "4");
