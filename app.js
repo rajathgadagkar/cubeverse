@@ -2097,7 +2097,7 @@ function attachLoopoverSVGControls(player, host, revision) {
     const column = gesture.tileIndex % 5;
     const move = horizontal
       ? (row + 1 === 1 ? "U" : String(row + 1) + "U") + (dx > 0 ? "'" : "")
-      : String(5 - column) + "R" + (dy > 0 ? "'" : "");
+      : (5 - column === 1 ? "R" : String(5 - column) + "R") + (dy > 0 ? "'" : "");
     host.dataset.loopoverLastDragMove = move;
     host.dataset.loopoverDragMoves = String(Number(host.dataset.loopoverDragMoves || 0) + 1);
     applyMove(move);
