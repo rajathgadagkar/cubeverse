@@ -1193,6 +1193,64 @@ try {
   await page.waitForFunction(() => (document.querySelector("#move-log")?.textContent || "").includes("10Uw'"));
   console.log("20×20 arbitrary-depth inner and wide-slice controls passed.");
 
+  // Verify that the actual studio button uses the size-aware practice generator.
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#history-count")?.textContent === "100" &&
+      document.querySelector("#toast")?.textContent?.includes("Local move scramble generated"),
+    null,
+    { timeout: 10_000 },
+  );
+  const highOrderScramble = await page.evaluate(async () => {
+    const { parseCubeMove } = await import("./cube-notation.js");
+    const size = 20;
+    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\\s+/).filter(Boolean);
+    const moves = tokens.map((token) => parseCubeMove(token, size));
+    return {
+      count: tokens.length,
+      allValid: moves.length === tokens.length && moves.every((move) =>
+        move.layers.length > 0 && move.layers.length <= size),
+      axes: moves.map((move) => move.axis),
+      hasInner: tokens.some((token) => /^\\d+[URFDLB](?:2|')?$/.test(token)),
+      hasWide: tokens.some((token) => /w/.test(token)),
+    };
+  });
+  if (highOrderScramble.count !== 100 || !highOrderScramble.allValid ||
+      highOrderScramble.axes.some((axis, index) => index > 0 && axis === highOrderScramble.axes[index - 1])) {
+    throw new Error("20×20 practice scramble failed its end-to-end legality/length checks: " + JSON.stringify(highOrderScramble));
+  }
+
+  // Cuboid practice scrambles must obey the current aspect ratio's legal turns.
+  await page.locator('[data-puzzle="cuboid223"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" &&
+      document.querySelector("#viewer-host")?.dataset.renderer === "three.js-cuboid",
+    null,
+    { timeout: 30_000 },
+  );
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => document.querySelector("#history-count")?.textContent === "42" &&
+      document.querySelector("#toast")?.textContent?.includes("Legal cuboid practice scramble generated"),
+    null,
+    { timeout: 10_000 },
+  );
+  const cuboidScramble = await page.evaluate(async () => {
+    const { parseCuboidMove } = await import("./cube-notation.js");
+    const dimensions = [2, 2, 3];
+    const tokens = (document.querySelector("#scramble-text")?.textContent || "").trim().split(/\\s+/).filter(Boolean);
+    const moves = tokens.map((token) => parseCuboidMove(token, dimensions));
+    return { count: tokens.length, axes: moves.map((move) => move.axis), allLegal: moves.length === tokens.length };
+  });
+  if (cuboidScramble.count !== 42 || !cuboidScramble.allLegal ||
+      cuboidScramble.axes.some((axis, index) => index > 0 && axis === cuboidScramble.axes[index - 1])) {
+    throw new Error("2×2×3 cuboid practice scramble emitted an illegal sequence: " + JSON.stringify(cuboidScramble));
+  }
+  console.log("High-order cube and cuboid scramble UI tests passed:", JSON.stringify({
+    highOrder: highOrderScramble,
+    cuboid: cuboidScramble,
+  }));
+
   // Every supported NxN size must initialise and produce its expected geometry.
   for (let size = 2; size <= 19; size += 1) {
     const model = await waitForLocalRenderer(size + "x");
