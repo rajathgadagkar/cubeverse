@@ -752,6 +752,7 @@ try {
       return {
         pieceCount: Number(host.dataset.square1PieceCount),
         geometry: host.dataset.square1Geometry,
+        stickerInset: Number(host.dataset.square1StickerInset),
         slashLegal: host.dataset.square1SlashLegal === "true",
         cubeShape: host.dataset.square1CubeShape === "true",
         equator: host.dataset.square1Equator,
@@ -1417,6 +1418,7 @@ try {
     // Square-1: sixteen sector pieces, legal 30-degree turns and a gated slash.
   const square1 = await waitForSquare1Renderer();
   if (square1.pieceCount !== 16 || square1.geometry !== "30-degree-sector-prisms" ||
+      !(square1.stickerInset > 0.9 && square1.stickerInset < 1) ||
       !square1.slashLegal || !square1.cubeShape || square1.equator !== "square" ||
       square1.topPieces !== 8 || square1.bottomPieces !== 8 ||
       square1.width < 200 || square1.height < 200 ||
