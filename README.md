@@ -34,7 +34,7 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
 | **Clock** | Dedicated two-sided 18-dial model with 14 independent positions, four coupled pins, corner-wheel mechanics, WCA notation, scrambles, inverse solving and a 3D renderer. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with directional layer drags, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with live drag previews, three custom horizontal turn increments and alignment-gated side/slice turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
-| **Specialist puzzles** | Loopover, Tri-Quad, and Melinda's 2×2×2×2 use cubing.js models with puzzle-specific move pads, tracked algorithms, local practice scrambles, inverse playback, and dedicated learning tracks. Their local scrambles are move sequences, not uniform random-state scrambles. |
+| **Specialist 2D puzzle views** | Loopover, Tri-Quad, and Melinda's 2×2×2×2 use cubing.js's native animated SVG/KPuzzle visualizations rather than 3D models. They have puzzle-specific move pads, tracked algorithms, local practice scrambles, inverse playback, and dedicated learning tracks. Their local scrambles are move sequences, not uniform random-state scrambles. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
 Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas and screenshot output, not merely checking that a custom element exists. Puzzle IDs that do not render in the current CDN build are marked planned rather than ready. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
@@ -169,9 +169,9 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Experimental Ghost Cube offset-layer geometry and alignment-gated move state.
 - [x] Square-1 piece-aware state, 30° layer turns, slash legality and 3D sector renderer.
 - [x] Master Tetraminx cubing.js model, face/inner-layer move controls, unofficial random-state scramble integration, inverse playback and four-lesson learning path.
-- [x] Loopover cubing.js model, five-row/five-column cyclic controls, local practice scrambles, inverse playback and learning track.
-- [x] Tri-Quad cubing.js multi-orbit model, two documented move generators, local practice scrambles, inverse playback and learning track.
-- [x] Melinda's 2×2×2×2 cubing.js four-dimensional model, outer/middle/gyro/180° move controls, local practice scrambles, inverse playback and learning track.
+- [x] Loopover cubing.js animated 2D SVG state, five-row/five-column cyclic controls, direct tile swipes, local practice scrambles, inverse playback and learning track.
+- [x] Tri-Quad cubing.js animated 2D multi-orbit SVG state, two documented move generators, local practice scrambles, inverse playback and learning track.
+- [x] Melinda's 2×2×2×2 cubing.js animated 2D four-dimensional projection, outer/middle/gyro/180° move controls, local practice scrambles, inverse playback and learning track.
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
