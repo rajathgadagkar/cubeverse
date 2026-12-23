@@ -1089,7 +1089,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
 }
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
-  const matches = algorithm.match(/(?:[RLMO][xyz](?:')?|[UDFB]2|(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
+  const matches = algorithm.match(/(?:[RLMO][xyz](?:')?|[UDFB]2|(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?)/g);
   return matches ? matches.length : 0;
 }
 
