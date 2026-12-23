@@ -233,9 +233,9 @@ test("custom Three.js renderers share one bounded inertial orbit controller", as
     "redi-engine.js",
   ]) {
     const source = await read(path);
-    assert.match(source, /import \{ createOrbitInertiaDriver \} from "\.\/viewer-input\.js";/);
+    assert.match(source, /import \{[^}]*createOrbitInertiaDriver[^}]*\} from "\.\/viewer-input\.js";/);
     assert.match(source, /this\.orbitInertia = createOrbitInertiaDriver/);
-    assert.match(source, /this\.orbitInertia\?\.sample\(dx, dy, elapsedMs\)/);
+    assert.match(source, /this\.orbitInertia\?\.sample\(dx, dy, elapsedMs, sensitivity\)/);
     assert.match(source, /this\.orbitInertia\?\.release\(\)/);
     assert.match(source, /this\.orbitInertia\?\.stop\(\)/);
     assert.match(source, /this\.orbitInertia\?\.dispose\(\)/);
