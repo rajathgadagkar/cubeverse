@@ -1905,7 +1905,7 @@ async function waitForTwistyViewportLayout(player, revision, timeoutMs = 4_000) 
       ));
     lastState = {
       panelHidden,
-      modelControlPanel: await player.experimentalModel?.controlPanel?.get?.().catch?.(() => "unavailable"),
+      modelControlPanel: await player.experimentalModel.controlPanel.get(),
       player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
       vantageBounds,
       canvasBounds,
