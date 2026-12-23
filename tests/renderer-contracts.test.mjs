@@ -288,6 +288,9 @@ test("cubing.js viewers use one full-stage viewport instead of a competing back-
   const app = await read("app.js");
   const baby = await read("baby-fto-engine.js");
   const smoke = await read("tests/viewer-smoke.mjs");
+  const html = await read("index.html");
+  assert.match(html, /\.viewer-host\{[^}]*min-width:0[^}]*overflow:hidden/);
+  assert.match(html, /\.viewer-host twisty-player\{[^}]*min-width:0[^}]*overflow:hidden/);
   assert.match(app, /backView: "none"/);
   assert.match(baby, /backView: "none"/);
   assert.doesNotMatch(app, /backView: "top-right"/);
