@@ -857,6 +857,8 @@ try {
         moves: Number(host.dataset.babyFtoMoveCount),
         algorithm: host.dataset.babyFtoAlgorithm,
         backView: await player.experimentalModel.backView.get(),
+        controlPanel: await player.experimentalModel.controlPanel.get(),
+        viewerLink: await player.experimentalModel.viewerLink.get(),
         canvasCount: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100).length,
         canvasViewports: canvases.filter((canvas) => canvas.width > 100 && canvas.height > 100)
           .map((canvas) => {
@@ -1123,6 +1125,7 @@ try {
     }
     return samples;
   });
+  await page.locator("#reset-view").click(); // Stop any residual orbit inertia before comparing identical frames.
   const solvedCubeSamples = await captureCubeSamples();
   await page.locator('#move-grid [data-move="R"]').click();
   await page.locator('#move-grid [data-move="R' + String.fromCharCode(39) + '"]').click();
@@ -1552,6 +1555,8 @@ try {
         },
         movePadButtons: document.querySelectorAll("#move-grid [data-move]").length,
         backView: await player.experimentalModel.backView.get(),
+        controlPanel: await player.experimentalModel.controlPanel.get(),
+        viewerLink: await player.experimentalModel.viewerLink.get(),
         playerViewport: [
           Math.round(player.getBoundingClientRect().width),
           Math.round(player.getBoundingClientRect().height),
@@ -1570,7 +1575,8 @@ try {
         model.visiblePixels < 100 || model.colourBuckets < 5 ||
         model.viewerControlPanel !== "none" || model.mouseTurnMode !== "cubing.js-press-bridge" ||
         model.nativeInput.dragInput !== "none" || model.nativeInput.movePressInput !== "none" ||
-        model.backView !== "none" || model.canvases !== 1 ||
+        model.backView !== "none" || model.controlPanel !== "none" ||
+        model.viewerLink !== "none" || model.canvases !== 1 ||
         model.canvasViewports[0]?.[0] < model.playerViewport[0] * 0.9 ||
         model.canvasViewports[0]?.[1] < model.playerViewport[1] * 0.9 ||
         model.movePadButtons < 2) {
@@ -1787,7 +1793,8 @@ try {
       !["canvas", "screenshot"].includes(babyFto.rendererOutputKind) ||
       babyFto.visiblePixels < 100 || babyFto.colourBuckets < 5 ||
       babyFto.viewerControlPanel !== "none" || babyFto.mouseTurnMode !== "cubing.js-press-bridge" ||
-      babyFto.backView !== "none" || babyFto.canvasCount !== 1 ||
+      babyFto.backView !== "none" || babyFto.controlPanel !== "none" ||
+      babyFto.viewerLink !== "none" || babyFto.canvasCount !== 1 ||
       babyFto.canvasViewports[0]?.[0] < babyFto.playerViewport[0] * 0.9 ||
       babyFto.canvasViewports[0]?.[1] < babyFto.playerViewport[1] * 0.9 ||
       babyFto.moves !== 0 || babyFto.algorithm !== "" || !babyFto.player ||
