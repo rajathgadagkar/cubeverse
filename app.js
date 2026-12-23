@@ -1228,7 +1228,7 @@ function exportSolveCsv() {
     .filter((solve) => solve && solve.puzzle === state.selected);
   if (!solves.length) return toast("There are no solves to export for this puzzle yet.");
   const rows = [
-    ["date", "puzzle", "time_ms", "penalty_ms", "inspection_ms", "dnf"],
+    ["date", "puzzle", "time_ms", "penalty_ms", "inspection_ms", "dnf", "session_id"],
     ...solves.map((solve) => [
       solve.date || "",
       solve.puzzle || state.selected,
@@ -1236,6 +1236,7 @@ function exportSolveCsv() {
       String(solve.penaltyMs || 0),
       String(solve.inspectionMs || 0),
       solve.dnf ? "true" : "false",
+      solve.sessionId || "",
     ]),
   ];
   const csv = rows.map((row) => row.map((value) =>
@@ -3562,6 +3563,17 @@ function init() {
   });
   $("timer-start").addEventListener("click", timerAction);
   $("timer-reset").addEventListener("click", resetTimer);
+  $("session-create").addEventListener("click", createSolveSession);
+  $("session-name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") createSolveSession();
+  });
+  $("session-current").addEventListener("click", (event) => {
+    if (event.target.closest("#session-pause")) pauseSolveSession();
+  });
+  $("session-history").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-resume-session]");
+    if (button) resumeSolveSession(button.dataset.resumeSession);
+  });
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", openLessonPuzzle);
   $("lesson-step-back").addEventListener("click", () => moveLessonStep(-1));
