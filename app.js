@@ -47,7 +47,7 @@ const puzzles = [
   { id: "babyfto", name: "Baby FTO", subtitle: "The two-layer Face-Turning Octahedron (Skewb Diamond): six corner pieces, eight triangular face centres and four 120° turn axes.", family: "Polyhedral", category: "poly", glyph: "⬡", engine: "baby-fto", event: "baby_fto", status: "ready" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
-  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle; reliable rendering is in development.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "planned" },
+  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle with independently tracked face and inner-layer turns.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", event: "master_tetraminx", status: "ready" },
   { id: "redicube", name: "Redi Cube", subtitle: "An eight-corner, twelve-edge corner-turning puzzle with animated 120° vertex turns.", family: "Corner-turning", category: "other", glyph: "◇", engine: "redi", status: "ready" },
   { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle; a dedicated viewer is in development.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "planned" },
   { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle; a reliable 3D viewer is in development.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "planned" },
@@ -146,6 +146,12 @@ const lessonTracks = {
     ["Understand the offsets","Beginner · 5 min","U45 E30 D90","The prototype starts with three differently offset horizontal layers. Its unusual silhouette makes ordinary face labels unreliable until the layers are aligned.","Recognise the initial U, E and D offsets.",["Inspect the top, middle and bottom layer offsets.","Note the reference angles.","Orbit the model to compare shifted cuts."]],
     ["Turn an offset layer","Beginner · 6 min","U45","A horizontal layer turn changes its offset angle. Observe the shape before and after the turn; this prototype uses explicit angle-specific moves.","Observe an offset-layer turn.",["Choose the U45 control.","Apply one turn.","Inspect the updated offset values."]],
     ["Unlock aligned side turns","Intermediate · 8 min","U45 E30 D90","Ordinary side turns are gated until all three layers are aligned. Explore how horizontal offsets change and why a side move may be unavailable in an unaligned state.","Understand the alignment gate.",["Inspect the alignment indicator.","Apply legal horizontal turns.","Try a side turn only after alignment is reported."]]
+  ]},
+  mastertetraminx: { title:"Master Tetraminx foundations", description:"Explore a higher-order tetrahedral puzzle and its face-layer notation.", notation:"Master Tetraminx notation · uppercase and lowercase face turns", lessons:[
+    ["Map the four vertices","Beginner · 4 min","—","A Master Tetraminx has four tetrahedral vertices and nested turning layers. Keep one vertex as your reference while identifying the four large faces and the smaller pieces that travel with each turn.","Identify all four vertices and the face layers that meet at each one.",["Choose a reference vertex and keep it in view.","Trace the three faces that meet at the vertex.","Orbit the model and identify the opposite vertex."]],
+    ["Distinguish large and small turns","Beginner · 6 min","—","The notation distinguishes different turning layers. Uppercase and lowercase moves are not interchangeable: read the notation carefully and observe which group of pieces follows each axis.","Explain which layer a selected move rotates.",["Choose one uppercase face move and apply it.","Undo it, then apply the corresponding lowercase move.","Compare the pieces carried by the two turns."]],
+    ["Build a tetrahedral face","Intermediate · 8 min","—","Work from one face outward. Match the pieces around its vertex before moving on to an adjacent face; use short move sequences and inspect the shared edges after each turn.","Bring one face region into a consistent solved arrangement.",["Select one target face.","Identify pieces that belong to its face region.","Use the move pad or a legal face drag, checking adjacent colours after each turn."]],
+    ["Track and reverse a scramble","Intermediate · 8 min","—","A random-state scramble is a setup, not a solution. Cubeverse records the notation so you can inspect, undo, and reverse the exact sequence after practising a solve method.","Return the puzzle to its starting arrangement by reversing the tracked sequence.",["Generate a fresh random-state scramble.","Inspect the notation and identify repeated axes.","Use Solve to apply the inverse, then verify the original arrangement."]]
   ]},
   cuboid223: { title:"Cuboid mechanics", description:"Learn why rectangular dimensions constrain legal turns.", notation:"Cuboid notation · legal turns vary by axis", lessons:[
     ["Read the dimensions","Beginner · 4 min","—","A cuboid has unequal side lengths. A quarter turn is legal only when the rotated cross-section preserves its dimensions; otherwise the puzzle permits only a half turn on that axis.","Identify the three dimensions and unequal axes.",["Orbit the cuboid.","Compare width, height and depth.","Predict which axes can quarter-turn."]],
@@ -2648,6 +2654,7 @@ function renderMovePad(puzzle) {
       gigaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
       skewb: ["R", "R'", "L", "L'", "U", "U'", "B", "B'"],
       fto: ["U", "U'", "D", "D'", "L", "L'", "BR", "BR'", "F", "F'", "B", "B'", "R", "R'", "BL", "BL'"],
+      mastertetraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
     };
     const moves = moveSets[puzzle.id];
     if (moves) {
@@ -2657,7 +2664,9 @@ function renderMovePad(puzzle) {
           ? "R++ / R-- and D++ / D-- turn pentagonal layers; U / U' adjusts the top."
           : puzzle.id === "fto"
             ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
-            : "Four corner-turning axes · clockwise and inverse turns.";
+            : puzzle.id === "mastertetraminx"
+              ? "Tetrahedral face layers and their inner turns · uppercase and lowercase moves are distinct."
+              : "Four corner-turning axes · clockwise and inverse turns.";
       $("move-grid").innerHTML =
         '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
         '<small>' + note + '</small></div>' +
