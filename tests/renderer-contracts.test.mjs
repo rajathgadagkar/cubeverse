@@ -348,6 +348,8 @@ test("Square-1 face stickers are inset from each piece body to expose wedge boun
   assert.match(source, /const stickerCentre = \[\.\.\.outer, \.\.\.inner\]\.reduce/);
   assert.match(source, /const stickerOuter = outer\.map\(insetPoint\)/);
   assert.match(source, /const stickerInner = inner\.map\(insetPoint\)/);
+  assert.match(source, /function insetSurfacePositions\(positions, inset\)/);
+  assert.match(source, /buildBufferGeometry\(insetSurfacePositions\(positions, STICKER_INSET\)\)/);
   assert.match(source, /group\.userData\.stickerInset = STICKER_INSET/);
   assert.match(source, /dataset\.square1StickerInset = String\(STICKER_INSET\)/);
   assert.match(smoke, /square1\.stickerInset/);
