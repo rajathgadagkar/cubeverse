@@ -2135,6 +2135,12 @@ function attachLoopoverSVGControls(player, host, revision) {
 
 async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
   const minimumPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[state.selected] || 1;
+  let visualizationStrategy = null;
+  try {
+    visualizationStrategy = await player.experimentalModel?.visualizationStrategy?.get?.();
+  } catch (error) {
+    visualizationStrategy = "error: " + (error?.message || String(error));
+  }
   const deadline = performance.now() + timeoutMs;
   let lastState = null;
   while (performance.now() < deadline) {
@@ -2154,6 +2160,14 @@ async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
     lastState = {
       puzzle: state.selected,
       player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      attributes: {
+        puzzle: player.getAttribute("puzzle"),
+        visualization: player.getAttribute("visualization"),
+        visualizationProperty: player.visualization,
+      },
+      visualizationStrategy,
+      shadowChildren: player.shadow ? Array.from(player.shadow.children).map((node) => node.tagName.toLowerCase()) : [],
+      shadowMarkup: player.shadow?.innerHTML?.slice(0, 420) || "",
       scene: Boolean(scene),
       puzzleView: Boolean(puzzle),
       svg: svg ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
