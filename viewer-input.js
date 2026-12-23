@@ -54,10 +54,16 @@ export function dragRequestsInverse(startX, startY, endX, endY, rect) {
   return Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy > 0;
 }
 
-export function orbitCameraFromDrag(current, deltaX, deltaY) {
+export function normalizeCameraSensitivity(value) {
+  const numeric = Number(value);
+  return Math.max(0.5, Math.min(2, Number.isFinite(numeric) ? numeric : 1));
+}
+
+export function orbitCameraFromDrag(current, deltaX, deltaY, sensitivity = 1) {
+  const factor = normalizeCameraSensitivity(sensitivity);
   return {
-    longitude: ((current.longitude - deltaX * 0.45) % 360 + 360) % 360,
-    latitude: Math.max(-80, Math.min(80, current.latitude + deltaY * 0.4)),
+    longitude: ((current.longitude - deltaX * 0.45 * factor) % 360 + 360) % 360,
+    latitude: Math.max(-80, Math.min(80, current.latitude + deltaY * 0.4 * factor)),
   };
 }
 
@@ -122,13 +128,15 @@ export function advanceOrbitWithInertia(current, velocity, elapsedSeconds, dampi
 }
 
 /** Pinch outward to zoom in, pinch inward to zoom out. */
-export function zoomCameraFromPinch(baseDistance, initialSpan, currentSpan) {
+export function zoomCameraFromPinch(baseDistance, initialSpan, currentSpan, limits = {}) {
+  const min = Number.isFinite(limits.min) ? limits.min : 3;
+  const max = Number.isFinite(limits.max) ? Math.max(min, limits.max) : 12;
   const base = Number.isFinite(baseDistance) ? baseDistance : 6;
   if (!Number.isFinite(initialSpan) || !Number.isFinite(currentSpan) ||
       initialSpan <= 0 || currentSpan <= 0) {
-    return Math.max(3, Math.min(12, base));
+    return Math.max(min, Math.min(max, base));
   }
-  return Math.max(3, Math.min(12, base * initialSpan / currentSpan));
+  return Math.max(min, Math.min(max, base * initialSpan / currentSpan));
 }
 
 
@@ -158,9 +166,17 @@ export function createOrbitInertiaDriver(onDelta, options = {}) {
     frame = 0;
     velocity = { longitude: 0, latitude: 0 };
   };
-  const sample = (deltaX, deltaY, elapsedMs) => {
+  const sample = (deltaX, deltaY, elapsedMs, sensitivity = 1) => {
     if (disposed) return;
-    velocity = orbitVelocityFromDrag(velocity, deltaX, deltaY, elapsedMs, velocityOptions);
+    const factor = normalizeCameraSensitivity(sensitivity);
+    velocity = orbitVelocityFromDrag(
+      velocity, deltaX, deltaY, elapsedMs,
+      {
+        ...velocityOptions,
+        horizontalSensitivity: velocityOptions.horizontalSensitivity * factor,
+        verticalSensitivity: velocityOptions.verticalSensitivity * factor,
+      },
+    );
   };
   const release = () => {
     if (disposed || Math.hypot(velocity.longitude, velocity.latitude) < threshold) {
@@ -199,4 +215,156 @@ export function createOrbitInertiaDriver(onDelta, options = {}) {
     stop();
   };
   return { sample, release, stop, dispose };
+}
+
+
+/**
+ * Attach a two-finger camera gesture controller to a custom Three.js canvas.
+ * The first touch remains owned by the renderer (and may still turn a piece).
+ * A second touch cancels that pending piece gesture and starts pinch/orbit mode.
+ */
+export function createTouchCameraController(target, options = {}) {
+  if (!target?.addEventListener || !target?.removeEventListener) {
+    throw new TypeError("A pointer-event target is required.");
+  }
+  const diagnostics = options.diagnosticsElement || target;
+  const pointers = new Map();
+  let gesture = null;
+  let disposed = false;
+
+  const consume = (event) => {
+    event.preventDefault?.();
+    event.stopPropagation?.();
+    event.stopImmediatePropagation?.();
+  };
+  const pointFrom = (event) => ({ x: event.clientX, y: event.clientY });
+  const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const spanBetween = (a, b) => Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  const now = () => performance.now();
+  const sensitivity = () => normalizeCameraSensitivity(
+    typeof options.getSensitivity === "function" ? options.getSensitivity() : 1,
+  );
+  const beginGesture = () => {
+    const ids = [...pointers.keys()].slice(0, 2);
+    if (ids.length < 2) return false;
+    const first = pointers.get(ids[0]);
+    const second = pointers.get(ids[1]);
+    const center = midpoint(first, second);
+    const distance = Math.max(0.01, Number(options.getDistance?.()) || 6);
+    gesture = {
+      mode: "pinch",
+      pointerIds: ids,
+      startSpan: spanBetween(first, second),
+      startDistance: distance,
+      lastCenter: center,
+      lastAt: now(),
+    };
+    diagnostics.dataset.touchGesture = "pinch";
+    diagnostics.dataset.touchPinchMoves = diagnostics.dataset.touchPinchMoves || "0";
+    for (const pointerId of ids) {
+      try { target.setPointerCapture?.(pointerId); } catch { /* pointer may already be captured */ }
+    }
+    return true;
+  };
+  const applyOrbit = (dx, dy, elapsedMs) => {
+    const factor = sensitivity();
+    options.onOrbit?.(dx, dy, factor);
+    options.inertia?.sample?.(dx, dy, elapsedMs, factor);
+  };
+  const onPointerDown = (event) => {
+    if (disposed || event.pointerType !== "touch") return;
+    pointers.set(event.pointerId, pointFrom(event));
+    if (pointers.size === 1) {
+      options.inertia?.stop?.();
+      if (!gesture) return; // Allow the renderer's normal one-finger turn/orbit logic.
+    }
+    if (!gesture && pointers.size >= 2) {
+      options.inertia?.stop?.();
+      options.cancelActiveGesture?.();
+      beginGesture();
+    }
+    if (gesture) consume(event);
+  };
+  const onPointerMove = (event) => {
+    if (disposed || event.pointerType !== "touch" || !pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, pointFrom(event));
+    if (!gesture) return; // Single touch remains with the renderer until a second finger arrives.
+    const time = now();
+    if (gesture.mode === "pinch") {
+      const first = pointers.get(gesture.pointerIds[0]);
+      const second = pointers.get(gesture.pointerIds[1]);
+      if (first && second) {
+        const center = midpoint(first, second);
+        const span = spanBetween(first, second);
+        const limits = typeof options.getDistanceLimits === "function"
+          ? options.getDistanceLimits()
+          : {};
+        const distance = zoomCameraFromPinch(
+          gesture.startDistance, gesture.startSpan, span, limits,
+        );
+        options.setDistance?.(distance);
+        applyOrbit(center.x - gesture.lastCenter.x, center.y - gesture.lastCenter.y,
+          time - gesture.lastAt);
+        gesture.lastCenter = center;
+        gesture.lastAt = time;
+        diagnostics.dataset.touchPinchMoves = String(
+          Number(diagnostics.dataset.touchPinchMoves || 0) + 1,
+        );
+      }
+    } else if (gesture.mode === "orbit" && gesture.pointerId === event.pointerId) {
+      const dx = event.clientX - gesture.lastPoint.x;
+      const dy = event.clientY - gesture.lastPoint.y;
+      applyOrbit(dx, dy, time - gesture.lastAt);
+      gesture.lastPoint = pointFrom(event);
+      gesture.lastAt = time;
+    }
+    consume(event);
+  };
+  const finishPointer = (event, cancelled = false) => {
+    if (disposed || event.pointerType !== "touch" || !pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    if (!gesture) return; // Let the renderer complete/cancel an ordinary one-finger gesture.
+    consume(event);
+    try { target.releasePointerCapture?.(event.pointerId); } catch { /* pointer may already be released */ }
+    if (cancelled) options.inertia?.stop?.();
+    if (pointers.size >= 2) {
+      beginGesture();
+    } else if (pointers.size === 1) {
+      const [pointerId, point] = pointers.entries().next().value;
+      gesture = {
+        mode: "orbit",
+        pointerId,
+        lastPoint: pointFrom(point),
+        lastAt: now(),
+      };
+      diagnostics.dataset.touchGesture = "orbit";
+      options.inertia?.stop?.();
+    } else {
+      gesture = null;
+      delete diagnostics.dataset.touchGesture;
+      if (cancelled) options.inertia?.stop?.();
+      else options.inertia?.release?.();
+    }
+  };
+  const onPointerUp = (event) => finishPointer(event, false);
+  const onPointerCancel = (event) => finishPointer(event, true);
+
+  target.addEventListener("pointerdown", onPointerDown, true);
+  target.addEventListener("pointermove", onPointerMove, true);
+  target.addEventListener("pointerup", onPointerUp, true);
+  target.addEventListener("pointercancel", onPointerCancel, true);
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    target.removeEventListener("pointerdown", onPointerDown, true);
+    target.removeEventListener("pointermove", onPointerMove, true);
+    target.removeEventListener("pointerup", onPointerUp, true);
+    target.removeEventListener("pointercancel", onPointerCancel, true);
+    pointers.clear();
+    gesture = null;
+    delete diagnostics.dataset.touchGesture;
+    options.inertia?.stop?.();
+  };
+  return { dispose };
 }
