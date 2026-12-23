@@ -24,7 +24,7 @@ test("backup rejects invalid JSON, wrong app/version, missing arrays and oversiz
   assert.throws(() => parseProgressBackup("{bad"), /valid JSON/);
   assert.throws(() => parseProgressBackup(JSON.stringify({ app: "other", version: 1 })), /not a supported Cubeverse backup/);
   assert.throws(() => parseProgressBackup(JSON.stringify({ app: "cubeverse", version: 2 })), /not a supported Cubeverse backup/);
-  assert.throws(() => parseProgressBackup(JSON.stringify({ app: "cubeverse", version: 1, progress: {} })), /missing its lesson or solve history/);
+  assert.throws(() => parseProgressBackup(JSON.stringify({ app: "cubeverse", version: 1, progress: {} })), /missing its lesson, solve or session history/);
   assert.throws(() => parseProgressBackup("x".repeat(5_000_001)), /too large/);
   assert.throws(() => createProgressBackup({}, "not a date"), /Invalid time value/);
 });
