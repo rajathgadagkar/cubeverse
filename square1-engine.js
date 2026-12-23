@@ -5,6 +5,7 @@ import {
   createSolvedSquare1State,
   generateSquare1Scramble,
   getSquare1LayerPieces,
+  getSquare1AvailableMoves,
   getSquare1ShapeStatus,
   invertSquare1Algorithm,
   parseSquare1Algorithm,
@@ -467,26 +468,9 @@ export class Square1Renderer {
   }
 
   getAvailableMoves() {
-    // Move-pad legality must follow the same committed + active + queued state
-    // used by parseAlgorithm/applyMove, otherwise the pad can offer a slash or
-    // layer turn that is no longer legal after the moves already in flight.
-    const pending = this.getPendingState();
-    const moves = [];
-    for (let amount = -5; amount <= 6; amount += 1) {
-      if (amount === 0) continue;
-      const tokenTop = "(" + amount + ",0)";
-      const tokenBottom = "(0," + amount + ")";
-      try {
-        applySquare1Move(pending, tokenTop);
-        moves.push(tokenTop);
-      } catch {}
-      try {
-        applySquare1Move(pending, tokenBottom);
-        moves.push(tokenBottom);
-      } catch {}
-    }
-    if (getSquare1ShapeStatus(pending).slashLegal) moves.push("/");
-    return moves;
+    // Use the same pending state as algorithm parsing so the move pad agrees
+    // with active animations and moves already waiting in the queue.
+    return getSquare1AvailableMoves(this.getPendingState());
   }
 
   targetTransforms(state) {
