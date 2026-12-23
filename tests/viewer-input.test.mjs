@@ -268,6 +268,82 @@ test("custom renderer pinch zoom cancels a pending turn and transitions to one-f
   assert.equal(target.captured.size, 0);
 });
 
+test("custom renderer touch controls can pinch repeatedly and release all captured pointers", () => {
+  class PointerTarget extends EventTarget {
+    constructor() {
+      super();
+      this.dataset = {};
+      this.captured = new Set();
+    }
+    setPointerCapture(id) { this.captured.add(id); }
+    releasePointerCapture(id) { this.captured.delete(id); }
+  }
+  const target = new PointerTarget();
+  const observed = { cancelled: 0, orbit: [], released: 0, stopped: 0 };
+  let distance = 8;
+  const inertia = {
+    sample(dx, dy, elapsed, sensitivity) {
+      observed.orbit.push({ dx, dy, elapsed, sensitivity });
+    },
+    release() { observed.released += 1; },
+    stop() { observed.stopped += 1; },
+  };
+  const controller = createTouchCameraController(target, {
+    getDistance: () => distance,
+    setDistance: (next) => { distance = next; },
+    getDistanceLimits: () => ({ min: 4, max: 12 }),
+    inertia,
+    cancelActiveGesture: () => { observed.cancelled += 1; },
+    onOrbit: (dx, dy, sensitivity) => observed.orbit.push({ dx, dy, sensitivity }),
+  });
+  const dispatch = (type, pointerId, x, y) => {
+    const event = new Event(type, { cancelable: true });
+    for (const [key, value] of Object.entries({
+      pointerType: "touch",
+      pointerId,
+      clientX: x,
+      clientY: y,
+    })) Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  dispatch("pointerdown", 1, 20, 20);
+  dispatch("pointerdown", 2, 100, 20);
+  assert.equal(target.dataset.touchGesture, "pinch");
+  dispatch("pointermove", 2, 130, 20);
+  const afterFirstPinch = distance;
+  assert.ok(afterFirstPinch < 8);
+  dispatch("pointerup", 2, 130, 20);
+  assert.equal(target.dataset.touchGesture, "orbit");
+
+  dispatch("pointermove", 1, 30, 30);
+  const beforeSecondPinch = distance;
+  dispatch("pointerdown", 3, 140, 30);
+  assert.equal(target.dataset.touchGesture, "pinch",
+    "a second finger should restart pinch after the one-finger orbit transition");
+  assert.equal(observed.cancelled, 1,
+    "the pending puzzle gesture should be cancelled only when the first pinch begins");
+  assert.ok(target.captured.has(1) && target.captured.has(3));
+  dispatch("pointermove", 3, 190, 30);
+  assert.ok(distance < beforeSecondPinch);
+  dispatch("pointerup", 3, 190, 30);
+  assert.equal(target.dataset.touchGesture, "orbit");
+  dispatch("pointerup", 1, 30, 30);
+  assert.equal(target.dataset.touchGesture, undefined);
+  assert.equal(observed.released, 1);
+  assert.ok(observed.orbit.length >= 4);
+  assert.equal(target.captured.size, 0);
+
+  // Disposing during an active pinch must also release pointer capture.
+  dispatch("pointerdown", 4, 20, 20);
+  dispatch("pointerdown", 5, 100, 20);
+  assert.ok(target.captured.has(4) && target.captured.has(5));
+  controller.dispose();
+  assert.equal(target.captured.size, 0);
+  assert.equal(target.dataset.touchGesture, undefined);
+});
+
 test("custom renderer pinch zoom respects each renderer's own camera limits", () => {
   assert.equal(zoomCameraFromPinch(20, 100, 400, { min: 4.5, max: 13 }), 5);
   assert.equal(zoomCameraFromPinch(20, 100, 800, { min: 4.5, max: 13 }), 4.5);
