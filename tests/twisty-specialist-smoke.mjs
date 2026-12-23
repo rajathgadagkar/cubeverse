@@ -41,6 +41,8 @@ try {
 
   for (const puzzle of puzzles) {
     await page.locator('[data-puzzle="' + puzzle.id + '"]').click();
+    // TwistyPlayer lazily creates its visualization after it intersects the viewport.
+    await page.locator("#viewer-host twisty-player").scrollIntoViewIfNeeded();
     await page.waitForFunction(
       () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" ||
         Boolean(document.querySelector("#viewer-host .viewer-error-detail")),
