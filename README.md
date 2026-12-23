@@ -30,10 +30,11 @@ The project uses a dedicated Three.js engine for NxN cubes, Mirror Cube, cuboids
 | **2×2–20×20 cubes** | Instanced Three.js rendering, orbit/zoom, outer turns, wide turns, depth turns, and odd-cube slices. |
 | **Mirror Cube** | Metallic, variable-piece-size 3×3 model with tracked outer-layer moves and 3×3 event scrambles. |
 | **Cuboids** | 2×2×3, 3×2×3, and 3×3×4 models, with axis-dependent legality checks and local legal-turn scrambles. |
-| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, and Gigaminx have verified 3D rendering. Baby FTO / Skewb Diamond has its own 14-piece engine; Master Tetraminx remains planned. |
+| **Polyhedral models** | Pyraminx, Megaminx, Skewb, FTO, Kilominx, Gigaminx, and Master Tetraminx use cubing.js 3D models. Baby FTO / Skewb Diamond has its own 14-piece engine. Master Tetraminx includes face/inner-layer move controls, an unofficial event scramble adapter, inverse playback and a dedicated learning track. |
 | **Shape-shifting models** | Square-1 has a dedicated sector-piece 3D renderer, legal 30° piece-boundary layer turns, a gated 180° slash, shape-state tracking, scrambles, and inverse playback. |
 | **Clock** | Dedicated two-sided 18-dial model with 14 independent positions, four coupled pins, corner-wheel mechanics, WCA notation, scrambles, inverse solving and a 3D renderer. |
 | **Shape mods** | Axis, Windmill and Fisher use clipped convex piece geometry with directional layer drags, algorithms, inverse-solve playback, and event scrambles. Ghost has an experimental offset-layer prototype with live drag previews, three custom horizontal turn increments and alignment-gated side/slice turns; exact manufacturer-specific piece-cut geometry is still under refinement. |
+| **Specialist 2D puzzle views** | Loopover, Tri-Quad, and Melinda's 2×2×2×2 use cubing.js's native animated SVG/KPuzzle visualizations rather than 3D models. They have puzzle-specific move pads, tracked algorithms, local practice scrambles, inverse playback, and dedicated learning tracks. Their local scrambles are move sequences, not uniform random-state scrambles. |
 | **Other planned puzzles** | Gear, Helicopter, Ivy, Rex, Mastermorphix, and additional cuboids remain on the roadmap. |
 
 Supported cubing.js models are validated in a browser test by waiting for their actual 3D canvas and screenshot output, not merely checking that a custom element exists. Puzzle IDs that do not render in the current CDN build are marked planned rather than ready. cubing.js publishes the supported TwistyPlayer puzzle IDs and 3D visualization API in its documentation: [TwistyPlayer](https://js.cubing.net/cubing/twisty/) · [API reference](https://js.cubing.net/cubing/api/interfaces/twisty.TwistyPlayerConfig.html).
@@ -42,9 +43,9 @@ Supported cubing.js models are validated in a browser test by waiting for their 
 
 - **Interactive 3D studio:** orbit, zoom, and reset the view.
 - **Notation practice:** apply legal moves, enter algorithms, undo, and reverse tracked move sequences, including WCA Clock notation.
-- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Baby FTO and Clock where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; local move scrambles for larger cubes and cuboids are labelled as practice scrambles.
+- **Scramble generation:** event-based random-state scrambles for supported WCA events, including Master Tetraminx and Baby FTO where the connected scramble library supports them; dedicated piece-aware Square-1 scrambles; Loopover, Tri-Quad, Melinda's 4D puzzle, larger cubes and cuboids use clearly labelled local practice sequences when a random-state generator is unavailable.
 - **Beginner academy:** seven guided 3×3 lessons with explanations and algorithms.
-- **Speed timer:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5, and Ao12.
+- **Speed timer and practice sessions:** optional 15-second inspection, +2/DNF rules, recent solves, personal bests, Ao5 and Ao12. Create named sessions per puzzle with solve-count goals and optional mean-time targets; pause and resume sessions, and automatically complete them when the solve goal is reached.
 - **Local-first progress:** theme, lessons, and solve records stay in browser storage. Review per-puzzle solve-time trends, export a full versioned JSON backup, import and merge backups safely, or export solve records as CSV. No account is required.
 
 ## Baby FTO engine
@@ -148,7 +149,7 @@ node --check practice-analytics.js
 node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/practice-analytics.test.mjs
 ~~~
 
-The deployment workflow also runs headless Chromium against the exact Pages package. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
+The deployment workflow also runs headless Chromium against the exact Pages package, including create/pause/resume/complete coverage for named solve sessions and dedicated model, move, practice-scramble, inverse-playback and learning-path checks for Master Tetraminx, Loopover, Tri-Quad and Melinda's 2×2×2×2. It checks colored WebGL output, direct piece drags, Ghost Cube offset and aligned side turns, Square-1 wedge/slash gestures, cubing.js face-press routing across supported polyhedra, Baby FTO, Mirror Cube, Redi Cube and cuboids, plus the Node state, backup and notation contracts.
 
 ## Roadmap
 
@@ -167,6 +168,10 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Fisher Cube convex cut geometry and move engine.
 - [x] Experimental Ghost Cube offset-layer geometry and alignment-gated move state.
 - [x] Square-1 piece-aware state, 30° layer turns, slash legality and 3D sector renderer.
+- [x] Master Tetraminx cubing.js model, face/inner-layer move controls, unofficial random-state scramble integration, inverse playback and four-lesson learning path.
+- [x] Loopover cubing.js animated 2D SVG state, five-row/five-column cyclic controls, direct tile swipes, local practice scrambles, inverse playback and learning track.
+- [x] Tri-Quad cubing.js animated 2D multi-orbit SVG state, two documented move generators, local practice scrambles, inverse playback and learning track.
+- [x] Melinda's 2×2×2×2 cubing.js animated 2D four-dimensional projection, outer/middle/gyro/180° move controls, local practice scrambles, inverse playback and learning track.
 - [ ] Exact Ghost Cube manufacturer-specific cut profile and piece-identification model.
 - [ ] Refine Square-1 sector geometry to match manufactured piece moulds.
 - [x] Redi Cube 8-corner/12-edge state model and animated corner-turn renderer.
@@ -177,10 +182,11 @@ The deployment workflow also runs headless Chromium against the exact Pages pack
 - [x] Puzzle-family tutorials for Pyraminx, Megaminx, Skewb, Square-1, Clock, FTO, Baby FTO, Mirror Cube, shape mods, Ghost Cube, and cuboids.
 - [x] Guided algorithm playback, lesson-to-trainer handoff, and adjustable step playback.
 - [x] Shape-mod and cuboid learning paths.
+- [x] Loopover, Tri-Quad and Melinda's 2×2×2×2 learning paths.
 
 ### Phase 4 · Speedcubing
 - [x] Inspection, +2/DNF, per-puzzle results, Ao5 and Ao12.
-- [ ] Named/configurable solve sessions and session targets.
+- [x] Named/configurable solve sessions with per-puzzle solve-count goals, optional mean-time targets, pause/resume, automatic completion and backup support.
 - [x] Shared mouse contract: drag a puzzle surface to turn it, drag the transparent stage to orbit, and use the wheel to zoom.
 - [x] Cubing.js sticker/background detection raycasts its own legal-move control targets; clockwise/inverse direction uses the active front/back vantage pane.
 - [x] Redi Cube background drags orbit automatically; Clock model drags orbit independently from its move-pad controls.

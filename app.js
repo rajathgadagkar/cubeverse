@@ -17,9 +17,10 @@ import {
   stepAlgorithmTimeline,
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
-import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
+import { buildSolveTrend, createProgressBackup, mergeProgress, normalizeProgress, parseProgressBackup } from "./practice-analytics.js";
 import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
+import { generatePuzzlePracticeScramble } from "./puzzle-scrambles.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
 const ENGINE_MODULE_TIMEOUT_MS = 20_000;
@@ -47,11 +48,11 @@ const puzzles = [
   { id: "babyfto", name: "Baby FTO", subtitle: "The two-layer Face-Turning Octahedron (Skewb Diamond): six corner pieces, eight triangular face centres and four 120° turn axes.", family: "Polyhedral", category: "poly", glyph: "⬡", engine: "baby-fto", event: "baby_fto", status: "ready" },
   { id: "kilominx", name: "Kilominx", subtitle: "A compact dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "kilominx", status: "ready" },
   { id: "gigaminx", name: "Gigaminx", subtitle: "A larger dodecahedral twisty puzzle.", family: "Polyhedral", category: "poly", glyph: "⬟", viewer: "gigaminx", status: "ready" },
-  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle; reliable rendering is in development.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", status: "planned" },
+  { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle with independently tracked face and inner-layer turns.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", event: "master_tetraminx", status: "ready" },
   { id: "redicube", name: "Redi Cube", subtitle: "An eight-corner, twelve-edge corner-turning puzzle with animated 120° vertex turns.", family: "Corner-turning", category: "other", glyph: "◇", engine: "redi", status: "ready" },
-  { id: "loopover", name: "Loopover", subtitle: "A cyclic sliding-tile puzzle; a dedicated viewer is in development.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "planned" },
-  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle; a reliable 3D viewer is in development.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "planned" },
-  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle projection; a dedicated renderer is in development.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "planned" },
+  { id: "loopover", name: "Loopover", subtitle: "A 5×5 cyclic sliding-tile puzzle with five independently shiftable rows and columns.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "ready" },
+  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle with two tracked turn axes and a native animated 2D SVG state view.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", visualization: "2D", status: "ready" },
+  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle with outer, middle, gyro and 180° face turns shown in a 2D projection.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", visualization: "2D", status: "ready" },
   { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
   { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
@@ -61,10 +62,10 @@ const puzzles = [
   { id: "cuboid323", name: "3×2×3 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 2, 3], status: "ready" },
   { id: "cuboid334", name: "3×3×4 Cuboid", subtitle: "A rectangular puzzle with axis-dependent legal turns.", family: "Cuboid", category: "other", glyph: "▰", engine: "cuboid", dimensions: [3, 3, 4], status: "ready" },
   { id: "gear", name: "Gear Cube", subtitle: "Interlocking gear-driven turns.", family: "Mechanical", category: "other", glyph: "⚙", status: "planned" },
-  { id: "helicopter", name: "Helicopter Cube", subtitle: "Edge-turning mechanics.", family: "Mechanical", category: "other", glyph: "✥", status: "planned" },
+  { id: "helicopter", name: "Helicopter Cube", subtitle: "A puzzle with corner-cutting edge turns, rendered from cubing.js puzzle geometry.", family: "Mechanical", category: "other", glyph: "✥", viewer: "helicopter", experimentalPuzzleDescription: "c e 0.707106781186547", practiceScrambleLength: 24, status: "ready" },
   { id: "ivy", name: "Ivy Cube", subtitle: "A compact corner-turning puzzle.", family: "Other", category: "other", glyph: "❖", status: "planned" },
   { id: "rex", name: "Rex Cube", subtitle: "A corner-turning dodecahedral puzzle.", family: "Other", category: "other", glyph: "⬟", status: "planned" },
-  { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape mod.", family: "Shape mod", category: "shape", glyph: "△", status: "planned" },
+  { id: "mastermorphix", name: "Mastermorphix", subtitle: "A tetrahedral 3×3 shape-mod geometry rendered by cubing.js.", family: "Shape mod", category: "shape", glyph: "△", viewer: "mastermorphix", experimentalPuzzleDescription: "t e 0.346184634065199", practiceScrambleLength: 24, status: "ready" },
 ];
 
 const lessonTracks = {
@@ -147,6 +148,30 @@ const lessonTracks = {
     ["Turn an offset layer","Beginner · 6 min","U45","A horizontal layer turn changes its offset angle. Observe the shape before and after the turn; this prototype uses explicit angle-specific moves.","Observe an offset-layer turn.",["Choose the U45 control.","Apply one turn.","Inspect the updated offset values."]],
     ["Unlock aligned side turns","Intermediate · 8 min","U45 E30 D90","Ordinary side turns are gated until all three layers are aligned. Explore how horizontal offsets change and why a side move may be unavailable in an unaligned state.","Understand the alignment gate.",["Inspect the alignment indicator.","Apply legal horizontal turns.","Try a side turn only after alignment is reported."]]
   ]},
+  mastertetraminx: { title:"Master Tetraminx foundations", description:"Explore a higher-order tetrahedral puzzle and its face-layer notation.", notation:"Master Tetraminx notation · uppercase and lowercase face turns", lessons:[
+    ["Map the four vertices","Beginner · 4 min","—","A Master Tetraminx has four tetrahedral vertices and nested turning layers. Keep one vertex as your reference while identifying the four large faces and the smaller pieces that travel with each turn.","Identify all four vertices and the face layers that meet at each one.",["Choose a reference vertex and keep it in view.","Trace the three faces that meet at the vertex.","Orbit the model and identify the opposite vertex."]],
+    ["Distinguish large and small turns","Beginner · 6 min","—","The notation distinguishes different turning layers. Uppercase and lowercase moves are not interchangeable: read the notation carefully and observe which group of pieces follows each axis.","Explain which layer a selected move rotates.",["Choose one uppercase face move and apply it.","Undo it, then apply the corresponding lowercase move.","Compare the pieces carried by the two turns."]],
+    ["Build a tetrahedral face","Intermediate · 8 min","—","Work from one face outward. Match the pieces around its vertex before moving on to an adjacent face; use short move sequences and inspect the shared edges after each turn.","Bring one face region into a consistent solved arrangement.",["Select one target face.","Identify pieces that belong to its face region.","Use the move pad or a legal face drag, checking adjacent colours after each turn."]],
+    ["Track and reverse a scramble","Intermediate · 8 min","—","A random-state scramble is a setup, not a solution. Cubeverse records the notation so you can inspect, undo, and reverse the exact sequence after practising a solve method.","Return the puzzle to its starting arrangement by reversing the tracked sequence.",["Generate a fresh random-state scramble.","Inspect the notation and identify repeated axes.","Use Solve to apply the inverse, then verify the original arrangement."]]
+  ]},
+  loopover: { title:"Loopover fundamentals", description:"Learn the five cyclic rows and five cyclic columns of the 5×5 sliding puzzle.", notation:"Loopover notation · U / 2U / … / 5U and R / 2R / … / 5R", lessons:[
+    ["Read the 5×5 board","Beginner · 4 min","—","Loopover has twenty-five tiles arranged in five rows and five columns. Each move shifts one entire row or column cyclically by one place; the tile that leaves one edge re-enters at the other edge.","Identify the five rows and five columns and explain how a cyclic shift works.",["Choose one row and trace all five tiles from left to right.","Choose one column and trace all five tiles from top to bottom.","Notice that every tile remains on the board after a shift."]],
+    ["Shift rows","Beginner · 6 min","U 2U 3U 4U 5U","U names the top row and the numbered forms select the next rows from top to bottom. A prime reverses the direction. Each row shift is a five-cycle of its tiles.","Perform a row shift and its inverse without changing any other row.",["Select a row with the move pad.","Apply its shift and inspect the tile order.","Apply the inverse and verify that the row returns."]],
+    ["Shift columns","Beginner · 6 min","R 2R 3R 4R 5R","R names the rightmost column and the numbered forms select columns from right to left. Column shifts move the whole stack cyclically; they do not rotate individual tiles.","Perform a column shift and restore it with the inverse.",["Choose a column layer.","Apply a clockwise shift and inspect the new top and bottom tiles.","Apply the inverse and check the original column."]],
+    ["Plan a solve sequence","Intermediate · 10 min","U 2R 3U' R'","Rows and columns interact: a row move can place a tile in the right column, and a column move can move it toward its target row. Treat the generated sequence as a practice setup, then reverse it to inspect the tracked state.","Use row and column moves to reposition tiles and reverse a tracked sequence.",["Generate a local practice scramble.","Identify one tile and plan the row/column moves that would move it closer to its target.","Use Solve to reverse the exact tracked sequence and verify restoration."]]
+  ]},
+  tri_quad: { title:"Tri-Quad foundations", description:"Explore the linked corner, edge and centre orbits of the Tri-Quad puzzle.", notation:"Tri-Quad notation · U and R generators with inverse turns", lessons:[
+    ["Understand the piece orbits","Beginner · 4 min","—","Tri-Quad is not a simple cube: its state includes several linked orbits, including corners, edges, large centres and small centres. A single turn moves pieces from several orbits together.","Identify how one turn affects more than one piece family.",["Orbit the model and identify its large and small centre pieces.","Apply U once and compare the corners, edges and centres.","Reset the puzzle before trying the other axis."]],
+    ["Explore the U axis","Beginner · 6 min","U U'","The U generator cycles a group of corners, edges and centres. Its inverse returns those orbits to their previous arrangement. Use the model to follow the linked movement rather than treating stickers as independent tiles.","Apply U and U' and verify that the linked piece groups return.",["Apply U.","Inspect the corners, edges and centres that moved.","Apply U' and check the solved pattern."]],
+    ["Explore the R axis","Beginner · 6 min","R R'","The R generator changes a different linked set of orbits and also changes corner orientation. Compare it with U to understand why the puzzle has multiple interacting turning mechanisms.","Recognise how the R turn differs from U.",["Apply R and inspect the affected corners and centres.","Compare the result with the U turn.","Apply R' to restore the starting state."]],
+    ["Reverse a practice sequence","Intermediate · 8 min","U R U' R'","Use a tracked practice scramble to explore how the two generators interact. The local scramble is a move sequence, not a claim of a uniformly sampled random state.","Reverse a tracked sequence and verify the original pattern.",["Generate a practice scramble.","Inspect the move log and observe the mixed orbit changes.","Use Solve to apply the inverse and reset."]]
+  ]},
+  melindas: { title:"Melinda's 4D puzzle lab", description:"Explore the 2×2×2×2 hypercube through its canonical four-dimensional turns.", notation:"4D canonical notation · Rx / Lx, Mx, Ox and 180° cell turns", lessons:[
+    ["Visualise the four dimensions","Beginner · 5 min","—","Melinda's 2×2×2×2 is a four-dimensional analogue of a 2×2×2 cube. Its KPuzzle state contains sixty-four corner-like vertices. The 3D view is a projection: pieces that appear separated in the projection can still be neighbours in four dimensions.","Understand that the visible model is a projection of a four-dimensional puzzle.",["Orbit the projected model and inspect the nested cells.","Compare the projected arrangement before and after one turn.","Remember that apparent 3D proximity does not define 4D adjacency."]],
+    ["Turn an outer 4D face","Beginner · 7 min","Rx Rx'","Rx and its related Lx / Ry / Rz moves are quarter-turns of outer 4D faces in different axes. The inverse restores the original orientation and permutation.","Apply an outer face turn and its inverse.",["Choose Rx from the move pad.","Inspect how the projected cells move.","Apply Rx' and compare with the starting projection."]],
+    ["Explore middle and gyro turns","Intermediate · 8 min","Mx Ox","Mx / My / Mz are central axial turns, while Ox / Oy / Oz are gyro turns. These are distinct transformations; they are not ordinary rotations of the camera.","Distinguish a central turn from a gyro turn.",["Apply Mx and inspect the moved cells.","Reset, then apply Ox.","Compare the two patterns and reverse each turn."]],
+    ["Use long 180° cell turns","Intermediate · 8 min","U2 D2 F2 B2","The long cell turns rotate a side face by 180°. Try each axis, inspect the projection, and use the inverse sequence to restore the puzzle after a practice scramble.","Track 180° turns and reverse a mixed 4D sequence.",["Apply U2 and inspect the result.","Try a different long cell turn such as F2.","Generate a local practice scramble and use Solve to reverse it."]]
+  ]},
   cuboid223: { title:"Cuboid mechanics", description:"Learn why rectangular dimensions constrain legal turns.", notation:"Cuboid notation · legal turns vary by axis", lessons:[
     ["Read the dimensions","Beginner · 4 min","—","A cuboid has unequal side lengths. A quarter turn is legal only when the rotated cross-section preserves its dimensions; otherwise the puzzle permits only a half turn on that axis.","Identify the three dimensions and unequal axes.",["Orbit the cuboid.","Compare width, height and depth.","Predict which axes can quarter-turn."]],
     ["Try a legal quarter turn","Beginner · 6 min","R","Choose an axis whose cross-section is square. Apply a quarter turn and inspect how the dimensions map back to the same shape.","Apply a legal quarter turn.",["Identify a square cross-section.","Apply the corresponding face turn.","Inspect the cuboid dimensions."]],
@@ -211,14 +236,14 @@ function toast(message) {
 function saved() {
   try {
     const value = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return normalizeProgress(value && typeof value === "object" && !Array.isArray(value) ? value : {});
   } catch {
-    return {};
+    return normalizeProgress({});
   }
 }
 
 function saveProgress(patch) {
-  const data = Object.assign(saved(), patch);
+  const data = normalizeProgress(Object.assign(saved(), patch));
   try {
     localStorage.setItem("cubeverse-progress", JSON.stringify(data));
   } catch {
@@ -1036,14 +1061,12 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
 
   const algorithmProp = player.experimentalModel?.alg;
   if (algorithmProp && typeof algorithmProp.addFreshListener === "function") {
-    algorithmProp.addFreshListener((algorithm) => {
+    algorithmProp.addFreshListener(() => {
       if (state.player !== player || pendingNativeTurnSync) return;
-      const text = algorithm?.toString?.() || "";
-      const tokens = text.trim() ? text.trim().split(/\s+/).filter(Boolean) : [];
-      if (tokens.join(" ") === state.history.join(" ")) return;
-      state.history = tokens;
-      state.solutionApplied = false;
-      updateHistory();
+      // Read the canonical Alg through TwistyPlayer's async getter. The
+      // experimental prop listener value is not consistently an Alg object
+      // across puzzle implementations (some expose a wrapper object).
+      void syncNativeAlgorithm();
     });
   }
 
@@ -1066,7 +1089,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
 }
 function countMoves(algorithm) {
   if (!algorithm || !algorithm.trim()) return 0;
-  const matches = algorithm.match(/(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?/g);
+  const matches = algorithm.match(/(?:[RLMO][xyz](?:')?|[UDFB]2|(?:BL|BR)(?:w|v|s)?(?:\+\+|--|2|')?|(?:\d+)?[URFDLBMESxyzurfdlb](?:w|v|s)?(?:\+\+|--|2|')?)/g);
   return matches ? matches.length : 0;
 }
 
@@ -1228,7 +1251,7 @@ function exportSolveCsv() {
     .filter((solve) => solve && solve.puzzle === state.selected);
   if (!solves.length) return toast("There are no solves to export for this puzzle yet.");
   const rows = [
-    ["date", "puzzle", "time_ms", "penalty_ms", "inspection_ms", "dnf"],
+    ["date", "puzzle", "time_ms", "penalty_ms", "inspection_ms", "dnf", "session_id"],
     ...solves.map((solve) => [
       solve.date || "",
       solve.puzzle || state.selected,
@@ -1236,6 +1259,7 @@ function exportSolveCsv() {
       String(solve.penaltyMs || 0),
       String(solve.inspectionMs || 0),
       solve.dnf ? "true" : "false",
+      solve.sessionId || "",
     ]),
   ];
   const csv = rows.map((row) => row.map((value) =>
@@ -1259,8 +1283,7 @@ async function importProgressBackup(file) {
 }
 
 function renderTimerStats() {
-  const solves = (Array.isArray(saved().solves) ? saved().solves : [])
-    .filter((solve) => solve && solve.puzzle === state.selected);
+  const solves = saved().solves.filter((solve) => solve && solve.puzzle === state.selected);
   const valid = solves
     .map((solve) => ({ solve, milliseconds: solve.dnf ? null : (Number(solve.ms) + (Number(solve.penaltyMs) || 0)) }))
     .filter((entry) => Number.isFinite(entry.milliseconds) && entry.milliseconds >= 0);
@@ -1274,6 +1297,169 @@ function renderTimerStats() {
   $("ao12-time").textContent = ao12.status === "ok" ? formatTime(ao12.milliseconds) : (ao12.status === "dnf" ? "DNF" : "—");
   renderRecentSolves(solves);
   renderSolveTrend(solves);
+  renderSolveSessions();
+}
+
+function sessionAverage(solves) {
+  const timed = solves.filter((solve) => !solve.dnf && Number.isFinite(solve.ms))
+    .map((solve) => solve.ms + (Number(solve.penaltyMs) || 0));
+  return {
+    timedCount: timed.length,
+    dnfCount: solves.filter((solve) => solve.dnf).length,
+    averageMs: timed.length ? Math.round(timed.reduce((sum, value) => sum + value, 0) / timed.length) : null,
+  };
+}
+
+function renderSolveSessions() {
+  const data = saved();
+  const host = $("session-current");
+  const history = $("session-history");
+  if (!host || !history) return;
+  host.replaceChildren();
+  history.replaceChildren();
+
+  const active = data.sessions.find((session) =>
+    session.id === data.activeSessionId && session.status === "active" && session.puzzle === state.selected
+  );
+  if (active) {
+    const solves = data.solves.filter((solve) => solve.sessionId === active.id);
+    const stats = sessionAverage(solves);
+    const progress = Math.min(100, Math.round(solves.length / active.targetSolves * 100));
+    const heading = document.createElement("strong");
+    heading.className = "session-current-name";
+    heading.textContent = active.name;
+    const count = document.createElement("span");
+    count.className = "session-count";
+    count.textContent = solves.length + " / " + active.targetSolves + " solves";
+    const bar = document.createElement("div");
+    bar.className = "session-progress-track";
+    const fill = document.createElement("span");
+    fill.style.width = progress + "%";
+    bar.appendChild(fill);
+    const details = document.createElement("p");
+    details.className = "session-stats";
+    const averageTargetStatus = active.targetAverageMs === null || stats.averageMs === null
+      ? ""
+      : stats.averageMs <= active.targetAverageMs ? " · target met" : " · target to beat";
+    details.textContent = "Mean " + (stats.averageMs === null ? "—" : formatTime(stats.averageMs)) +
+      (active.targetAverageMs === null ? "" : " · target " + formatTime(active.targetAverageMs)) +
+      averageTargetStatus + " · " + stats.dnfCount + " DNF";
+    const pause = document.createElement("button");
+    pause.type = "button";
+    pause.className = "btn small quiet";
+    pause.id = "session-pause";
+    pause.textContent = "Pause session";
+    host.append(heading, count, bar, details, pause);
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "session-empty";
+    empty.textContent = data.activeSessionId
+      ? "Your active session belongs to another puzzle. Resume a session for this puzzle or create a new one."
+      : "No active session for this puzzle. Create one below to track a focused practice block.";
+    host.appendChild(empty);
+  }
+
+  const past = data.sessions.filter((session) =>
+    session.puzzle === state.selected && session.id !== active?.id
+  ).slice().reverse().slice(0, 6);
+  if (!past.length) {
+    const empty = document.createElement("p");
+    empty.className = "session-history-empty";
+    empty.textContent = "Previous sessions will appear here.";
+    history.appendChild(empty);
+    return;
+  }
+  for (const session of past) {
+    const solves = data.solves.filter((solve) => solve.sessionId === session.id);
+    const stats = sessionAverage(solves);
+    const row = document.createElement("div");
+    row.className = "session-history-row";
+    const copy = document.createElement("div");
+    copy.className = "session-history-copy";
+    const name = document.createElement("strong");
+    name.textContent = session.name;
+    const meta = document.createElement("small");
+    meta.textContent = solves.length + "/" + session.targetSolves + " solves · " +
+      (stats.averageMs === null ? "no timed average" : "mean " + formatTime(stats.averageMs)) +
+      (session.status === "completed" ? " · completed" : " · paused");
+    copy.append(name, meta);
+    row.appendChild(copy);
+    if (session.status === "paused") {
+      const resume = document.createElement("button");
+      resume.type = "button";
+      resume.className = "btn small quiet";
+      resume.dataset.resumeSession = session.id;
+      resume.textContent = "Resume";
+      row.appendChild(resume);
+    }
+    history.appendChild(row);
+  }
+}
+
+function createSolveSession() {
+  const name = $("session-name").value.trim();
+  const targetSolves = Number($("session-target-solves").value);
+  const averageText = $("session-target-average").value.trim();
+  const averageSeconds = averageText === "" ? null : Number(averageText);
+  if (!name) {
+    toast("Give this practice session a name.");
+    $("session-name").focus();
+    return;
+  }
+  if (!Number.isInteger(targetSolves) || targetSolves < 1 || targetSolves > 500) {
+    toast("Choose a valid solve-count target.");
+    return;
+  }
+  if (averageSeconds !== null &&
+      (!Number.isFinite(averageSeconds) || averageSeconds < 1 || averageSeconds > 3600)) {
+    toast("Average target must be between 1 and 3600 seconds.");
+    $("session-target-average").focus();
+    return;
+  }
+  const data = saved();
+  const sessions = data.sessions.map((session) =>
+    session.status === "active" ? { ...session, status: "paused" } : session
+  );
+  const id = "s-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const session = {
+    id,
+    name: name.slice(0, 64),
+    puzzle: state.selected,
+    targetSolves,
+    targetAverageMs: averageSeconds === null ? null : Math.round(averageSeconds * 1000),
+    createdAt: new Date().toISOString(),
+    status: "active",
+    completedAt: null,
+  };
+  sessions.push(session);
+  saveProgress({ sessions, activeSessionId: id });
+  $("session-name").value = "";
+  toast('Started "' + session.name + '".');
+}
+
+function pauseSolveSession() {
+  const data = saved();
+  const sessions = data.sessions.map((session) =>
+    session.id === data.activeSessionId && session.status === "active"
+      ? { ...session, status: "paused" }
+      : session
+  );
+  saveProgress({ sessions, activeSessionId: null });
+  toast("Practice session paused.");
+}
+
+function resumeSolveSession(id) {
+  const data = saved();
+  const selected = data.sessions.find((session) =>
+    session.id === id && session.puzzle === state.selected && session.status === "paused"
+  );
+  if (!selected) return;
+  const sessions = data.sessions.map((session) => {
+    if (session.status !== "active") return session;
+    return { ...session, status: "paused" };
+  }).map((session) => session.id === selected.id ? { ...session, status: "active" } : session);
+  saveProgress({ sessions, activeSessionId: selected.id });
+  toast('Resumed "' + selected.name + '".');
 }
 
 function renderRecentSolves(solves) {
@@ -1617,7 +1803,8 @@ function updatePuzzleControls(ready) {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" ||
+    ["loopover", "tri_quad", "melindas"].includes(puzzle.id) || Boolean(puzzle.event);
   $("scramble-btn").disabled = !enabled || !scrambleSupported;
   $("solve-btn").disabled = !enabled || state.history.length === 0 || state.solutionApplied;
   $("reset-btn").disabled = !enabled;
@@ -1858,6 +2045,184 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
     lastScreenshotError ? "screenshot API: " + lastScreenshotError.message : "screenshot API: no valid frame returned",
   ].join("; ");
   throw new Error("The " + timeoutMs + " ms renderer readiness check failed. " + details);
+}
+
+function loopoverSVGForPlayer(player) {
+  const scene = player?.shadow?.querySelector("twisty-2d-scene-wrapper");
+  const puzzle = scene?.shadow?.querySelector("twisty-2d-puzzle");
+  const svg = puzzle?.contentWrapper?.querySelector("svg.svg-wrapper, .svg-wrapper svg") ||
+    puzzle?.contentWrapper?.querySelector("svg");
+  return { scene, puzzle, svg };
+}
+
+function attachLoopoverSVGControls(player, host, revision) {
+  const { svg } = loopoverSVGForPlayer(player);
+  if (!svg) throw new Error("Loopover SVG board was not available for tile gestures.");
+  let activePointer = null;
+  svg.style.touchAction = "none";
+  svg.style.cursor = "grab";
+
+  const tileAt = (clientX, clientY) => {
+    const matrix = svg.getScreenCTM?.();
+    if (!matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    const column = Math.floor(local.x / 100);
+    const row = Math.floor(local.y / 100);
+    if (row < 0 || row >= 5 || column < 0 || column >= 5) return null;
+    return row * 5 + column;
+  };
+  host.dataset.loopoverRevisionAtAttach = String(revision);
+  host.dataset.loopoverRevisionAtReady = String(state.playerRevision);
+  const onPointerDown = (event) => {
+    host.dataset.loopoverPointerEventSeen = "true";
+    if (revision !== state.playerRevision) host.dataset.loopoverPointerRevisionMismatch = "true";
+    if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
+    const tileIndex = tileAt(event.clientX, event.clientY);
+    if (tileIndex === null) {
+      host.dataset.loopoverPointerOutsideBoard = "true";
+      return;
+    }
+    activePointer = {
+      id: event.pointerId,
+      tileIndex,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    host.dataset.loopoverPointerDown = "true";
+    host.dataset.loopoverPointerTile = String(tileIndex);
+    try { host.setPointerCapture?.(event.pointerId); } catch { /* The bubbling pointerup remains available. */ }
+    svg.style.cursor = "grabbing";
+    event.preventDefault();
+  };
+  const finishPointer = (event, cancelled = false) => {
+    if (!activePointer || activePointer.id !== event.pointerId) return;
+    const gesture = activePointer;
+    activePointer = null;
+    try { host.releasePointerCapture?.(event.pointerId); } catch { /* Pointer may already be released. */ }
+    svg.style.cursor = "grab";
+    host.dataset.loopoverPointerUp = "true";
+    if (cancelled || revision !== state.playerRevision) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const distance = horizontal ? Math.abs(dx) : Math.abs(dy);
+    if (distance < 18) return;
+    const row = Math.floor(gesture.tileIndex / 5);
+    const column = gesture.tileIndex % 5;
+    const move = horizontal
+      ? (row + 1 === 1 ? "U" : String(row + 1) + "U") + (dx > 0 ? "'" : "")
+      : (5 - column === 1 ? "R" : String(5 - column) + "R") + (dy > 0 ? "'" : "");
+    host.dataset.loopoverLastDragMove = move;
+    host.dataset.loopoverDragMoves = String(Number(host.dataset.loopoverDragMoves || 0) + 1);
+    applyMove(move);
+  };
+  const onPointerUp = (event) => finishPointer(event, false);
+  const onPointerCancel = (event) => finishPointer(event, true);
+  host.addEventListener("pointerdown", onPointerDown, true);
+  host.addEventListener("pointerup", onPointerUp, true);
+  host.addEventListener("pointercancel", onPointerCancel, true);
+  player._cubeverseDisposeLoopover = () => {
+    activePointer = null;
+    host.removeEventListener("pointerdown", onPointerDown, true);
+    host.removeEventListener("pointerup", onPointerUp, true);
+    host.removeEventListener("pointercancel", onPointerCancel, true);
+  };
+  return svg;
+}
+
+async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
+  const minimumPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[state.selected] || 1;
+  let visualizationStrategy = null;
+  try {
+    visualizationStrategy = await player.experimentalModel?.visualizationStrategy?.get?.();
+  } catch (error) {
+    visualizationStrategy = "error: " + (error?.message || String(error));
+  }
+  const deadline = performance.now() + timeoutMs;
+  let lastState = null;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const playerRect = player.getBoundingClientRect();
+    const { scene, puzzle, svg } = loopoverSVGForPlayer(player);
+    const svgRect = svg?.getBoundingClientRect?.();
+    const pieceElements = svg
+      ? Array.from(svg.querySelectorAll("[id]")).filter((node) =>
+          /-l\d+-o\d+$/.test(node.id)
+        )
+      : [];
+    const renderedPieces = pieceElements.filter((node) =>
+      Boolean(node.getAttribute("style")?.includes("url(#grad-"))
+    ).length;
+    const defs = svg?.querySelectorAll("defs").length || 0;
+    lastState = {
+      puzzle: state.selected,
+      player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      attributes: {
+        puzzle: player.getAttribute("puzzle"),
+        visualization: player.getAttribute("visualization"),
+      },
+      visualizationStrategy,
+      shadowChildren: player.shadow ? Array.from(player.shadow.children).map((node) => node.tagName.toLowerCase()) : [],
+      shadowMarkup: player.shadow?.innerHTML?.slice(0, 420) || "",
+      scene: Boolean(scene),
+      puzzleView: Boolean(puzzle),
+      svg: svg ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
+      pieces: pieceElements.length,
+      renderedPieces,
+      defs,
+    };
+    if (playerRect.width >= 200 && playerRect.height >= 180 &&
+        svgRect?.width >= 200 && svgRect?.height >= 180 &&
+        pieceElements.length >= minimumPieces &&
+        renderedPieces >= minimumPieces && defs >= 1) {
+      return {
+        kind: "svg",
+        visiblePixels: pieceElements.length,
+        colourBuckets: renderedPieces,
+        board: lastState,
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  throw new Error("The " + timeoutMs + " ms " + state.selected + " SVG readiness check failed: " +
+    JSON.stringify(lastState));
+}
+
+async function waitForTwisty2DViewportLayout(player, revision, timeoutMs = 4_000) {
+  const minimumPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[state.selected] || 1;
+  const deadline = performance.now() + timeoutMs;
+  let lastState = null;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const playerRect = player.getBoundingClientRect();
+    const wrapper = player.contentWrapper;
+    const panelHidden = Boolean(wrapper?.classList.contains("controls-none"));
+    const { scene, puzzle, svg } = loopoverSVGForPlayer(player);
+    const sceneRect = scene?.getBoundingClientRect?.();
+    const puzzleRect = puzzle?.getBoundingClientRect?.();
+    const svgRect = svg?.getBoundingClientRect?.();
+    const fullHeight = playerRect.height >= 180 && sceneRect?.height >= playerRect.height * 0.9 &&
+      puzzleRect?.height >= playerRect.height * 0.9 && svgRect?.height >= playerRect.height * 0.85;
+    const pieceCount = svg ? Array.from(svg.querySelectorAll("[id]"))
+      .filter((node) => /-l\d+-o\d+$/.test(node.id)).length : 0;
+    const hasPuzzleSVG = pieceCount >= minimumPieces;
+    lastState = {
+      puzzle: state.selected,
+      panelHidden,
+      player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      scene: sceneRect ? { width: Math.round(sceneRect.width), height: Math.round(sceneRect.height) } : null,
+      puzzleView: puzzleRect ? { width: Math.round(puzzleRect.width), height: Math.round(puzzleRect.height) } : null,
+      svg: svgRect ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
+      pieceCount,
+      hasPuzzleSVG,
+    };
+    if (panelHidden && fullHeight && hasPuzzleSVG) return lastState;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  throw new Error(state.selected + " SVG did not expand to the full-stage 2D viewport: " + JSON.stringify(lastState));
 }
 
 async function waitForTwistyViewportLayout(player, revision, timeoutMs = 4_000) {
@@ -2203,9 +2568,11 @@ async function makePlayer(puzzle, revision) {
       const module = await loadViewerModule();
       if (revision !== state.playerRevision) return;
       const player = new module.TwistyPlayer({
-        puzzle: puzzle.viewer,
+        ...(puzzle.experimentalPuzzleDescription
+          ? { experimentalPuzzleDescription: puzzle.experimentalPuzzleDescription }
+          : { puzzle: puzzle.viewer }),
         alg: "",
-        visualization: puzzle.visualization || "3D",
+        visualization: puzzle.visualization || (puzzle.id === "loopover" ? "2D" : "3D"),
         hintFacelets: "none",
         backView: "none",
         background: "none",
@@ -2217,7 +2584,10 @@ async function makePlayer(puzzle, revision) {
       prepareTwistyPlayerLayout(player);
       host.replaceChildren(player);
       state.player = player;
-      const renderResult = await waitForTwistyRender(player, revision);
+      const isTwoDimensional = puzzle.id === "loopover" || puzzle.visualization === "2D";
+      const renderResult = isTwoDimensional
+        ? await waitForTwisty2DRender(player, revision)
+        : await waitForTwistyRender(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
@@ -2227,24 +2597,31 @@ async function makePlayer(puzzle, revision) {
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
-      const fullViewport = await waitForTwistyViewportLayout(player, revision);
+      const fullViewport = isTwoDimensional
+        ? await waitForTwisty2DViewportLayout(player, revision)
+        : await waitForTwistyViewportLayout(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
       }
       if (!fullViewport) throw new Error("The cubing.js player did not expand to the full-stage viewport.");
       host.dataset.rendererViewport = JSON.stringify(fullViewport);
-      attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
+      if (puzzle.id === "loopover") {
+        const loopoverSVG = attachLoopoverSVGControls(player, host, revision);
+        host.dataset.loopoverSVGTileCount = String(loopoverSVG.querySelectorAll('use[id^="SQUARES-l"]').length);
+      } else if (!isTwoDimensional) {
+        attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
+      }
       host.dataset.rendererReady = "true";
       host.setAttribute("aria-busy", "false");
       host.dataset.renderer = "cubing.js";
       host.dataset.rendererOutputKind = renderResult.kind;
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
-      host.dataset.puzzleId = puzzle.viewer;
+      host.dataset.puzzleId = puzzle.viewer || puzzle.id;
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
-      $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
+      host.dataset.mouseTurnMode = isTwoDimensional ? "cubing.js-2d-controls" : "cubing.js-press-bridge";
+      $("engine-tag").textContent = isTwoDimensional ? "● 2D PUZZLE READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
       updatePuzzleControls(true);
@@ -2278,6 +2655,7 @@ function selectPuzzle(id) {
   }
   if (state.player) {
     state.player._cubeverseDisposeInteraction?.();
+    state.player._cubeverseDisposeLoopover?.();
     state.player.remove();
   }
   state.cubeRenderer = null;
@@ -2478,6 +2856,45 @@ function renderMovePad(puzzle) {
   }
 
   if (state.player && puzzle.viewer) {
+    if (puzzle.id === "loopover") {
+      const rowLayers = ["U", "2U", "3U", "4U", "5U"];
+      const columnLayers = ["R", "2R", "3R", "4R", "5R"];
+      const renderLayers = (layers) => layers.flatMap((move) => [move, move + "'"])
+        .map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
+      $("move-grid").innerHTML =
+        '<div class="poly-move-status tag">LOOPOVER · 5×5 CYCLIC ROWS AND COLUMNS' +
+        '<small>Shift one complete row or column by one tile. The move wraps at the opposite edge. Local scrambles are practice sequences, not random-state scrambles.</small></div>' +
+        '<div class="move-pad-section"><div class="move-pad-section-title">Rows · top to bottom</div>' +
+        '<div class="poly-move-buttons">' + renderLayers(rowLayers) + '</div></div>' +
+        '<div class="move-pad-section"><div class="move-pad-section-title">Columns · right to left</div>' +
+        '<div class="poly-move-buttons">' + renderLayers(columnLayers) + '</div></div>';
+      $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+        button.addEventListener("click", () => applyMove(button.dataset.move));
+      });
+      return;
+    }
+    if (puzzle.id === "melindas") {
+      const renderGroup = (title, moves) =>
+        '<div class="move-pad-section"><div class="move-pad-section-title">' + title + '</div>' +
+        '<div class="poly-move-buttons">' + moves.map((move) =>
+          '<button class="move-key" data-move="' + move + '">' + move + '</button>'
+        ).join("") + '</div></div>';
+      const outer = ["Rx", "Rx'", "Ry", "Ry'", "Rz", "Rz'", "Lx", "Lx'", "Ly", "Ly'", "Lz", "Lz'"];
+      const middle = ["Mx", "Mx'", "My", "My'", "Mz", "Mz'"];
+      const gyro = ["Ox", "Ox'", "Oy", "Oy'", "Oz", "Oz'"];
+      const long = ["U2", "D2", "F2", "B2"];
+      $("move-grid").innerHTML =
+        '<div class="poly-move-status tag">MELINDA\'S 2×2×2×2 · FOUR-DIMENSIONAL MOVE SET' +
+        '<small>Outer face turns, central axial turns, gyro turns and long 180° cell turns. The 3D model is a projection of the 4D state.</small></div>' +
+        renderGroup("Outer 90° face turns", outer) +
+        renderGroup("Central axial turns", middle) +
+        renderGroup("Gyro turns", gyro) +
+        renderGroup("Long 180° cell turns", long);
+      $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
+        button.addEventListener("click", () => applyMove(button.dataset.move));
+      });
+      return;
+    }
     const moveSets = {
       pyraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
       megaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
@@ -2485,6 +2902,8 @@ function renderMovePad(puzzle) {
       gigaminx: ["R++", "R--", "D++", "D--", "U", "U'"],
       skewb: ["R", "R'", "L", "L'", "U", "U'", "B", "B'"],
       fto: ["U", "U'", "D", "D'", "L", "L'", "BR", "BR'", "F", "F'", "B", "B'", "R", "R'", "BL", "BL'"],
+      mastertetraminx: ["U", "U'", "L", "L'", "R", "R'", "B", "B'", "u", "u'", "l", "l'", "r", "r'", "b", "b'"],
+      tri_quad: ["U", "U'", "R", "R'"],
     };
     const moves = moveSets[puzzle.id];
     if (moves) {
@@ -2494,7 +2913,11 @@ function renderMovePad(puzzle) {
           ? "R++ / R-- and D++ / D-- turn pentagonal layers; U / U' adjusts the top."
           : puzzle.id === "fto"
             ? "Eight face axes · clockwise and inverse turns. Drag a face to turn it."
-            : "Four corner-turning axes · clockwise and inverse turns.";
+            : puzzle.id === "mastertetraminx"
+              ? "Tetrahedral face layers and their inner turns · uppercase and lowercase moves are distinct."
+              : puzzle.id === "tri_quad"
+                ? "Two linked generators move the corners, edges and centre orbits together."
+                : "Four corner-turning axes · clockwise and inverse turns.";
       $("move-grid").innerHTML =
         '<div class="poly-move-status tag">' + puzzle.name.toUpperCase() +
         '<small>' + note + '</small></div>' +
@@ -2872,7 +3295,8 @@ async function scramble() {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" ||
+    ["loopover", "tri_quad", "melindas"].includes(puzzle.id) || Boolean(puzzle.event);
   if (!isViewerReady() || (!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
@@ -2941,18 +3365,31 @@ async function scramble() {
             ? "Random-state scramble generated."
             : "Local move scramble generated. This is not an official random-state scramble.");
     } else {
-      const module = await loadScrambleModule();
+      let scrambleText;
+      let isLocalPractice = false;
+      if (["loopover", "tri_quad", "melindas"].includes(puzzle.id)) {
+        const lengths = { loopover: 32, tri_quad: 24, melindas: 28 };
+        const tokens = generatePuzzlePracticeScramble(puzzle.id, lengths[puzzle.id]);
+        scrambleText = tokens.join(" ");
+        state.history = tokens;
+        isLocalPractice = true;
+      } else {
+        const module = await loadScrambleModule();
+        if (revision !== state.playerRevision || !state.player) return;
+        const algorithm = await module.randomScrambleForEvent(puzzle.event);
+        if (revision !== state.playerRevision || !state.player) return;
+        scrambleText = algorithm.toString();
+        state.history = [scrambleText];
+      }
       if (revision !== state.playerRevision || !state.player) return;
-      const algorithm = await module.randomScrambleForEvent(puzzle.event);
-      if (revision !== state.playerRevision || !state.player) return;
-      const scrambleText = algorithm.toString();
-      state.history = [scrambleText];
       state.solutionApplied = false;
       state.sessionMoves += countMoves(scrambleText);
       setAlgorithm(scrambleText);
       updateHistory();
       renderProgress();
-      toast("Fresh " + puzzle.name + " scramble ready.");
+      toast(isLocalPractice
+        ? "Local " + puzzle.name + " practice scramble generated. This is a move sequence, not a random-state scramble."
+        : "Fresh " + puzzle.name + " random-state scramble ready.");
     }
   } catch (error) {
     if (revision === state.playerRevision) {
@@ -3220,9 +3657,28 @@ function stopSolve() {
 
 function appendSolve(record) {
   const data = saved();
-  const solves = Array.isArray(data.solves) ? data.solves.slice() : [];
-  solves.push(record);
-  saveProgress({ solves });
+  const solves = data.solves.slice();
+  const sessions = data.sessions.slice();
+  let activeSessionId = data.activeSessionId;
+  const active = sessions.find((session) =>
+    session.id === activeSessionId && session.status === "active" && session.puzzle === record.puzzle
+  );
+  const linkedRecord = active ? { ...record, sessionId: active.id } : record;
+  solves.push(linkedRecord);
+
+  let completedSessionName = null;
+  if (active) {
+    const attempts = solves.filter((solve) => solve.sessionId === active.id).length;
+    if (attempts >= active.targetSolves) {
+      const completedAt = new Date().toISOString();
+      const index = sessions.findIndex((session) => session.id === active.id);
+      sessions[index] = { ...active, status: "completed", completedAt };
+      activeSessionId = null;
+      completedSessionName = active.name;
+    }
+  }
+  saveProgress({ solves, sessions, activeSessionId });
+  if (completedSessionName) toast('Session "' + completedSessionName + '" reached its solve target.');
 }
 
 function resetTimer() {
@@ -3384,6 +3840,17 @@ function init() {
   });
   $("timer-start").addEventListener("click", timerAction);
   $("timer-reset").addEventListener("click", resetTimer);
+  $("session-create").addEventListener("click", createSolveSession);
+  $("session-name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") createSolveSession();
+  });
+  $("session-current").addEventListener("click", (event) => {
+    if (event.target.closest("#session-pause")) pauseSolveSession();
+  });
+  $("session-history").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-resume-session]");
+    if (button) resumeSolveSession(button.dataset.resumeSession);
+  });
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", openLessonPuzzle);
   $("lesson-step-back").addEventListener("click", () => moveLessonStep(-1));

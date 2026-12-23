@@ -136,6 +136,27 @@
 .camera-sensitivity-control input{width:100%;min-width:70px;accent-color:var(--blue);cursor:pointer}
 .camera-sensitivity-control output{min-width:38px;text-align:right;font:10px "DM Mono";color:var(--blue2)}
 @media(max-width:760px){.camera-sensitivity-control{flex:1 1 100%;max-width:360px;margin-top:4px}}
+
+.solve-session-builder{display:grid;gap:8px}
+.solve-session-builder label{display:grid;gap:5px;color:var(--muted);font-size:10px;font-weight:700}
+.solve-session-builder input,.solve-session-builder select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--surface2);color:var(--text);font:11px "DM Mono"}
+.solve-session-builder input::placeholder{color:var(--subtle)}
+.session-target-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.session-current{display:grid;gap:7px;margin-top:12px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.session-current-name{font:600 13px "Space Grotesk";overflow-wrap:anywhere}
+.session-count{font:10px "DM Mono";color:var(--blue2)}
+.session-progress-track{height:6px;background:var(--surface3);border-radius:99px;overflow:hidden}
+.session-progress-track span{display:block;height:100%;background:var(--mint);border-radius:99px;transition:width .2s}
+.session-stats,.session-empty,.session-history-empty{margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+.session-history-wrap{margin-top:13px}
+.session-history-heading{font-size:9px;letter-spacing:.1em;font-weight:800;color:var(--subtle);margin-bottom:7px}
+.session-history{display:grid;gap:7px}
+.session-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.session-history-copy{display:grid;gap:3px;min-width:0}
+.session-history-copy strong{font-size:10px;overflow-wrap:anywhere}
+.session-history-copy small{font-size:9px;color:var(--subtle);line-height:1.4}
+.session-history-row .btn{flex:none}
+@media(max-width:430px){.session-target-fields{grid-template-columns:1fr}.session-history-row{align-items:flex-start}}
 </style>
 </head>
 <body>
@@ -320,6 +341,39 @@
       <div class="best-time"><span>Average of 12</span><strong id="ao12-time">—</strong></div>
       <div class="recent-solves" id="recent-solves" aria-live="polite">No solves recorded for this puzzle yet.</div>
     </section>
+    <section class="panel practice-card solve-session-card" aria-labelledby="solve-session-heading">
+      <div class="panel-head"><h3 id="solve-session-heading">Practice sessions</h3><span class="tag">GOALS</span></div>
+      <p class="desc">Create a focused practice block for this puzzle. Your solves are grouped into the active session and progress is saved locally.</p>
+      <div class="solve-session-builder">
+        <label>Session name
+          <input id="session-name" type="text" maxlength="64" placeholder="e.g. Sub-20 practice" autocomplete="off">
+        </label>
+        <div class="session-target-fields">
+          <label>Solve goal
+            <select id="session-target-solves">
+              <option value="5">5 solves</option>
+              <option value="12" selected>12 solves</option>
+              <option value="25">25 solves</option>
+              <option value="50">50 solves</option>
+              <option value="100">100 solves</option>
+            </select>
+          </label>
+          <label>Mean target · seconds
+            <input id="session-target-average" type="number" min="1" max="3600" step="0.01" placeholder="Optional">
+          </label>
+        </div>
+        <button class="btn primary small" id="session-create" type="button">Start practice session</button>
+      </div>
+      <div class="session-current" id="session-current" aria-live="polite">
+        <p class="session-empty">No active session for this puzzle. Create one below to track a focused practice block.</p>
+      </div>
+      <div class="session-history-wrap">
+        <div class="session-history-heading">RECENT SESSIONS</div>
+        <div class="session-history" id="session-history" aria-live="polite">
+          <p class="session-history-empty">Previous sessions will appear here.</p>
+        </div>
+      </div>
+    </section>
     <section class="panel practice-card">
       <div class="panel-head"><h3>Move history</h3><span class="count" id="history-count">0</span></div>
       <p class="desc">Every move you apply in this session is recorded here.</p>
@@ -354,7 +408,7 @@
 
 <section class="below-grid" id="academy">
   <div class="panel section-card">
-    <div class="section-title"><div><div class="tiny">Learn any puzzle</div><h2 id="academy-title">3×3 Beginner academy</h2><p id="academy-description" class="desc" style="margin:5px 0 0">A guided path from the first cross to a complete last layer.</p></div><span class="tag" id="academy-count">7 LESSONS</span></div><div class="academy-toolbar"><label for="academy-track" class="tiny">Learning path</label><select id="academy-track" class="search academy-select" aria-label="Choose a learning path"><option value="3x">3×3 Cube</option><option value="pyraminx">Pyraminx</option><option value="megaminx">Megaminx</option><option value="skewb">Skewb</option><option value="square1">Square-1</option><option value="clock">Clock</option><option value="fto">FTO</option><option value="babyfto">Baby FTO</option><option value="mirror">Mirror Cube</option><option value="axis">Axis Cube</option><option value="windmill">Windmill Cube</option><option value="fisher">Fisher Cube</option><option value="ghost">Ghost Cube</option><option value="cuboid223">2×2×3 Cuboid</option></select></div>
+    <div class="section-title"><div><div class="tiny">Learn any puzzle</div><h2 id="academy-title">3×3 Beginner academy</h2><p id="academy-description" class="desc" style="margin:5px 0 0">A guided path from the first cross to a complete last layer.</p></div><span class="tag" id="academy-count">7 LESSONS</span></div><div class="academy-toolbar"><label for="academy-track" class="tiny">Learning path</label><select id="academy-track" class="search academy-select" aria-label="Choose a learning path"><option value="3x">3×3 Cube</option><option value="pyraminx">Pyraminx</option><option value="megaminx">Megaminx</option><option value="skewb">Skewb</option><option value="square1">Square-1</option><option value="clock">Clock</option><option value="fto">FTO</option><option value="babyfto">Baby FTO</option><option value="mastertetraminx">Master Tetraminx</option><option value="loopover">Loopover</option><option value="tri_quad">Tri-Quad</option><option value="melindas">Melinda's 2×2×2×2</option><option value="mirror">Mirror Cube</option><option value="axis">Axis Cube</option><option value="windmill">Windmill Cube</option><option value="fisher">Fisher Cube</option><option value="ghost">Ghost Cube</option><option value="cuboid223">2×2×3 Cuboid</option></select></div>
     <div class="lessons" id="lesson-list"></div>
   </div>
   <div class="panel section-card">

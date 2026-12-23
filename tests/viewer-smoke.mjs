@@ -1906,7 +1906,53 @@ try {
     scrambleLength: babyScramble.trim().split(/\s+/).length,
   }));
 
-    const expectedPlanned = ["mastertetraminx", "loopover", "tri_quad", "melindas"];
+  await page.locator('[data-puzzle="mastertetraminx"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("#viewer-host")?.dataset.rendererReady === "true" ||
+      Boolean(document.querySelector("#viewer-host .viewer-error-detail")),
+    null,
+    { timeout: 45_000 },
+  );
+  const masterTetraminx = await page.evaluate(() => ({
+    ready: document.querySelector("#viewer-host")?.dataset.rendererReady,
+    puzzleId: document.querySelector("#viewer-host")?.dataset.puzzleId,
+    renderer: document.querySelector("#viewer-host")?.dataset.renderer,
+    childTag: document.querySelector("#viewer-host")?.firstElementChild?.tagName,
+    viewport: document.querySelector("#viewer-host")?.dataset.rendererViewport,
+    error: document.querySelector("#viewer-host .viewer-error-detail")?.textContent || "",
+    lessonOptions: [...document.querySelectorAll("#academy-track option")].map((option) => option.value),
+  }));
+  if (masterTetraminx.ready !== "true" || masterTetraminx.puzzleId !== "master_tetraminx" ||
+      masterTetraminx.renderer !== "cubing.js" || masterTetraminx.childTag !== "TWISTY-PLAYER") {
+    throw new Error("Master Tetraminx did not initialise as an interactive 3D puzzle: " + JSON.stringify(masterTetraminx));
+  }
+  await page.locator('#move-grid [data-move="b"]').click();
+  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "1");
+  await page.locator("#reset-btn").click();
+  await page.locator("#scramble-btn").click();
+  await page.waitForFunction(
+    () => !document.querySelector("#scramble-btn")?.textContent?.includes("Generating") &&
+      Number(document.querySelector("#history-count")?.textContent || 0) >= 5,
+    null,
+    { timeout: 60_000 },
+  );
+  const masterScramble = await page.locator("#move-log").textContent();
+  if (!masterScramble || masterScramble.trim().length < 5) {
+    throw new Error("Master Tetraminx did not produce a random-state setup.");
+  }
+  await page.locator("#solve-btn").click();
+  await page.waitForFunction(() =>
+    (document.querySelector("#move-log")?.textContent || "").includes("Inverse:")
+  );
+  await page.locator("#reset-btn").click();
+  await page.locator("#academy-track").selectOption("mastertetraminx");
+  await page.waitForFunction(() =>
+    document.querySelector("#academy-title")?.textContent === "Master Tetraminx foundations" &&
+    document.querySelectorAll("#lesson-list [data-lesson]").length === 4
+  );
+  console.log("Master Tetraminx model, face move, random-state scramble, inverse playback and learning track passed.");
+
+  const expectedPlanned = ["gear", "helicopter", "ivy", "rex", "mastermorphix"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
@@ -2030,6 +2076,8 @@ try {
     throw new Error("Re-importing the same backup is not idempotent.");
   }
   console.log("Phase 4 solve trend, JSON backup, safe merge import and CSV export tests passed.");
+
+
 
   // Renderer lifecycle regression: quick family changes must not leave stale
   // canvases or multiple puzzle hosts behind.
