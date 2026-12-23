@@ -1952,7 +1952,7 @@ try {
   );
   console.log("Master Tetraminx model, face move, random-state scramble, inverse playback and learning track passed.");
 
-  const expectedPlanned = ["loopover", "tri_quad", "melindas"];
+  const expectedPlanned = ["gear", "helicopter", "ivy", "rex", "mastermorphix"];
   for (const id of expectedPlanned) {
     await page.locator('[data-puzzle="' + id + '"]').click();
     const planned = await page.evaluate(() => ({
