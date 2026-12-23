@@ -17,7 +17,7 @@ import {
   stepAlgorithmTimeline,
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
-import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
+import { buildSessionSummary, buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
 import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
@@ -168,6 +168,8 @@ const state = {
   activeLessonStep: 0,
   activeLessonPuzzle: "3x",
   timerMode: "idle",
+  activeSessionId: null,
+  attemptSessionId: null,
   timerFrame: null,
   timerStart: 0,
   elapsed: 0,
@@ -1252,10 +1254,137 @@ async function importProgressBackup(file) {
     const imported = parseProgressBackup(await file.text());
     const merged = mergeProgress(saved(), imported);
     saveProgress(merged.progress);
-    toast(`Backup merged: +${merged.addedLessons} lessons, +${merged.addedSolves} solves.`);
+    toast(`Backup merged: +${merged.addedLessons} lessons, +${merged.addedSolves} solves, +${merged.addedSessions || 0} sessions.`);
   } catch (error) {
     toast("Could not import backup: " + (error.message || "invalid backup."));
   }
+}
+
+function renderPracticeSessions() {
+  const select = $("practice-session-select");
+  const status = $("practice-session-status");
+  if (!select || !status) return;
+
+  const data = saved();
+  const allSessions = Array.isArray(data.sessions) ? data.sessions : [];
+  const sessions = allSessions.filter((session) => session && session.puzzle === state.selected);
+  let active = sessions.find((session) => session.id === state.activeSessionId) || null;
+  if (!active && data.activeSessionId) {
+    active = sessions.find((session) => session.id === data.activeSessionId) || null;
+  }
+  state.activeSessionId = active?.id || null;
+
+  select.replaceChildren();
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "No named session";
+  select.appendChild(none);
+
+  for (const session of sessions.slice().reverse()) {
+    const option = document.createElement("option");
+    option.value = session.id;
+    const goals = [];
+    if (session.targetSolves !== null && session.targetSolves !== undefined) {
+      goals.push(session.targetSolves + " solves");
+    }
+    if (session.targetAverageMs !== null && session.targetAverageMs !== undefined) {
+      goals.push("avg " + formatTime(session.targetAverageMs));
+    }
+    option.textContent = session.name + (goals.length ? " · " + goals.join(" / ") : "");
+    select.appendChild(option);
+  }
+
+  select.value = state.activeSessionId || "";
+  const busy = state.timerMode !== "idle";
+  select.disabled = busy;
+  $("practice-session-create").disabled = busy || allSessions.length >= 500;
+
+  status.classList.remove("complete");
+  if (!active) {
+    status.textContent = allSessions.length >= 500
+      ? "Session limit reached. Export a backup before creating more."
+      : "No session selected. New solves remain in your overall puzzle history.";
+    return;
+  }
+
+  const summary = buildSessionSummary(active, data.solves || []);
+  const details = [summary.solveCount + (active.targetSolves ? " / " + active.targetSolves : "") + " solves"];
+  details.push(summary.dnfCount + " DNF");
+  if (summary.bestMs !== null) details.push("best " + formatTime(summary.bestMs));
+  if (active.targetAverageMs !== null) {
+    details.push("avg " + (summary.averageMs === null ? "—" : formatTime(summary.averageMs)) +
+      " / " + formatTime(active.targetAverageMs));
+  }
+  if (!summary.hasGoal) {
+    details.push("no target set");
+  } else if (summary.complete) {
+    details.push("goal reached");
+    status.classList.add("complete");
+  } else if (summary.remainingSolves !== null && summary.remainingSolves > 0) {
+    details.push(summary.remainingSolves + " more solves needed");
+  } else if (summary.targetAverageMet === false) {
+    details.push("average target not met");
+  }
+  status.textContent = active.name + " · " + details.join(" · ");
+}
+
+function createPracticeSession() {
+  if (state.timerMode !== "idle") {
+    toast("Finish the current timer attempt before creating or changing a session.");
+    return;
+  }
+
+  const nameInput = $("practice-session-name");
+  const name = nameInput.value.trim().replace(/\\s+/g, " ");
+  if (!name || name.length > 48) {
+    toast("Enter a session name of up to 48 characters.");
+    nameInput.focus();
+    return;
+  }
+
+  const countValue = $("practice-session-target-solves").value.trim();
+  const averageValue = $("practice-session-target-average").value.trim();
+  const targetSolves = countValue ? Number(countValue) : null;
+  const targetAverageSeconds = averageValue ? Number(averageValue) : null;
+
+  if (targetSolves !== null &&
+      (!Number.isInteger(targetSolves) || targetSolves < 1 || targetSolves > 500)) {
+    toast("Solve goal must be a whole number from 1 to 500.");
+    $("practice-session-target-solves").focus();
+    return;
+  }
+  if (targetAverageSeconds !== null &&
+      (!Number.isFinite(targetAverageSeconds) || targetAverageSeconds < 1 || targetAverageSeconds > 86_400)) {
+    toast("Average goal must be between 1 and 86,400 seconds.");
+    $("practice-session-target-average").focus();
+    return;
+  }
+
+  const data = saved();
+  const sessions = Array.isArray(data.sessions) ? data.sessions.slice() : [];
+  if (sessions.length >= 500) {
+    toast("The 500-session limit has been reached. Export a backup before creating more.");
+    return;
+  }
+
+  const id = globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID()
+    : "session-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+  const session = {
+    id,
+    name,
+    puzzle: state.selected,
+    createdAt: new Date().toISOString(),
+    targetSolves,
+    targetAverageMs: targetAverageSeconds === null ? null : Math.round(targetAverageSeconds * 1000),
+  };
+  sessions.push(session);
+  state.activeSessionId = id;
+  saveProgress({ sessions, activeSessionId: id });
+  nameInput.value = "";
+  $("practice-session-target-solves").value = "";
+  $("practice-session-target-average").value = "";
+  toast("Practice session created.");
 }
 
 function renderTimerStats() {
@@ -1274,6 +1403,7 @@ function renderTimerStats() {
   $("ao12-time").textContent = ao12.status === "ok" ? formatTime(ao12.milliseconds) : (ao12.status === "dnf" ? "DNF" : "—");
   renderRecentSolves(solves);
   renderSolveTrend(solves);
+  renderPracticeSessions();
 }
 
 function renderRecentSolves(solves) {
@@ -3116,6 +3246,8 @@ function timerAction() {
 
 function startAttempt() {
   stopAnimation();
+  state.attemptSessionId = state.activeSessionId;
+  renderPracticeSessions();
   state.elapsed = 0;
   state.inspectionPenaltyMs = 0;
   state.inspectionDuration = 0;
@@ -3189,13 +3321,16 @@ function recordDNF(inspectionMs) {
     inspectionMs: Math.round(inspectionMs),
     date: new Date().toISOString(),
     puzzle: state.selected,
+    ...(state.attemptSessionId ? { sessionId: state.attemptSessionId } : {}),
   };
   appendSolve(record);
+  state.attemptSessionId = null;
   state.timerMode = "idle";
   state.elapsed = 0;
   $("timer-display").textContent = "DNF";
   setTimerStatus("DNF · INSPECTION REACHED 17 SECONDS", "danger");
   updateTimerButton();
+  renderPracticeSessions();
 }
 
 function stopSolve() {
@@ -3210,12 +3345,15 @@ function stopSolve() {
     inspectionMs: state.inspectionDuration,
     date: new Date().toISOString(),
     puzzle: state.selected,
+    ...(state.attemptSessionId ? { sessionId: state.attemptSessionId } : {}),
   };
   appendSolve(record);
+  state.attemptSessionId = null;
   state.timerMode = "idle";
   $("timer-display").textContent = formatSolveResult(record);
   setTimerStatus(record.penaltyMs ? "STOPPED · +2 PENALTY INCLUDED" : "STOPPED", record.penaltyMs ? "warning" : null);
   updateTimerButton();
+  renderPracticeSessions();
 }
 
 function appendSolve(record) {
@@ -3228,6 +3366,7 @@ function appendSolve(record) {
 function resetTimer() {
   stopAnimation();
   state.timerMode = "idle";
+  state.attemptSessionId = null;
   state.timerStart = 0;
   state.inspectionStart = 0;
   state.elapsed = 0;
@@ -3236,6 +3375,7 @@ function resetTimer() {
   $("timer-display").textContent = "0.00";
   setTimerStatus("READY", null);
   updateTimerButton();
+  renderPracticeSessions();
 }
 
 function changeTheme() {
@@ -3384,6 +3524,15 @@ function init() {
   });
   $("timer-start").addEventListener("click", timerAction);
   $("timer-reset").addEventListener("click", resetTimer);
+  $("practice-session-select").addEventListener("change", (event) => {
+    if (state.timerMode !== "idle") return;
+    state.activeSessionId = event.target.value || null;
+    saveProgress({ activeSessionId: state.activeSessionId });
+  });
+  $("practice-session-create").addEventListener("click", createPracticeSession);
+  $("practice-session-name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") createPracticeSession();
+  });
   $("inspection-toggle").addEventListener("change", () => updateTimerButton());
   $("lesson-practice").addEventListener("click", openLessonPuzzle);
   $("lesson-step-back").addEventListener("click", () => moveLessonStep(-1));
