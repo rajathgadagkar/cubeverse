@@ -2047,6 +2047,78 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   throw new Error("The " + timeoutMs + " ms renderer readiness check failed. " + details);
 }
 
+function loopoverSVGForPlayer(player) {
+  const scene = player?.shadow?.querySelector("twisty-2d-scene-wrapper");
+  const puzzle = scene?.shadow?.querySelector("twisty-2d-puzzle");
+  const svg = puzzle?.contentWrapper?.querySelector("svg.svg-wrapper, .svg-wrapper svg") ||
+    puzzle?.contentWrapper?.querySelector("svg");
+  return { scene, puzzle, svg };
+}
+
+async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
+  const deadline = performance.now() + timeoutMs;
+  let lastState = null;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const playerRect = player.getBoundingClientRect();
+    const { scene, puzzle, svg } = loopoverSVGForPlayer(player);
+    const svgRect = svg?.getBoundingClientRect?.();
+    const pieces = svg?.querySelectorAll('use[id^="SQUARES-l"]').length || 0;
+    const defs = svg?.querySelectorAll("defs").length || 0;
+    const renderedPieces = svg
+      ? Array.from(svg.querySelectorAll('use[id^="SQUARES-l"]')).filter((node) =>
+          Boolean(node.getAttribute("style")?.includes("url(#grad-"))
+        ).length
+      : 0;
+    lastState = {
+      player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      scene: Boolean(scene),
+      puzzle: Boolean(puzzle),
+      svg: svg ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
+      pieces,
+      renderedPieces,
+      defs,
+    };
+    if (playerRect.width >= 200 && playerRect.height >= 180 &&
+        svgRect?.width >= 200 && svgRect?.height >= 200 &&
+        pieces === 25 && renderedPieces === 25 && defs >= 1) {
+      return { kind: "svg", visiblePixels: 25, colourBuckets: 25, board: lastState };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  throw new Error("The " + timeoutMs + " ms Loopover SVG readiness check failed: " +
+    JSON.stringify(lastState));
+}
+
+async function waitForTwisty2DViewportLayout(player, revision, timeoutMs = 4_000) {
+  const deadline = performance.now() + timeoutMs;
+  let lastState = null;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const playerRect = player.getBoundingClientRect();
+    const wrapper = player.contentWrapper;
+    const panelHidden = Boolean(wrapper?.classList.contains("controls-none"));
+    const { scene, puzzle, svg } = loopoverSVGForPlayer(player);
+    const sceneRect = scene?.getBoundingClientRect?.();
+    const puzzleRect = puzzle?.getBoundingClientRect?.();
+    const svgRect = svg?.getBoundingClientRect?.();
+    const fullHeight = playerRect.height >= 180 && sceneRect?.height >= playerRect.height * 0.9 &&
+      puzzleRect?.height >= playerRect.height * 0.9 && svgRect?.height >= playerRect.height * 0.85;
+    const hasBoard = Boolean(svg && svg.querySelectorAll('use[id^="SQUARES-l"]').length === 25);
+    lastState = {
+      panelHidden,
+      player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      scene: sceneRect ? { width: Math.round(sceneRect.width), height: Math.round(sceneRect.height) } : null,
+      puzzle: puzzleRect ? { width: Math.round(puzzleRect.width), height: Math.round(puzzleRect.height) } : null,
+      svg: svgRect ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
+      hasBoard,
+    };
+    if (panelHidden && fullHeight && hasBoard) return lastState;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  throw new Error("Loopover SVG did not expand to the full-stage 2D viewport: " + JSON.stringify(lastState));
+}
+
 async function waitForTwistyViewportLayout(player, revision, timeoutMs = 4_000) {
   const deadline = performance.now() + timeoutMs;
   let lastState = null;
@@ -2392,7 +2464,7 @@ async function makePlayer(puzzle, revision) {
       const player = new module.TwistyPlayer({
         puzzle: puzzle.viewer,
         alg: "",
-        visualization: puzzle.visualization || "3D",
+        visualization: puzzle.visualization || (puzzle.id === "loopover" ? "2D" : "3D"),
         hintFacelets: "none",
         backView: "none",
         background: "none",
@@ -2404,7 +2476,10 @@ async function makePlayer(puzzle, revision) {
       prepareTwistyPlayerLayout(player);
       host.replaceChildren(player);
       state.player = player;
-      const renderResult = await waitForTwistyRender(player, revision);
+      const isTwoDimensional = puzzle.id === "loopover" || puzzle.visualization === "2D";
+      const renderResult = isTwoDimensional
+        ? await waitForTwisty2DRender(player, revision)
+        : await waitForTwistyRender(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
@@ -2414,14 +2489,16 @@ async function makePlayer(puzzle, revision) {
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
-      const fullViewport = await waitForTwistyViewportLayout(player, revision);
+      const fullViewport = isTwoDimensional
+        ? await waitForTwisty2DViewportLayout(player, revision)
+        : await waitForTwistyViewportLayout(player, revision);
       if (revision !== state.playerRevision) {
         player.remove();
         return;
       }
       if (!fullViewport) throw new Error("The cubing.js player did not expand to the full-stage viewport.");
       host.dataset.rendererViewport = JSON.stringify(fullViewport);
-      attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
+      if (!isTwoDimensional) attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
       host.dataset.rendererReady = "true";
       host.setAttribute("aria-busy", "false");
       host.dataset.renderer = "cubing.js";
@@ -2430,8 +2507,8 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       host.dataset.puzzleId = puzzle.viewer;
       host.dataset.viewerControlPanel = "none";
-      host.dataset.mouseTurnMode = "cubing.js-press-bridge";
-      $("engine-tag").textContent = puzzle.visualization === "2D" ? "● 2D MODEL READY" : "● 3D MODEL READY";
+      host.dataset.mouseTurnMode = isTwoDimensional ? "cubing.js-2d-controls" : "cubing.js-press-bridge";
+      $("engine-tag").textContent = isTwoDimensional ? "● 2D PUZZLE READY" : "● 3D MODEL READY";
       $("engine-tag").classList.add("live");
       renderMovePad(puzzle);
       updatePuzzleControls(true);
