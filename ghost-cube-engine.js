@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
 import { parseCubeMove } from "./cube-notation.js";
 import { buildGhostCubeGeometry, getGhostCubeInitialOffsets } from "./ghost-cube-geometry.js";
 
@@ -655,9 +655,12 @@ export class GhostCubeRenderer {
       if (this.dragState.mode === "turn" && this.dragState.pick) {
         this.updatePointerPreview(this.dragState, event.clientX, event.clientY);
       } else if (this.dragState.mode === "orbit") {
-        this.orbitInertia?.sample(dx, dy, elapsedMs);
-        this.theta -= dx * 0.008;
-        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
@@ -709,6 +712,32 @@ export class GhostCubeRenderer {
       this.distance = Math.max(4.7, Math.min(14, this.distance * Math.exp(event.deltaY * 0.001)));
       this.updateCamera();
     };
+    this.touchCameraController = createTouchCameraController(canvas, {
+      diagnosticsElement: this.host,
+      getDistance: () => this.distance,
+      setDistance: (distance) => {
+        this.distance = distance;
+        this.updateCamera();
+      },
+      getDistanceLimits: () => ({ min: 4.7, max: 14 }),
+      getSensitivity: () => this.host.dataset.cameraSensitivity,
+      inertia: this.orbitInertia,
+      cancelActiveGesture: () => {
+        const drag = this.dragState;
+        this.dragState = null;
+        if (drag) this.restorePointerPreview(drag);
+      },
+      onOrbit: (dx, dy, sensitivity) => {
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
+        this.host.dataset.mouseOrbitMoves = String(
+          Number(this.host.dataset.mouseOrbitMoves || 0) + 1,
+        );
+        this.updateCamera();
+      },
+    });
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
@@ -749,6 +778,7 @@ export class GhostCubeRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.touchCameraController?.dispose();
     this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
