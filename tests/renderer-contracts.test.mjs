@@ -293,8 +293,12 @@ test("cubing.js viewers use one full-stage viewport instead of a competing back-
   assert.doesNotMatch(app, /backView: "top-right"/);
   assert.doesNotMatch(baby, /backView: "top-right"/);
   assert.match(smoke, /experimentalModel\.backView\.get\(\)/);
-  assert.match(smoke, /model\.backView !== "none" \|\| model\.canvases !== 1/);
-  assert.match(smoke, /babyFto\.backView !== "none" \|\| babyFto\.canvasCount !== 1/);
+  assert.match(smoke, /experimentalModel\.controlPanel\.get\(\)/);
+  assert.match(smoke, /experimentalModel\.viewerLink\.get\(\)/);
+  assert.match(smoke, /model\.backView !== "none" \|\| model\.controlPanel !== "none"/);
+  assert.match(smoke, /babyFto\.backView !== "none" \|\| babyFto\.controlPanel !== "none"/);
+  assert.match(smoke, /model\.canvases !== 1/);
+  assert.match(smoke, /babyFto\.canvasCount !== 1/);
 });
 
 test("puzzle-specific move pads bind controls only inside the active panel", async () => {
