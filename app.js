@@ -1860,6 +1860,63 @@ async function waitForTwistyRender(player, revision, timeoutMs = 25_000) {
   throw new Error("The " + timeoutMs + " ms renderer readiness check failed. " + details);
 }
 
+async function waitForTwistyViewportLayout(player, revision, timeoutMs = 4_000) {
+  const deadline = performance.now() + timeoutMs;
+  let lastState = null;
+  while (performance.now() < deadline) {
+    if (revision !== state.playerRevision || !player.isConnected) return null;
+    const playerRect = player.getBoundingClientRect();
+    const wrapper = player.contentWrapper;
+    const panelHidden = Boolean(wrapper?.classList.contains("controls-none"));
+    let vantages = [];
+    let vantageBounds = [];
+    let canvasBounds = [];
+    try {
+      vantages = typeof player.experimentalCurrentVantages === "function"
+        ? Array.from(await player.experimentalCurrentVantages())
+        : [];
+      vantageBounds = vantages.map((vantage) => {
+        const rect = vantage.getBoundingClientRect();
+        return { width: Math.round(rect.width), height: Math.round(rect.height) };
+      });
+      const canvases = typeof player.experimentalCurrentCanvases === "function"
+        ? await player.experimentalCurrentCanvases()
+        : [];
+      canvasBounds = Array.from(canvases).map((canvas) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          backingWidth: canvas.width,
+          backingHeight: canvas.height,
+        };
+      }).filter((rect) => rect.width > 100 && rect.height > 100);
+    } catch {
+      // The player may be between visualization teardown and setup.
+    }
+    const fullViewport = playerRect.width >= 200 && playerRect.height >= 180 &&
+      vantageBounds.length === 1 &&
+      vantageBounds[0].width >= playerRect.width * 0.9 &&
+      vantageBounds[0].height >= playerRect.height * 0.9 &&
+      (!canvasBounds.length || (
+        canvasBounds.length === 1 &&
+        canvasBounds[0].width >= playerRect.width * 0.9 &&
+        canvasBounds[0].height >= playerRect.height * 0.9
+      ));
+    lastState = {
+      panelHidden,
+      modelControlPanel: await player.experimentalModel?.controlPanel?.get?.().catch?.(() => "unavailable"),
+      player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
+      vantageBounds,
+      canvasBounds,
+    };
+    if (panelHidden && fullViewport) return lastState;
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  throw new Error("cubing.js control-panel removal did not expand its 3D canvas to the full stage: " +
+    JSON.stringify(lastState));
+}
+
 async function makePlayer(puzzle, revision) {
   const host = $("viewer-host");
   host.setAttribute("aria-busy", "true");
