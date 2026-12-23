@@ -763,6 +763,7 @@ export class Square1Renderer {
         this.updatePointerPreview(this.dragState, event.clientX, event.clientY);
       } else if (this.dragState.mode === "orbit") {
         const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.host.dataset.mouseOrbitSensitivity = sensitivity.toFixed(2);
         this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
         this.theta -= dx * 0.008 * sensitivity;
         this.phi = Math.max(0.16, Math.min(
