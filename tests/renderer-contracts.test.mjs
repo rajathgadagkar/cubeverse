@@ -339,3 +339,16 @@ test("NxN renderers publish deterministic turn-queue idle state for visual verif
   assert.match(smoke, /dataset\.rendererMotion === "busy"/);
   assert.match(smoke, /dataset\.rendererQueuedTurns === "0"/);
 });
+
+
+test("Square-1 face stickers are inset from each piece body to expose wedge boundaries", async () => {
+  const source = await read("square1-engine.js");
+  const smoke = await read("tests/viewer-smoke.mjs");
+  assert.match(source, /const STICKER_INSET = 0\.965/);
+  assert.match(source, /const stickerCentre = \[\.\.\.outer, \.\.\.inner\]\.reduce/);
+  assert.match(source, /const stickerOuter = outer\.map\(insetPoint\)/);
+  assert.match(source, /const stickerInner = inner\.map\(insetPoint\)/);
+  assert.match(source, /group\.userData\.stickerInset = STICKER_INSET/);
+  assert.match(source, /dataset\.square1StickerInset = String\(STICKER_INSET\)/);
+  assert.match(smoke, /square1\.stickerInset/);
+});
