@@ -2031,6 +2031,73 @@ try {
   }
   console.log("Phase 4 solve trend, JSON backup, safe merge import and CSV export tests passed.");
 
+  // Named solve sessions: create, link solves, pause/resume and auto-complete.
+  await page.locator("#session-name").fill("Smoke-test session");
+  await page.locator("#session-target-solves").selectOption("5");
+  await page.locator("#session-target-average").fill("10");
+  await page.locator("#session-create").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#session-current")?.textContent?.includes("0 / 5 solves")
+  );
+  const sessionCreated = await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    const session = (data.sessions || []).find((entry) => entry.name === "Smoke-test session");
+    return { session, activeSessionId: data.activeSessionId };
+  });
+  if (!sessionCreated.session || sessionCreated.session.status !== "active" ||
+      sessionCreated.session.targetSolves !== 5 ||
+      sessionCreated.session.targetAverageMs !== 10_000 ||
+      sessionCreated.activeSessionId !== sessionCreated.session.id) {
+    throw new Error("Named solve session was not created with its selected targets: " + JSON.stringify(sessionCreated));
+  }
+
+  const recordQuickSolve = async () => {
+    await page.locator("#timer-start").click();
+    await page.waitForTimeout(80);
+    await page.locator("#timer-start").click();
+  };
+  await recordQuickSolve();
+  await page.waitForFunction(() =>
+    document.querySelector("#session-current")?.textContent?.includes("1 / 5 solves")
+  );
+  let linkedSessionSolveCount = await page.evaluate((sessionId) => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return data.solves.filter((solve) => solve.sessionId === sessionId).length;
+  }, sessionCreated.session.id);
+  if (linkedSessionSolveCount !== 1) {
+    throw new Error("The first timed solve was not linked to its active practice session.");
+  }
+
+  await page.locator("#session-pause").click();
+  await page.waitForFunction(() => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return data.activeSessionId === null &&
+      data.sessions.some((session) => session.name === "Smoke-test session" && session.status === "paused");
+  });
+  await page.locator('#session-history [data-resume-session]').click();
+  await page.waitForFunction(() =>
+    document.querySelector("#session-current")?.textContent?.includes("1 / 5 solves")
+  );
+
+  for (let attempt = 0; attempt < 4; attempt += 1) await recordQuickSolve();
+  await page.waitForFunction(() => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    const session = data.sessions.find((entry) => entry.name === "Smoke-test session");
+    return session?.status === "completed" && data.activeSessionId === null;
+  }, null, { timeout: 10_000 });
+  const completedSession = await page.evaluate((sessionId) => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    const session = data.sessions.find((entry) => entry.id === sessionId);
+    const solves = data.solves.filter((solve) => solve.sessionId === sessionId);
+    return { session, solves: solves.length, allLinked: solves.every((solve) => solve.puzzle === session.puzzle) };
+  }, sessionCreated.session.id);
+  if (completedSession.solves !== 5 || completedSession.session.status !== "completed" ||
+      !completedSession.session.completedAt || !completedSession.allLinked ||
+      !await page.locator("#session-history").textContent().then((value) => value.includes("5/5 solves"))) {
+    throw new Error("Solve session did not finish or preserve linked attempts: " + JSON.stringify(completedSession));
+  }
+  console.log("Named solve sessions, solve targets, pause/resume and automatic completion passed.");
+
   // Renderer lifecycle regression: quick family changes must not leave stale
   // canvases or multiple puzzle hosts behind.
   const rendererSwitches = [
