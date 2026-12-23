@@ -30,7 +30,7 @@ export class BabyFTORenderer {
       alg: "",
       visualization: "3D",
       hintFacelets: "none",
-      backView: "top-right",
+      backView: "none",
       background: "none",
       controlPanel: "bottom-row",
       experimentalDragInput: "none",
