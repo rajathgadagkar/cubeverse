@@ -22,6 +22,15 @@
 @media(max-width:760px){.shell{padding:0 14px 45px}.topbar{height:64px}.nav{display:none}.brand{font-size:18px}.pill{display:none}.hero{padding:28px 0 18px}.hero p{font-size:12px}.workspace{display:flex;flex-direction:column}.catalog{position:static;width:100%;order:2}.stage{width:100%;order:1;padding:13px}.right-col{width:100%;order:3;grid-template-columns:1fr 1fr}.viewer{height:340px;min-height:300px}.below-grid{order:4;width:100%}.library-grid{grid-template-columns:repeat(2,1fr)}.catalog-list{max-height:260px}.move-grid{grid-template-columns:repeat(6,1fr)}.stage-title{font-size:20px}.footer{flex-direction:column;align-items:flex-start}.viewer-help{font-size:8px}.hero h1{font-size:36px}}
 @media(max-width:430px){.academy-toolbar{align-items:flex-start;flex-direction:column}.academy-select{max-width:none;width:100%}.right-col{grid-template-columns:1fr}.control-row{align-items:stretch}.control-row .button-group{width:100%}.control-row .btn{flex:1}.viewer{height:300px}.stage{padding:10px}.move-key{padding:9px 2px}.stage-top{align-items:center}}
 
+.practice-session{margin-top:13px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)}
+.practice-session>.tiny{margin-bottom:8px}
+.practice-session-field{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:9px;font-weight:700}
+.practice-session-field select,.practice-session-field input{width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);padding:8px;font:10px "DM Sans",sans-serif}
+.practice-session-goals{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px;margin-bottom:8px}
+.practice-session-goals .practice-session-field:first-child{grid-column:1/-1}
+.practice-session-status{margin:8px 0 0;color:var(--muted);font-size:9px;line-height:1.5}
+.practice-session-status.complete{color:var(--mint)}
+@media(max-width:430px){.practice-session-goals{grid-template-columns:1fr}.practice-session-goals .practice-session-field:first-child{grid-column:auto}}
 .recent-solves{display:grid;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:9px;font-size:10px;color:var(--muted)}
 .recent-solve{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .recent-solve strong{font:11px "DM Mono";color:var(--text)}
@@ -314,6 +323,27 @@
       <div class="timer-display mono" id="timer-display">0.00</div><div class="timer-status" id="timer-status" aria-live="polite">READY</div>
       <div class="timer-actions"><button class="btn primary" id="timer-start">Start</button><button class="btn" id="timer-reset">Reset</button></div>
       <label class="toggle-row"><span>15-second inspection</span><input id="inspection-toggle" class="toggle" type="checkbox"></label>
+      <div class="practice-session">
+        <div class="tiny">Practice session</div>
+        <label class="practice-session-field" for="practice-session-select">Active session
+          <select id="practice-session-select" aria-label="Active practice session">
+            <option value="">No named session</option>
+          </select>
+        </label>
+        <div class="practice-session-goals">
+          <label class="practice-session-field" for="practice-session-name">New session name
+            <input id="practice-session-name" type="text" maxlength="48" autocomplete="off" placeholder="e.g. Sub-20 drill">
+          </label>
+          <label class="practice-session-field" for="practice-session-target-solves">Solve goal
+            <input id="practice-session-target-solves" type="number" min="1" max="500" step="1" inputmode="numeric" placeholder="12">
+          </label>
+          <label class="practice-session-field" for="practice-session-target-average">Average goal (seconds)
+            <input id="practice-session-target-average" type="number" min="1" max="86400" step="0.1" inputmode="decimal" placeholder="20">
+          </label>
+        </div>
+        <button class="btn small" id="practice-session-create" type="button">Create session</button>
+        <p class="practice-session-status" id="practice-session-status" aria-live="polite">Choose a session to group your next solves, or create a new one with optional goals.</p>
+      </div>
       <div class="best-time"><span>Personal best</span><strong id="best-time">—</strong></div>
       <div class="best-time" style="border:0;margin-top:7px;padding-top:0"><span>Last solve</span><strong id="last-time">—</strong></div>
       <div class="best-time"><span>Average of 5</span><strong id="ao5-time">—</strong></div>
