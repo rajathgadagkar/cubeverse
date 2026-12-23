@@ -1315,9 +1315,12 @@ function renderSolveSessions() {
     bar.appendChild(fill);
     const details = document.createElement("p");
     details.className = "session-stats";
+    const averageTargetStatus = active.targetAverageMs === null || stats.averageMs === null
+      ? ""
+      : stats.averageMs <= active.targetAverageMs ? " · target met" : " · target to beat";
     details.textContent = "Mean " + (stats.averageMs === null ? "—" : formatTime(stats.averageMs)) +
       (active.targetAverageMs === null ? "" : " · target " + formatTime(active.targetAverageMs)) +
-      " · " + stats.dnfCount + " DNF";
+      averageTargetStatus + " · " + stats.dnfCount + " DNF";
     const pause = document.createElement("button");
     pause.type = "button";
     pause.className = "btn small quiet";
