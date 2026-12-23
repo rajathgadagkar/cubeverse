@@ -17,7 +17,7 @@ import {
   stepAlgorithmTimeline,
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
-import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
+import { buildSolveTrend, createProgressBackup, mergeProgress, normalizeProgress, parseProgressBackup } from "./practice-analytics.js";
 import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
@@ -211,14 +211,14 @@ function toast(message) {
 function saved() {
   try {
     const value = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return normalizeProgress(value && typeof value === "object" && !Array.isArray(value) ? value : {});
   } catch {
-    return {};
+    return normalizeProgress({});
   }
 }
 
 function saveProgress(patch) {
-  const data = Object.assign(saved(), patch);
+  const data = normalizeProgress(Object.assign(saved(), patch));
   try {
     localStorage.setItem("cubeverse-progress", JSON.stringify(data));
   } catch {
@@ -1259,8 +1259,7 @@ async function importProgressBackup(file) {
 }
 
 function renderTimerStats() {
-  const solves = (Array.isArray(saved().solves) ? saved().solves : [])
-    .filter((solve) => solve && solve.puzzle === state.selected);
+  const solves = saved().solves.filter((solve) => solve && solve.puzzle === state.selected);
   const valid = solves
     .map((solve) => ({ solve, milliseconds: solve.dnf ? null : (Number(solve.ms) + (Number(solve.penaltyMs) || 0)) }))
     .filter((entry) => Number.isFinite(entry.milliseconds) && entry.milliseconds >= 0);
@@ -1274,6 +1273,166 @@ function renderTimerStats() {
   $("ao12-time").textContent = ao12.status === "ok" ? formatTime(ao12.milliseconds) : (ao12.status === "dnf" ? "DNF" : "—");
   renderRecentSolves(solves);
   renderSolveTrend(solves);
+  renderSolveSessions();
+}
+
+function sessionAverage(solves) {
+  const timed = solves.filter((solve) => !solve.dnf && Number.isFinite(solve.ms))
+    .map((solve) => solve.ms + (Number(solve.penaltyMs) || 0));
+  return {
+    timedCount: timed.length,
+    dnfCount: solves.filter((solve) => solve.dnf).length,
+    averageMs: timed.length ? Math.round(timed.reduce((sum, value) => sum + value, 0) / timed.length) : null,
+  };
+}
+
+function renderSolveSessions() {
+  const data = saved();
+  const host = $("session-current");
+  const history = $("session-history");
+  if (!host || !history) return;
+  host.replaceChildren();
+  history.replaceChildren();
+
+  const active = data.sessions.find((session) =>
+    session.id === data.activeSessionId && session.status === "active" && session.puzzle === state.selected
+  );
+  if (active) {
+    const solves = data.solves.filter((solve) => solve.sessionId === active.id);
+    const stats = sessionAverage(solves);
+    const progress = Math.min(100, Math.round(solves.length / active.targetSolves * 100));
+    const heading = document.createElement("strong");
+    heading.className = "session-current-name";
+    heading.textContent = active.name;
+    const count = document.createElement("span");
+    count.className = "session-count";
+    count.textContent = solves.length + " / " + active.targetSolves + " solves";
+    const bar = document.createElement("div");
+    bar.className = "session-progress-track";
+    const fill = document.createElement("span");
+    fill.style.width = progress + "%";
+    bar.appendChild(fill);
+    const details = document.createElement("p");
+    details.className = "session-stats";
+    details.textContent = "Mean " + (stats.averageMs === null ? "—" : formatTime(stats.averageMs)) +
+      (active.targetAverageMs === null ? "" : " · target " + formatTime(active.targetAverageMs)) +
+      " · " + stats.dnfCount + " DNF";
+    const pause = document.createElement("button");
+    pause.type = "button";
+    pause.className = "btn small quiet";
+    pause.id = "session-pause";
+    pause.textContent = "Pause session";
+    host.append(heading, count, bar, details, pause);
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "session-empty";
+    empty.textContent = data.activeSessionId
+      ? "Your active session belongs to another puzzle. Resume a session for this puzzle or create a new one."
+      : "No active session for this puzzle. Create one below to track a focused practice block.";
+    host.appendChild(empty);
+  }
+
+  const past = data.sessions.filter((session) =>
+    session.puzzle === state.selected && session.id !== active?.id
+  ).slice().reverse().slice(0, 6);
+  if (!past.length) {
+    const empty = document.createElement("p");
+    empty.className = "session-history-empty";
+    empty.textContent = "Previous sessions will appear here.";
+    history.appendChild(empty);
+    return;
+  }
+  for (const session of past) {
+    const solves = data.solves.filter((solve) => solve.sessionId === session.id);
+    const stats = sessionAverage(solves);
+    const row = document.createElement("div");
+    row.className = "session-history-row";
+    const copy = document.createElement("div");
+    copy.className = "session-history-copy";
+    const name = document.createElement("strong");
+    name.textContent = session.name;
+    const meta = document.createElement("small");
+    meta.textContent = solves.length + "/" + session.targetSolves + " solves · " +
+      (stats.averageMs === null ? "no timed average" : "mean " + formatTime(stats.averageMs)) +
+      (session.status === "completed" ? " · completed" : " · paused");
+    copy.append(name, meta);
+    row.appendChild(copy);
+    if (session.status === "paused") {
+      const resume = document.createElement("button");
+      resume.type = "button";
+      resume.className = "btn small quiet";
+      resume.dataset.resumeSession = session.id;
+      resume.textContent = "Resume";
+      row.appendChild(resume);
+    }
+    history.appendChild(row);
+  }
+}
+
+function createSolveSession() {
+  const name = $("session-name").value.trim();
+  const targetSolves = Number($("session-target-solves").value);
+  const averageText = $("session-target-average").value.trim();
+  const averageSeconds = averageText === "" ? null : Number(averageText);
+  if (!name) {
+    toast("Give this practice session a name.");
+    $("session-name").focus();
+    return;
+  }
+  if (!Number.isInteger(targetSolves) || targetSolves < 1 || targetSolves > 500) {
+    toast("Choose a valid solve-count target.");
+    return;
+  }
+  if (averageSeconds !== null &&
+      (!Number.isFinite(averageSeconds) || averageSeconds < 1 || averageSeconds > 3600)) {
+    toast("Average target must be between 1 and 3600 seconds.");
+    $("session-target-average").focus();
+    return;
+  }
+  const data = saved();
+  const sessions = data.sessions.map((session) =>
+    session.status === "active" ? { ...session, status: "paused" } : session
+  );
+  const id = "s-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const session = {
+    id,
+    name: name.slice(0, 64),
+    puzzle: state.selected,
+    targetSolves,
+    targetAverageMs: averageSeconds === null ? null : Math.round(averageSeconds * 1000),
+    createdAt: new Date().toISOString(),
+    status: "active",
+    completedAt: null,
+  };
+  sessions.push(session);
+  saveProgress({ sessions, activeSessionId: id });
+  $("session-name").value = "";
+  toast('Started "' + session.name + '".');
+}
+
+function pauseSolveSession() {
+  const data = saved();
+  const sessions = data.sessions.map((session) =>
+    session.id === data.activeSessionId && session.status === "active"
+      ? { ...session, status: "paused" }
+      : session
+  );
+  saveProgress({ sessions, activeSessionId: null });
+  toast("Practice session paused.");
+}
+
+function resumeSolveSession(id) {
+  const data = saved();
+  const selected = data.sessions.find((session) =>
+    session.id === id && session.puzzle === state.selected && session.status === "paused"
+  );
+  if (!selected) return;
+  const sessions = data.sessions.map((session) => {
+    if (session.status !== "active") return session;
+    return { ...session, status: "paused" };
+  }).map((session) => session.id === selected.id ? { ...session, status: "active" } : session);
+  saveProgress({ sessions, activeSessionId: selected.id });
+  toast('Resumed "' + selected.name + '".');
 }
 
 function renderRecentSolves(solves) {
@@ -3220,9 +3379,28 @@ function stopSolve() {
 
 function appendSolve(record) {
   const data = saved();
-  const solves = Array.isArray(data.solves) ? data.solves.slice() : [];
-  solves.push(record);
-  saveProgress({ solves });
+  const solves = data.solves.slice();
+  const sessions = data.sessions.slice();
+  let activeSessionId = data.activeSessionId;
+  const active = sessions.find((session) =>
+    session.id === activeSessionId && session.status === "active" && session.puzzle === record.puzzle
+  );
+  const linkedRecord = active ? { ...record, sessionId: active.id } : record;
+  solves.push(linkedRecord);
+
+  let completedSessionName = null;
+  if (active) {
+    const attempts = solves.filter((solve) => solve.sessionId === active.id).length;
+    if (attempts >= active.targetSolves) {
+      const completedAt = new Date().toISOString();
+      const index = sessions.findIndex((session) => session.id === active.id);
+      sessions[index] = { ...active, status: "completed", completedAt };
+      activeSessionId = null;
+      completedSessionName = active.name;
+    }
+  }
+  saveProgress({ solves, sessions, activeSessionId });
+  if (completedSessionName) toast('Session "' + completedSessionName + '" reached its solve target.');
 }
 
 function resetTimer() {
