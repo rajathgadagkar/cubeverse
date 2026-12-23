@@ -2074,9 +2074,12 @@ function attachLoopoverSVGControls(player, host, revision) {
     if (row < 0 || row >= 5 || column < 0 || column >= 5) return null;
     return row * 5 + column;
   };
+  host.dataset.loopoverRevisionAtAttach = String(revision);
+  host.dataset.loopoverRevisionAtReady = String(state.playerRevision);
   const onPointerDown = (event) => {
-    if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
     host.dataset.loopoverPointerEventSeen = "true";
+    if (revision !== state.playerRevision) host.dataset.loopoverPointerRevisionMismatch = "true";
+    if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
     const tileIndex = tileAt(event.clientX, event.clientY);
     if (tileIndex === null) {
       host.dataset.loopoverPointerOutsideBoard = "true";
