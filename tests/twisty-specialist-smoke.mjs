@@ -60,7 +60,7 @@ try {
         rendererOutputKind: host?.dataset.rendererOutputKind,
         mouseTurnMode: host?.dataset.mouseTurnMode,
         childTag: host?.firstElementChild?.tagName,
-        svgPieces: svg ? Array.from(svg.querySelectorAll("[id]")).filter((node) => /-l\\d+-o\\d+$/.test(node.id)).length : 0,
+        svgPieces: svg ? Array.from(svg.querySelectorAll("[id]")).filter((node) => /-l\d+-o\d+$/.test(node.id)).length : 0,
         svgWidth: Math.round(svg?.getBoundingClientRect()?.width || 0),
         svgHeight: Math.round(svg?.getBoundingClientRect()?.height || 0),
         viewport: host?.dataset.rendererViewport,
