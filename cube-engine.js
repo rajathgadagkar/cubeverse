@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
 import {
   parseCubeMove,
   parseCubeAlgorithm,
@@ -654,9 +654,12 @@ export class CubeRenderer {
       if (this.dragState.mode === "turn" && this.dragState.pick) {
         this.updatePointerTurnPreview(this.dragState, event.clientX, event.clientY);
       } else if (this.dragState.mode === "orbit") {
-        this.orbitInertia?.sample(dx, dy, elapsedMs);
-        this.theta -= dx * 0.008;
-        this.phi = Math.max(0.16, Math.min(Math.PI - 0.16, this.phi + dy * 0.008));
+        const sensitivity = normalizeCameraSensitivity(this.host.dataset.cameraSensitivity);
+        this.orbitInertia?.sample(dx, dy, elapsedMs, sensitivity);
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
         this.host.dataset.mouseOrbitMoves = String(Number(this.host.dataset.mouseOrbitMoves || 0) + 1);
         this.updateCamera();
       }
@@ -714,6 +717,36 @@ export class CubeRenderer {
       this.updateCamera();
     };
     this.handleContextMenu = (event) => event.preventDefault();
+    this.touchCameraController = createTouchCameraController(canvas, {
+      diagnosticsElement: this.host,
+      getDistance: () => this.distance,
+      setDistance: (distance) => {
+        this.distance = distance;
+        this.updateCamera();
+      },
+      getDistanceLimits: () => ({
+        min: this.maxDimension * 1.35,
+        max: this.maxDimension * 6,
+      }),
+      getSensitivity: () => this.host.dataset.cameraSensitivity,
+      inertia: this.orbitInertia,
+      cancelActiveGesture: () => {
+        const drag = this.dragState;
+        this.dragState = null;
+        this.pointerTurn = null;
+        if (drag) this.updateInstances();
+      },
+      onOrbit: (dx, dy, sensitivity) => {
+        this.theta -= dx * 0.008 * sensitivity;
+        this.phi = Math.max(0.16, Math.min(
+          Math.PI - 0.16, this.phi + dy * 0.008 * sensitivity,
+        ));
+        this.host.dataset.mouseOrbitMoves = String(
+          Number(this.host.dataset.mouseOrbitMoves || 0) + 1,
+        );
+        this.updateCamera();
+      },
+    });
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
@@ -752,6 +785,7 @@ export class CubeRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.touchCameraController?.dispose();
     this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
