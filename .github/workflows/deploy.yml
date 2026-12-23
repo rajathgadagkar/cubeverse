@@ -48,6 +48,7 @@ jobs:
           node --check baby-fto-state.js
           node --check baby-fto-engine.js
           node --check tests/viewer-smoke.mjs
+          node --check tests/session-smoke.mjs
           node --check tests/renderer-contracts.test.mjs
           node --test tests/session.test.mjs tests/cube-notation.test.mjs tests/shape-mod-geometry.test.mjs tests/ghost-cube-geometry.test.mjs tests/square1-state.test.mjs tests/clock-state.test.mjs tests/redi-state.test.mjs tests/baby-fto-state.test.mjs tests/algorithm-trainer.test.mjs tests/algorithm-analysis.test.mjs tests/practice-analytics.test.mjs tests/viewer-input.test.mjs tests/renderer-load-guard.test.mjs tests/renderer-contracts.test.mjs
       - name: Configure GitHub Pages
@@ -93,6 +94,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8000/ > /dev/null; then break; fi
             sleep 1
           done
+          node tests/session-smoke.mjs
           node tests/viewer-smoke.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
