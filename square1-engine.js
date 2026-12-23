@@ -45,6 +45,21 @@ function pushQuad(target, a, b, c, d) {
   pushTriangle(target, a, c, d);
 }
 
+function insetSurfacePositions(positions, inset) {
+  if (!positions.length || positions.length % 3 !== 0) return positions;
+  const centre = [0, 0, 0];
+  const count = positions.length / 3;
+  for (let index = 0; index < positions.length; index += 3) {
+    centre[0] += positions[index] / count;
+    centre[1] += positions[index + 1] / count;
+    centre[2] += positions[index + 2] / count;
+  }
+  return positions.map((value, index) => {
+    const axis = index % 3;
+    return centre[axis] + (value - centre[axis]) * inset;
+  });
+}
+
 function anglePoint(angleDegrees, radius) {
   const angle = angleDegrees * DEG;
   const sine = Math.sin(angle);
@@ -199,7 +214,7 @@ function makePieceGeometry(startUnit, size, initialLayer) {
   for (const [side, positions] of sideStickers) {
     if (!positions.length) continue;
     group.add(new THREE.Mesh(
-      buildBufferGeometry(positions),
+      buildBufferGeometry(insetSurfacePositions(positions, STICKER_INSET)),
       new THREE.MeshStandardMaterial({
         color: FACE_COLORS[side],
         roughness: 0.45,
