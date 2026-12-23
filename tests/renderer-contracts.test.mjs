@@ -313,3 +313,17 @@ test("puzzle-specific move pads bind controls only inside the active panel", asy
   assert.doesNotMatch(movePad, /document\.querySelectorAll\("\[data-move\]"\)/);
   assert.match(movePad, /\$\("move-grid"\)\.querySelectorAll\("\[data-move\]"\)/);
 });
+
+test("cubing.js models are not marked ready until the hidden control row releases the full viewport", async () => {
+  const app = await read("app.js");
+  assert.match(app, /async function waitForTwistyViewportLayout\(player, revision/);
+  assert.match(app, /wrapper\?\.classList\.contains\("controls-none"\)/);
+  assert.match(app, /vantageBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
+  assert.match(app, /canvasBounds\[0\]\.height >= playerRect\.height \* 0\.9/);
+  const babyReady = app.indexOf("const babyViewport = await waitForTwistyViewportLayout");
+  const babyMarked = app.indexOf('host.dataset.rendererReady = "true"', babyReady);
+  const standardReady = app.indexOf("const fullViewport = await waitForTwistyViewportLayout");
+  const standardMarked = app.indexOf('host.dataset.rendererReady = "true"', standardReady);
+  assert.ok(babyReady >= 0 && babyMarked > babyReady);
+  assert.ok(standardReady >= 0 && standardMarked > standardReady);
+});
