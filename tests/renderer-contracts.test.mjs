@@ -352,3 +352,17 @@ test("Square-1 face stickers are inset from each piece body to expose wedge boun
   assert.match(source, /dataset\.square1StickerInset = String\(STICKER_INSET\)/);
   assert.match(smoke, /square1\.stickerInset/);
 });
+
+
+test("Square-1 move-pad legality is computed from the active and queued state", async () => {
+  const source = await read("square1-engine.js");
+  const start = source.indexOf("getAvailableMoves() {");
+  const end = source.indexOf("\n  targetTransforms(", start);
+  assert.ok(start >= 0 && end > start);
+  const method = source.slice(start, end);
+  assert.match(method, /const pending = this\.getPendingState\(\)/);
+  assert.match(method, /applySquare1Move\(pending, tokenTop\)/);
+  assert.match(method, /applySquare1Move\(pending, tokenBottom\)/);
+  assert.match(method, /getSquare1ShapeStatus\(pending\)\.slashLegal/);
+  assert.doesNotMatch(method, /applySquare1Move\(this\.state/);
+});
