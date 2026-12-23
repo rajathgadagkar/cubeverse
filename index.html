@@ -130,6 +130,12 @@
 .viewer-loading-caption{display:inline-block;margin-top:9px;color:#8da5b8;font:9px "DM Mono";letter-spacing:.13em}
 @keyframes cubeverse-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.viewer-spinner{animation:none;border-top-color:#83c7ff}}
+
+.camera-sensitivity-control{display:flex;align-items:center;gap:8px;flex:1 1 220px;min-width:210px;padding:0 3px}
+.camera-sensitivity-control label{font-size:9px;color:var(--muted);font-weight:800;white-space:nowrap}
+.camera-sensitivity-control input{width:100%;min-width:70px;accent-color:var(--blue);cursor:pointer}
+.camera-sensitivity-control output{min-width:38px;text-align:right;font:10px "DM Mono";color:var(--blue2)}
+@media(max-width:760px){.camera-sensitivity-control{flex:1 1 100%;max-width:360px;margin-top:4px}}
 </style>
 </head>
 <body>
@@ -179,6 +185,11 @@
       <div class="interaction-coach-actions">
         <button class="btn small" id="interaction-coach-turn" type="button">Practise a turn</button>
         <button class="btn small quiet" id="interaction-coach-orbit" type="button">Practise orbit</button>
+        <div class="camera-sensitivity-control">
+          <label for="camera-sensitivity">Camera sensitivity</label>
+          <input id="camera-sensitivity" type="range" min="0.5" max="2" step="0.1" value="1" aria-describedby="camera-sensitivity-value">
+          <output id="camera-sensitivity-value" for="camera-sensitivity">100%</output>
+        </div>
       </div>
     </section>
     <div class="control-row">
