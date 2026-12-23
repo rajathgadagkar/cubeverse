@@ -39,9 +39,13 @@ function normalizeSolve(record) {
   const ms = record.ms;
   const penaltyMs = record.penaltyMs === undefined ? 0 : record.penaltyMs;
   const inspectionMs = record.inspectionMs === undefined ? 0 : record.inspectionMs;
+  const sessionId = record.sessionId === undefined || record.sessionId === null
+    ? null
+    : typeof record.sessionId === "string" ? record.sessionId.trim() : "";
   if (!/^[a-z0-9_-]{1,48}$/i.test(puzzle) || !Number.isFinite(timestamp) ||
       !Number.isFinite(penaltyMs) || penaltyMs < 0 || penaltyMs > 60_000 ||
-      !Number.isFinite(inspectionMs) || inspectionMs < 0 || inspectionMs > 120_000) return null;
+      !Number.isFinite(inspectionMs) || inspectionMs < 0 || inspectionMs > 120_000 ||
+      (sessionId !== null && !/^[a-z0-9_-]{1,100}$/i.test(sessionId))) return null;
   if (dnf ? (ms !== null && ms !== undefined) :
       (!Number.isFinite(ms) || ms < 0 || ms > MAX_MS)) return null;
   return {
@@ -51,29 +55,71 @@ function normalizeSolve(record) {
     inspectionMs: Math.round(inspectionMs),
     date: new Date(timestamp).toISOString(),
     puzzle,
+    ...(sessionId ? { sessionId } : {}),
+  };
+}
+
+function normalizeSolveSession(record) {
+  if (!isRecord(record)) return null;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const name = typeof record.name === "string" ? record.name.trim().slice(0, 64) : "";
+  const puzzle = typeof record.puzzle === "string" ? record.puzzle.trim() : "";
+  const createdAt = typeof record.createdAt === "string" ? Date.parse(record.createdAt) : NaN;
+  const targetSolves = Number(record.targetSolves);
+  const targetAverageMs = record.targetAverageMs === null || record.targetAverageMs === undefined
+    ? null : Number(record.targetAverageMs);
+  const status = ["active", "paused", "completed"].includes(record.status) ? record.status : "paused";
+  const completedAt = typeof record.completedAt === "string" && Number.isFinite(Date.parse(record.completedAt))
+    ? new Date(record.completedAt).toISOString() : null;
+  if (!/^[a-z0-9_-]{1,100}$/i.test(id) || !name ||
+      !/^[a-z0-9_-]{1,48}$/i.test(puzzle) || !Number.isFinite(createdAt) ||
+      !Number.isInteger(targetSolves) || targetSolves < 1 || targetSolves > 500 ||
+      (targetAverageMs !== null && (!Number.isFinite(targetAverageMs) || targetAverageMs < 1_000 || targetAverageMs > 3_600_000))) {
+    return null;
+  }
+  return {
+    id,
+    name,
+    puzzle,
+    targetSolves,
+    targetAverageMs: targetAverageMs === null ? null : Math.round(targetAverageMs),
+    createdAt: new Date(createdAt).toISOString(),
+    status,
+    completedAt: status === "completed" ? (completedAt || new Date(createdAt).toISOString()) : null,
   };
 }
 
 const solveKey = (solve) => [
-  solve.puzzle, solve.date, solve.dnf ? "dnf" : solve.ms, solve.penaltyMs, solve.inspectionMs,
+  solve.puzzle, solve.date, solve.dnf ? "dnf" : solve.ms, solve.penaltyMs, solve.inspectionMs, solve.sessionId || "",
 ].join("|");
 
 export function normalizeProgress(progress) {
   const source = isRecord(progress) ? progress : {};
   const completed = normalizeCompleted(source.completed);
   const solves = [];
-  const seen = new Set();
+  const seenSolves = new Set();
   for (const item of (Array.isArray(source.solves) ? source.solves.slice(-MAX_SOLVES) : [])) {
     const solve = normalizeSolve(item);
     if (!solve) continue;
     const key = solveKey(solve);
-    if (!seen.has(key)) {
-      seen.add(key);
+    if (!seenSolves.has(key)) {
+      seenSolves.add(key);
       solves.push(solve);
     }
   }
   solves.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-  return { completed, solves };
+
+  const sessions = [];
+  const seenSessions = new Set();
+  for (const item of (Array.isArray(source.sessions) ? source.sessions.slice(-200) : [])) {
+    const session = normalizeSolveSession(item);
+    if (!session || seenSessions.has(session.id)) continue;
+    seenSessions.add(session.id);
+    sessions.push(session);
+  }
+  const requestedActiveId = typeof source.activeSessionId === "string" ? source.activeSessionId : null;
+  const active = sessions.find((session) => session.id === requestedActiveId && session.status === "active");
+  return { completed, solves, sessions, activeSessionId: active ? active.id : null };
 }
 
 export function createProgressBackup(progress, exportedAt = new Date().toISOString()) {
@@ -96,8 +142,9 @@ export function parseProgressBackup(text) {
   }
   if (!isRecord(parsed.progress) ||
       !Array.isArray(parsed.progress.completed) ||
-      !Array.isArray(parsed.progress.solves)) {
-    throw new Error("The backup is missing its lesson or solve history.");
+      !Array.isArray(parsed.progress.solves) ||
+      (parsed.progress.sessions !== undefined && !Array.isArray(parsed.progress.sessions))) {
+    throw new Error("The backup is missing its lesson, solve or session history.");
   }
   if (parsed.exportedAt !== undefined &&
       (typeof parsed.exportedAt !== "string" || !Number.isFinite(Date.parse(parsed.exportedAt)))) {
@@ -121,6 +168,17 @@ export function mergeProgress(existing, imported) {
     addedSolves += 1;
   }
   solves.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const sessionsById = new Map(current.sessions.map((session) => [session.id, session]));
+  let addedSessions = 0;
+  for (const session of incoming.sessions) {
+    if (sessionsById.has(session.id)) continue;
+    sessionsById.set(session.id, session);
+    addedSessions += 1;
+  }
+  const sessions = [...sessionsById.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const activeSessionId = current.activeSessionId ||
+    (incoming.activeSessionId && sessions.some((session) => session.id === incoming.activeSessionId && session.status === "active")
+      ? incoming.activeSessionId : null);
   const currentKeys = new Set(current.completed.map((entry) =>
     Number.isInteger(entry) ? "3x:" + entry : entry.track + ":" + entry.index
   ));
@@ -128,7 +186,12 @@ export function mergeProgress(existing, imported) {
     const key = Number.isInteger(entry) ? "3x:" + entry : entry.track + ":" + entry.index;
     return !currentKeys.has(key);
   }).length;
-  return { progress: { completed, solves }, addedLessons, addedSolves };
+  return {
+    progress: { completed, solves, sessions, activeSessionId },
+    addedLessons,
+    addedSolves,
+    addedSessions,
+  };
 }
 
 export function buildSolveTrend(solves, puzzleId, { range = "12", now = new Date() } = {}) {
