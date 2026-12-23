@@ -3104,7 +3104,8 @@ async function scramble() {
   const scrambleSupported = puzzle.category === "cube" ||
     puzzle.engine === "mirror" || puzzle.engine === "cuboid" ||
     puzzle.engine === "ghost" || puzzle.engine === "square1" ||
-    puzzle.engine === "clock" || puzzle.engine === "redi" || Boolean(puzzle.event);
+    puzzle.engine === "clock" || puzzle.engine === "redi" ||
+    ["loopover", "tri_quad", "melindas"].includes(puzzle.id) || Boolean(puzzle.event);
   if (!isViewerReady() || (!state.cubeRenderer && !state.player) || puzzle.status !== "ready" || !scrambleSupported) return;
   const revision = state.playerRevision;
   const button = $("scramble-btn");
@@ -3173,18 +3174,31 @@ async function scramble() {
             ? "Random-state scramble generated."
             : "Local move scramble generated. This is not an official random-state scramble.");
     } else {
-      const module = await loadScrambleModule();
+      let scrambleText;
+      let isLocalPractice = false;
+      if (["loopover", "tri_quad", "melindas"].includes(puzzle.id)) {
+        const lengths = { loopover: 32, tri_quad: 24, melindas: 28 };
+        const tokens = generatePuzzlePracticeScramble(puzzle.id, lengths[puzzle.id]);
+        scrambleText = tokens.join(" ");
+        state.history = tokens;
+        isLocalPractice = true;
+      } else {
+        const module = await loadScrambleModule();
+        if (revision !== state.playerRevision || !state.player) return;
+        const algorithm = await module.randomScrambleForEvent(puzzle.event);
+        if (revision !== state.playerRevision || !state.player) return;
+        scrambleText = algorithm.toString();
+        state.history = [scrambleText];
+      }
       if (revision !== state.playerRevision || !state.player) return;
-      const algorithm = await module.randomScrambleForEvent(puzzle.event);
-      if (revision !== state.playerRevision || !state.player) return;
-      const scrambleText = algorithm.toString();
-      state.history = [scrambleText];
       state.solutionApplied = false;
       state.sessionMoves += countMoves(scrambleText);
       setAlgorithm(scrambleText);
       updateHistory();
       renderProgress();
-      toast("Fresh " + puzzle.name + " scramble ready.");
+      toast(isLocalPractice
+        ? "Local " + puzzle.name + " practice scramble generated. This is a move sequence, not a random-state scramble."
+        : "Fresh " + puzzle.name + " random-state scramble ready.");
     }
   } catch (error) {
     if (revision === state.playerRevision) {
