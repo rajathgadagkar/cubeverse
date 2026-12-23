@@ -2163,7 +2163,6 @@ async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
       attributes: {
         puzzle: player.getAttribute("puzzle"),
         visualization: player.getAttribute("visualization"),
-        visualizationProperty: player.visualization,
       },
       visualizationStrategy,
       shadowChildren: player.shadow ? Array.from(player.shadow.children).map((node) => node.tagName.toLowerCase()) : [],
