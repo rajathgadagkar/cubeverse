@@ -229,6 +229,7 @@ export function createTouchCameraController(target, options = {}) {
   }
   const diagnostics = options.diagnosticsElement || target;
   const pointers = new Map();
+  const captured = new Set();
   let gesture = null;
   let disposed = false;
 
@@ -244,7 +245,19 @@ export function createTouchCameraController(target, options = {}) {
   const sensitivity = () => normalizeCameraSensitivity(
     typeof options.getSensitivity === "function" ? options.getSensitivity() : 1,
   );
-  const beginGesture = () => {
+  const capturePointer = (pointerId) => {
+    if (captured.has(pointerId)) return;
+    try {
+      target.setPointerCapture?.(pointerId);
+      captured.add(pointerId);
+    } catch { /* The pointer may already have been released by the browser. */ }
+  };
+  const releasePointer = (pointerId) => {
+    if (!captured.has(pointerId)) return;
+    try { target.releasePointerCapture?.(pointerId); } catch { /* The browser may have released it. */ }
+    captured.delete(pointerId);
+  };
+  const beginPinch = () => {
     const ids = [...pointers.keys()].slice(0, 2);
     if (ids.length < 2) return false;
     const first = pointers.get(ids[0]);
@@ -261,10 +274,28 @@ export function createTouchCameraController(target, options = {}) {
     };
     diagnostics.dataset.touchGesture = "pinch";
     diagnostics.dataset.touchPinchMoves = diagnostics.dataset.touchPinchMoves || "0";
-    for (const pointerId of ids) {
-      try { target.setPointerCapture?.(pointerId); } catch { /* pointer may already be captured */ }
-    }
+    for (const pointerId of ids) capturePointer(pointerId);
     return true;
+  };
+  const beginOrbit = (pointerId) => {
+    const point = pointers.get(pointerId);
+    if (!point) return false;
+    gesture = {
+      mode: "orbit",
+      pointerId,
+      lastPoint: pointFrom(point),
+      lastAt: now(),
+    };
+    diagnostics.dataset.touchGesture = "orbit";
+    capturePointer(pointerId);
+    options.inertia?.stop?.();
+    return true;
+  };
+  const finishGesture = (cancelled) => {
+    gesture = null;
+    delete diagnostics.dataset.touchGesture;
+    if (cancelled) options.inertia?.stop?.();
+    else options.inertia?.release?.();
   };
   const applyOrbit = (dx, dy, elapsedMs) => {
     const factor = sensitivity();
@@ -273,16 +304,21 @@ export function createTouchCameraController(target, options = {}) {
     options.inertia?.sample?.(dx, dy, elapsedMs, factor);
   };
   const onPointerDown = (event) => {
-    if (disposed || event.pointerType !== "touch") return;
+    if (disposed || event.pointerType !== "touch" || pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, pointFrom(event));
     if (pointers.size === 1) {
       options.inertia?.stop?.();
       if (!gesture) return; // Allow the renderer's normal one-finger turn/orbit logic.
     }
-    if (!gesture && pointers.size >= 2) {
+    if (pointers.size >= 2) {
       options.inertia?.stop?.();
-      options.cancelActiveGesture?.();
-      beginGesture();
+      if (!gesture) {
+        // A second finger cancels the renderer's pending one-finger piece gesture.
+        options.cancelActiveGesture?.();
+      }
+      // Also allow a fresh pinch after a previous pinch transitioned to one-finger orbit.
+      // Do not rebase an active pinch merely because a third finger touched the canvas.
+      if (gesture?.mode !== "pinch") beginPinch();
     }
     if (gesture) consume(event);
   };
@@ -291,7 +327,7 @@ export function createTouchCameraController(target, options = {}) {
     pointers.set(event.pointerId, pointFrom(event));
     if (!gesture) return; // Single touch remains with the renderer until a second finger arrives.
     const time = now();
-    if (gesture.mode === "pinch") {
+    if (gesture.mode === "pinch" && gesture.pointerIds.includes(event.pointerId)) {
       const first = pointers.get(gesture.pointerIds[0]);
       const second = pointers.get(gesture.pointerIds[1]);
       if (first && second) {
@@ -325,28 +361,25 @@ export function createTouchCameraController(target, options = {}) {
   };
   const finishPointer = (event, cancelled = false) => {
     if (disposed || event.pointerType !== "touch" || !pointers.has(event.pointerId)) return;
-    pointers.delete(event.pointerId);
-    if (!gesture) return; // Let the renderer complete/cancel an ordinary one-finger gesture.
+    if (!gesture) {
+      pointers.delete(event.pointerId);
+      return; // Let the renderer complete/cancel an ordinary one-finger gesture.
+    }
+    const tracked = gesture.mode === "pinch"
+      ? gesture.pointerIds.includes(event.pointerId)
+      : gesture.pointerId === event.pointerId;
     consume(event);
-    try { target.releasePointerCapture?.(event.pointerId); } catch { /* pointer may already be released */ }
+    pointers.delete(event.pointerId);
+    releasePointer(event.pointerId);
     if (cancelled) options.inertia?.stop?.();
+    if (!tracked) return; // Ignore an extra finger that was not part of the active gesture.
     if (pointers.size >= 2) {
-      beginGesture();
+      beginPinch(); // Rebase on two remaining fingers if a tracked pointer leaves.
     } else if (pointers.size === 1) {
-      const [pointerId, point] = pointers.entries().next().value;
-      gesture = {
-        mode: "orbit",
-        pointerId,
-        lastPoint: pointFrom(point),
-        lastAt: now(),
-      };
-      diagnostics.dataset.touchGesture = "orbit";
-      options.inertia?.stop?.();
+      const [pointerId] = pointers.keys();
+      beginOrbit(pointerId); // The remaining finger can orbit, never turn a piece.
     } else {
-      gesture = null;
-      delete diagnostics.dataset.touchGesture;
-      if (cancelled) options.inertia?.stop?.();
-      else options.inertia?.release?.();
+      finishGesture(cancelled);
     }
   };
   const onPointerUp = (event) => finishPointer(event, false);
@@ -364,6 +397,7 @@ export function createTouchCameraController(target, options = {}) {
     target.removeEventListener("pointermove", onPointerMove, true);
     target.removeEventListener("pointerup", onPointerUp, true);
     target.removeEventListener("pointercancel", onPointerCancel, true);
+    for (const pointerId of [...captured]) releasePointer(pointerId);
     pointers.clear();
     gesture = null;
     delete diagnostics.dataset.touchGesture;
