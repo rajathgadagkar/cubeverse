@@ -1954,6 +1954,44 @@ try {
     throw new Error("Changing the solve trend range removed its chart.");
   }
 
+  // Named sessions capture both the puzzle and active session when an attempt starts.
+  await page.locator("#practice-session-name").fill("Sub-20 practice");
+  await page.locator("#practice-session-target-solves").fill("2");
+  await page.locator("#practice-session-target-average").fill("20");
+  await page.locator("#practice-session-create").click();
+  const createdSession = await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return {
+      session: data.sessions?.[0] || null,
+      activeSessionId: data.activeSessionId || null,
+      selected: document.querySelector("#practice-session-select")?.value || "",
+    };
+  });
+  if (!createdSession.session || createdSession.session.name !== "Sub-20 practice" ||
+      createdSession.session.targetSolves !== 2 || createdSession.session.targetAverageMs !== 20_000 ||
+      createdSession.activeSessionId !== createdSession.session.id ||
+      createdSession.selected !== createdSession.session.id) {
+    throw new Error("Creating a named practice session did not persist its settings: " + JSON.stringify(createdSession));
+  }
+
+  await page.locator("#timer-start").click();
+  if (!(await page.locator("#practice-session-select").isDisabled())) {
+    throw new Error("The active session selector remained editable during a timer attempt.");
+  }
+  await page.waitForTimeout(120);
+  await page.locator("#timer-start").click();
+  await page.waitForFunction((sessionId) => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return data.solves?.some((solve) => solve.sessionId === sessionId && solve.puzzle === "3x");
+  }, createdSession.session.id);
+  const attributedSolve = await page.evaluate((sessionId) => {
+    const data = JSON.parse(localStorage.getItem("cubeverse-progress") || "{}");
+    return data.solves?.find((solve) => solve.sessionId === sessionId) || null;
+  }, createdSession.session.id);
+  if (!attributedSolve || attributedSolve.dnf || attributedSolve.puzzle !== "3x") {
+    throw new Error("The completed timer solve was not attributed to the active practice session: " + JSON.stringify(attributedSolve));
+  }
+
   const [backupDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#export-progress").click(),
@@ -1965,9 +2003,11 @@ try {
   const backupChunks = [];
   for await (const chunk of backupStream) backupChunks.push(chunk);
   const exportedBackup = JSON.parse(Buffer.concat(backupChunks).toString("utf8"));
-  if (exportedBackup.app !== "cubeverse" || exportedBackup.version !== 1 ||
-      exportedBackup.progress.solves.length !== 2) {
-    throw new Error("Downloaded progress backup has an invalid envelope: " + JSON.stringify(exportedBackup));
+  if (exportedBackup.app !== "cubeverse" || exportedBackup.version !== 2 ||
+      exportedBackup.progress.solves.length !== 3 ||
+      exportedBackup.progress.sessions?.length !== 1 ||
+      exportedBackup.progress.solves.filter((solve) => solve.sessionId).length !== 1) {
+    throw new Error("Downloaded progress backup has an invalid v2 session envelope: " + JSON.stringify(exportedBackup));
   }
 
   const [csvDownload] = await Promise.all([
@@ -2009,8 +2049,10 @@ try {
   const mergedProgress = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("cubeverse-progress") || "{}")
   );
-  if (mergedProgress.completed.length !== 2 || mergedProgress.solves.length !== 3) {
-    throw new Error("Backup import replaced or duplicated local progress: " + JSON.stringify(mergedProgress));
+  if (mergedProgress.completed.length !== 2 || mergedProgress.solves.length !== 4 ||
+      mergedProgress.sessions?.length !== 1 ||
+      !mergedProgress.solves.some((solve) => solve.sessionId === createdSession.session.id)) {
+    throw new Error("Backup import replaced or duplicated local progress or removed a named session: " + JSON.stringify(mergedProgress));
   }
 
   await page.locator("#import-progress-file").setInputFiles({
@@ -2026,8 +2068,9 @@ try {
   const repeatedProgress = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("cubeverse-progress") || "{}")
   );
-  if (repeatedProgress.completed.length !== 2 || repeatedProgress.solves.length !== 3) {
-    throw new Error("Re-importing the same backup is not idempotent.");
+  if (repeatedProgress.completed.length !== 2 || repeatedProgress.solves.length !== 4 ||
+      repeatedProgress.sessions?.length !== 1) {
+    throw new Error("Re-importing the same backup is not idempotent or removed a local practice session.");
   }
   console.log("Phase 4 solve trend, JSON backup, safe merge import and CSV export tests passed.");
 
