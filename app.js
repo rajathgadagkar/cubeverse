@@ -1966,6 +1966,13 @@ async function makePlayer(puzzle, revision) {
       host.dataset.rendererVisiblePixels = String(renderResult.visiblePixels);
       host.dataset.rendererColourBuckets = String(renderResult.colourBuckets);
       renderer.player.controlPanel = "none";
+      const babyViewport = await waitForTwistyViewportLayout(renderer.player, revision);
+      if (revision !== state.playerRevision) {
+        renderer.dispose();
+        return;
+      }
+      if (!babyViewport) throw new Error("Baby FTO full-stage viewport was superseded before readiness.");
+      host.dataset.rendererViewport = JSON.stringify(babyViewport);
       attachTwistyPlayerMouseOrbit(
         renderer.player,
         host,
@@ -2220,6 +2227,13 @@ async function makePlayer(puzzle, revision) {
       // Some cubing.js builds fail to create the WebGL viewport if "none" is
       // supplied during construction, even though the live setter is supported.
       player.controlPanel = "none";
+      const fullViewport = await waitForTwistyViewportLayout(player, revision);
+      if (revision !== state.playerRevision) {
+        player.remove();
+        return;
+      }
+      if (!fullViewport) throw new Error("The cubing.js player did not expand to the full-stage viewport.");
+      host.dataset.rendererViewport = JSON.stringify(fullViewport);
       attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
       host.dataset.rendererReady = "true";
       host.setAttribute("aria-busy", "false");
