@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
+import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
@@ -178,6 +178,7 @@ const state = {
   pendingLessonAlgorithm: null,
   trainer: { timeline: null, playing: false, timer: null, speedMs: 650, repeat: false },
   interactionMode: "turn",
+  cameraSensitivity: 1,
 };
 
 let viewerModulePromise = null;
@@ -260,6 +261,23 @@ function renderInteractionCoach() {
   const status = $("interaction-coach-status");
   if (tip) tip.textContent = interactionCoachCopy(puzzle, mode);
   if (status) status.textContent = mode === "turn" ? "TURN PIECES" : "ORBIT VIEW";
+}
+
+function setCameraSensitivity(value, persist = true) {
+  state.cameraSensitivity = normalizeCameraSensitivity(value);
+  const host = $("viewer-host");
+  if (host) host.dataset.cameraSensitivity = String(state.cameraSensitivity);
+  const slider = $("camera-sensitivity");
+  if (slider) slider.value = String(state.cameraSensitivity);
+  const output = $("camera-sensitivity-value");
+  if (output) output.textContent = Math.round(state.cameraSensitivity * 100) + "%";
+  if (persist) {
+    try {
+      localStorage.setItem("cubeverse-camera-sensitivity", String(state.cameraSensitivity));
+    } catch {
+      // Camera control remains available even when browser storage is disabled.
+    }
+  }
 }
 
 function setInteractionMode(mode) {
@@ -430,14 +448,20 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
   };
 
   const setOrbit = (dx, dy, elapsedMs = 0) => {
-    const next = orbitCameraFromDrag({ longitude, latitude }, dx, dy);
+    const sensitivity = normalizeCameraSensitivity(host.dataset.cameraSensitivity);
+    const next = orbitCameraFromDrag(
+      { longitude, latitude }, dx, dy, sensitivity,
+    );
     longitude = next.longitude;
     latitude = next.latitude;
     player.cameraLongitude = longitude;
     player.cameraLatitude = latitude;
     if (elapsedMs > 0) {
       orbitVelocity = orbitVelocityFromDrag(
-        orbitVelocity, dx, dy, elapsedMs,
+        orbitVelocity, dx, dy, elapsedMs, {
+          horizontalSensitivity: 0.45 * sensitivity,
+          verticalSensitivity: 0.4 * sensitivity,
+        },
       );
     }
     host.dataset.mouseOrbitMoves = String(Number(host.dataset.mouseOrbitMoves || 0) + 1);
@@ -3186,6 +3210,15 @@ function init() {
   document.documentElement.dataset.theme = theme;
   $("theme-toggle").textContent = theme === "light" ? "☾" : "☼";
 
+  try {
+    const storedSensitivity = localStorage.getItem("cubeverse-camera-sensitivity");
+    if (storedSensitivity !== null) {
+      state.cameraSensitivity = normalizeCameraSensitivity(storedSensitivity);
+    }
+  } catch {
+    // Defaults to neutral sensitivity when storage is unavailable.
+  }
+  setCameraSensitivity(state.cameraSensitivity, false);
   renderCatalog();
   renderLibrary();
   renderLessons();
@@ -3207,6 +3240,9 @@ function init() {
   $("interaction-orbit").addEventListener("click", () => setInteractionMode("orbit"));
   $("interaction-coach-turn").addEventListener("click", () => setInteractionMode("turn"));
   $("interaction-coach-orbit").addEventListener("click", () => setInteractionMode("orbit"));
+  $("camera-sensitivity").addEventListener("input", (event) => {
+    setCameraSensitivity(event.target.value);
+  });
   $("scramble-btn").addEventListener("click", scramble);
   $("solve-btn").addEventListener("click", solve);
   $("reset-btn").addEventListener("click", resetCube);
