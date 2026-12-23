@@ -551,6 +551,70 @@ try {
       after.touchGesture === "";
   };
 
+  const verifyCustomTouchPinch = async (canvasLocator) => {
+    await page.locator("#interaction-turn").click();
+    const bounds = await canvasLocator.boundingBox();
+    if (!bounds) return false;
+    const beforeHistory = await page.locator("#history-count").textContent();
+    await canvasLocator.evaluate((element, rect) => {
+      const originalSetCapture = element.setPointerCapture;
+      const originalReleaseCapture = element.releasePointerCapture;
+      element.setPointerCapture = () => {};
+      element.releasePointerCapture = () => {};
+      const firstId = 81;
+      const secondId = 82;
+      const centerX = rect.x + rect.width / 2;
+      const centerY = rect.y + rect.height / 2;
+      const dispatch = (type, pointerId, x, y) => {
+        element.dispatchEvent(new PointerEvent(type, {
+          pointerId,
+          pointerType: "touch",
+          isPrimary: pointerId === firstId,
+          button: 0,
+          buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1,
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }));
+      };
+      try {
+        // The first touch may begin a piece drag. The second cancels it and
+        // moves this gesture into camera-only pinch/orbit mode.
+        dispatch("pointerdown", firstId, centerX - 50, centerY);
+        dispatch("pointerdown", secondId, centerX + 50, centerY);
+        dispatch("pointermove", secondId, centerX + 125, centerY + 8);
+        dispatch("pointermove", firstId, centerX - 65, centerY + 18);
+        dispatch("pointermove", secondId, centerX + 140, centerY + 18);
+        dispatch("pointerup", secondId, centerX + 140, centerY + 18);
+        dispatch("pointermove", firstId, centerX - 25, centerY + 48);
+        dispatch("pointerup", firstId, centerX - 25, centerY + 48);
+      } finally {
+        element.setPointerCapture = originalSetCapture;
+        element.releasePointerCapture = originalReleaseCapture;
+      }
+    }, bounds);
+    await page.waitForFunction(() => {
+      const host = document.querySelector("#viewer-host");
+      return Number(host?.dataset.mouseOrbitInertiaFrames || 0) > 0 &&
+        Number(host?.dataset.touchPinchMoves || 0) > 0;
+    }, null, { timeout: 4_000 });
+    const after = await page.locator("#viewer-host").evaluate((host) => ({
+      startDistance: Number(host.dataset.touchCameraStartDistance || 0),
+      distance: Number(host.dataset.touchCameraDistance || 0),
+      pinchUpdates: Number(host.dataset.touchPinchMoves || 0),
+      inertiaFrames: Number(host.dataset.mouseOrbitInertiaFrames || 0),
+      touchGesture: host.dataset.touchGesture || "",
+      history: document.querySelector("#history-count")?.textContent || "0",
+    }));
+    return after.startDistance > after.distance &&
+      after.pinchUpdates > 0 &&
+      after.inertiaFrames > 0 &&
+      after.touchGesture === "" &&
+      after.history === beforeHistory;
+  };
+
   const verifyAutoBackgroundOrbit = async (stageLocator) => {
     await page.locator("#interaction-turn").click();
     const beforeOrbit = Number(await page.locator("#viewer-host").getAttribute("data-mouse-orbit-moves") || 0);
@@ -921,6 +985,40 @@ try {
   await page.locator("#reset-btn").click();
   await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "0");
   console.log("Top-face drag maps to the picked top layer:", JSON.stringify(topLayerDrag));
+
+  const cubeCanvas = page.locator('#viewer-host canvas[data-engine="three.js"]').first();
+  await page.locator("#camera-sensitivity").evaluate((slider) => {
+    slider.value = "1.7";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  if (await page.locator("#camera-sensitivity-value").textContent() !== "170%" ||
+      await page.locator("#viewer-host").getAttribute("data-camera-sensitivity") !== "1.7" ||
+      !await verifyAutoBackgroundOrbit(cubeCanvas) ||
+      await page.locator("#viewer-host").getAttribute("data-mouse-orbit-sensitivity") !== "1.70") {
+    throw new Error("Camera sensitivity slider did not update live mouse orbit: " +
+      JSON.stringify(await page.locator("#viewer-host").evaluate((host) => ({
+        sensitivity: host.dataset.cameraSensitivity,
+        activeSensitivity: host.dataset.mouseOrbitSensitivity,
+      }))));
+  }
+  await page.locator("#camera-sensitivity").evaluate((slider) => {
+    slider.value = "1";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  if (!await verifyCustomTouchPinch(cubeCanvas)) {
+    throw new Error("Custom Three.js canvas pinch did not zoom/orbit cleanly without committing a puzzle turn: " +
+      JSON.stringify(await page.locator("#viewer-host").evaluate((host) => ({
+        startDistance: host.dataset.touchCameraStartDistance,
+        distance: host.dataset.touchCameraDistance,
+        pinchUpdates: host.dataset.touchPinchMoves,
+        inertiaFrames: host.dataset.mouseOrbitInertiaFrames,
+        touchGesture: host.dataset.touchGesture,
+        history: document.querySelector("#history-count")?.textContent,
+      }))));
+  }
+  await page.locator("#reset-view").click();
+  await page.locator("#reset-btn").click();
+  console.log("Camera sensitivity, custom-canvas pinch zoom and touch-to-orbit tests passed.");
 
   // Mirror Cube keeps its variable physical layer widths but uses a near-full sticker inset.
   await page.locator('[data-puzzle="mirror"]').click();
