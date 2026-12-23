@@ -51,6 +51,7 @@ jobs:
           node --check tests/session-smoke.mjs
           node --check tests/master-tetraminx-smoke.mjs
           node --check tests/twisty-specialist-smoke.mjs
+          node --check tests/custom-pg-smoke.mjs
           node --check puzzle-scrambles.js
           node --check tests/puzzle-scrambles.test.mjs
           node --check tests/renderer-contracts.test.mjs
@@ -102,6 +103,7 @@ jobs:
           node tests/session-smoke.mjs
           node tests/master-tetraminx-smoke.mjs
           node tests/twisty-specialist-smoke.mjs
+          node tests/custom-pg-smoke.mjs
           node tests/viewer-smoke.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
