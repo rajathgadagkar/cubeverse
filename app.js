@@ -2055,6 +2055,67 @@ function loopoverSVGForPlayer(player) {
   return { scene, puzzle, svg };
 }
 
+function attachLoopoverSVGControls(player, host, revision) {
+  const { svg } = loopoverSVGForPlayer(player);
+  if (!svg) throw new Error("Loopover SVG board was not available for tile gestures.");
+  let activePointer = null;
+  svg.style.touchAction = "none";
+  svg.style.cursor = "grab";
+
+  const tileAt = (target) => {
+    const tile = target instanceof Element ? target.closest('use[id^="SQUARES-l"]') : null;
+    const match = tile?.id?.match(/^SQUARES-l(\\d+)-o\\d+$/);
+    return match ? Number(match[1]) : null;
+  };
+  const onPointerDown = (event) => {
+    if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
+    const tileIndex = tileAt(event.target);
+    if (tileIndex === null) return;
+    activePointer = {
+      id: event.pointerId,
+      tileIndex,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    svg.setPointerCapture?.(event.pointerId);
+    svg.style.cursor = "grabbing";
+    event.preventDefault();
+  };
+  const finishPointer = (event, cancelled = false) => {
+    if (!activePointer || activePointer.id !== event.pointerId) return;
+    const gesture = activePointer;
+    activePointer = null;
+    try { svg.releasePointerCapture?.(event.pointerId); } catch { /* Pointer may already be released. */ }
+    svg.style.cursor = "grab";
+    if (cancelled || revision !== state.playerRevision) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const distance = horizontal ? Math.abs(dx) : Math.abs(dy);
+    if (distance < 18) return;
+    const row = Math.floor(gesture.tileIndex / 5);
+    const column = gesture.tileIndex % 5;
+    const move = horizontal
+      ? (row + 1 === 1 ? "U" : String(row + 1) + "U") + (dx > 0 ? "'" : "")
+      : String(5 - column) + "R" + (dy > 0 ? "'" : "");
+    host.dataset.loopoverLastDragMove = move;
+    host.dataset.loopoverDragMoves = String(Number(host.dataset.loopoverDragMoves || 0) + 1);
+    applyMove(move);
+  };
+  const onPointerUp = (event) => finishPointer(event, false);
+  const onPointerCancel = (event) => finishPointer(event, true);
+  svg.addEventListener("pointerdown", onPointerDown);
+  svg.addEventListener("pointerup", onPointerUp);
+  svg.addEventListener("pointercancel", onPointerCancel);
+  player._cubeverseDisposeLoopover = () => {
+    activePointer = null;
+    svg.removeEventListener("pointerdown", onPointerDown);
+    svg.removeEventListener("pointerup", onPointerUp);
+    svg.removeEventListener("pointercancel", onPointerCancel);
+  };
+  return svg;
+}
+
 async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
   const deadline = performance.now() + timeoutMs;
   let lastState = null;
@@ -2498,7 +2559,12 @@ async function makePlayer(puzzle, revision) {
       }
       if (!fullViewport) throw new Error("The cubing.js player did not expand to the full-stage viewport.");
       host.dataset.rendererViewport = JSON.stringify(fullViewport);
-      if (!isTwoDimensional) attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
+      if (puzzle.id === "loopover") {
+        const loopoverSVG = attachLoopoverSVGControls(player, host, revision);
+        host.dataset.loopoverSVGTileCount = String(loopoverSVG.querySelectorAll('use[id^="SQUARES-l"]').length);
+      } else if (!isTwoDimensional) {
+        attachTwistyPlayerMouseOrbit(player, host, null, renderResult);
+      }
       host.dataset.rendererReady = "true";
       host.setAttribute("aria-busy", "false");
       host.dataset.renderer = "cubing.js";
@@ -2542,6 +2608,7 @@ function selectPuzzle(id) {
   }
   if (state.player) {
     state.player._cubeverseDisposeInteraction?.();
+    state.player._cubeverseDisposeLoopover?.();
     state.player.remove();
   }
   state.cubeRenderer = null;
