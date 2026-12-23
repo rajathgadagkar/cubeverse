@@ -51,8 +51,8 @@ const puzzles = [
   { id: "mastertetraminx", name: "Master Tetraminx", subtitle: "A higher-order tetrahedral puzzle with independently tracked face and inner-layer turns.", family: "Polyhedral", category: "poly", glyph: "△", viewer: "master_tetraminx", event: "master_tetraminx", status: "ready" },
   { id: "redicube", name: "Redi Cube", subtitle: "An eight-corner, twelve-edge corner-turning puzzle with animated 120° vertex turns.", family: "Corner-turning", category: "other", glyph: "◇", engine: "redi", status: "ready" },
   { id: "loopover", name: "Loopover", subtitle: "A 5×5 cyclic sliding-tile puzzle with five independently shiftable rows and columns.", family: "Other", category: "other", glyph: "▦", viewer: "loopover", status: "ready" },
-  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle with two tracked turn axes and linked piece orbits.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", status: "ready" },
-  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle with outer, middle, gyro and 180° face turns.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", status: "ready" },
+  { id: "tri_quad", name: "Tri-Quad", subtitle: "A multi-orbit twisty puzzle with two tracked turn axes and a native animated 2D SVG state view.", family: "Other", category: "other", glyph: "✣", viewer: "tri_quad", visualization: "2D", status: "ready" },
+  { id: "melindas", name: "Melinda's 2×2×2×2", subtitle: "A four-dimensional twisty puzzle with outer, middle, gyro and 180° face turns shown in a 2D projection.", family: "Other", category: "other", glyph: "✧", viewer: "melindas2x2x2x2", visualization: "2D", status: "ready" },
   { id: "mirror", name: "Mirror Cube", subtitle: "A metallic shape-mod cube with variable piece dimensions.", family: "Shape mod", category: "shape", glyph: "▧", engine: "mirror", event: "333", status: "ready" },
   { id: "axis", name: "Axis Cube", subtitle: "A shape-shifting 3×3 with a body-diagonal turning frame and convex-cut pieces.", family: "Shape mod", category: "shape", glyph: "✣", engine: "shape-mod", event: "333", status: "ready" },
   { id: "windmill", name: "Windmill Cube", subtitle: "A 3×3 with a 26.565° tilted internal grid and shape-shifting side turns.", family: "Shape mod", category: "shape", glyph: "✥", engine: "shape-mod", event: "333", status: "ready" },
@@ -2117,6 +2117,7 @@ function attachLoopoverSVGControls(player, host, revision) {
 }
 
 async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
+  const minimumPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[state.selected] || 1;
   const deadline = performance.now() + timeoutMs;
   let lastState = null;
   while (performance.now() < deadline) {
@@ -2124,34 +2125,44 @@ async function waitForTwisty2DRender(player, revision, timeoutMs = 20_000) {
     const playerRect = player.getBoundingClientRect();
     const { scene, puzzle, svg } = loopoverSVGForPlayer(player);
     const svgRect = svg?.getBoundingClientRect?.();
-    const pieces = svg?.querySelectorAll('use[id^="SQUARES-l"]').length || 0;
+    const pieceElements = svg
+      ? Array.from(svg.querySelectorAll("[id]")).filter((node) =>
+          /-l\\d+-o\\d+$/.test(node.id)
+        )
+      : [];
+    const renderedPieces = pieceElements.filter((node) =>
+      Boolean(node.getAttribute("style")?.includes("url(#grad-"))
+    ).length;
     const defs = svg?.querySelectorAll("defs").length || 0;
-    const renderedPieces = svg
-      ? Array.from(svg.querySelectorAll('use[id^="SQUARES-l"]')).filter((node) =>
-          Boolean(node.getAttribute("style")?.includes("url(#grad-"))
-        ).length
-      : 0;
     lastState = {
+      puzzle: state.selected,
       player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
       scene: Boolean(scene),
-      puzzle: Boolean(puzzle),
+      puzzleView: Boolean(puzzle),
       svg: svg ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
-      pieces,
+      pieces: pieceElements.length,
       renderedPieces,
       defs,
     };
     if (playerRect.width >= 200 && playerRect.height >= 180 &&
-        svgRect?.width >= 200 && svgRect?.height >= 200 &&
-        pieces === 25 && renderedPieces === 25 && defs >= 1) {
-      return { kind: "svg", visiblePixels: 25, colourBuckets: 25, board: lastState };
+        svgRect?.width >= 200 && svgRect?.height >= 180 &&
+        pieceElements.length >= minimumPieces &&
+        renderedPieces >= minimumPieces && defs >= 1) {
+      return {
+        kind: "svg",
+        visiblePixels: pieceElements.length,
+        colourBuckets: renderedPieces,
+        board: lastState,
+      };
     }
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
-  throw new Error("The " + timeoutMs + " ms Loopover SVG readiness check failed: " +
+  throw new Error("The " + timeoutMs + " ms " + state.selected + " SVG readiness check failed: " +
     JSON.stringify(lastState));
 }
 
 async function waitForTwisty2DViewportLayout(player, revision, timeoutMs = 4_000) {
+  const minimumPieces = { loopover: 25, tri_quad: 83, melindas: 64 }[state.selected] || 1;
   const deadline = performance.now() + timeoutMs;
   let lastState = null;
   while (performance.now() < deadline) {
@@ -2165,19 +2176,23 @@ async function waitForTwisty2DViewportLayout(player, revision, timeoutMs = 4_000
     const svgRect = svg?.getBoundingClientRect?.();
     const fullHeight = playerRect.height >= 180 && sceneRect?.height >= playerRect.height * 0.9 &&
       puzzleRect?.height >= playerRect.height * 0.9 && svgRect?.height >= playerRect.height * 0.85;
-    const hasBoard = Boolean(svg && svg.querySelectorAll('use[id^="SQUARES-l"]').length === 25);
+    const pieceCount = svg ? Array.from(svg.querySelectorAll("[id]"))
+      .filter((node) => /-l\\d+-o\\d+$/.test(node.id)).length : 0;
+    const hasPuzzleSVG = pieceCount >= minimumPieces;
     lastState = {
+      puzzle: state.selected,
       panelHidden,
       player: { width: Math.round(playerRect.width), height: Math.round(playerRect.height) },
       scene: sceneRect ? { width: Math.round(sceneRect.width), height: Math.round(sceneRect.height) } : null,
-      puzzle: puzzleRect ? { width: Math.round(puzzleRect.width), height: Math.round(puzzleRect.height) } : null,
+      puzzleView: puzzleRect ? { width: Math.round(puzzleRect.width), height: Math.round(puzzleRect.height) } : null,
       svg: svgRect ? { width: Math.round(svgRect.width), height: Math.round(svgRect.height) } : null,
-      hasBoard,
+      pieceCount,
+      hasPuzzleSVG,
     };
-    if (panelHidden && fullHeight && hasBoard) return lastState;
+    if (panelHidden && fullHeight && hasPuzzleSVG) return lastState;
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
-  throw new Error("Loopover SVG did not expand to the full-stage 2D viewport: " + JSON.stringify(lastState));
+  throw new Error(state.selected + " SVG did not expand to the full-stage 2D viewport: " + JSON.stringify(lastState));
 }
 
 async function waitForTwistyViewportLayout(player, revision, timeoutMs = 4_000) {
