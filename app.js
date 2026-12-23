@@ -2062,14 +2062,21 @@ function attachLoopoverSVGControls(player, host, revision) {
   svg.style.touchAction = "none";
   svg.style.cursor = "grab";
 
-  const tileAt = (target) => {
-    const tile = target instanceof Element ? target.closest('use[id^="SQUARES-l"]') : null;
-    const match = tile?.id?.match(/^SQUARES-l(\d+)-o\d+$/);
-    return match ? Number(match[1]) : null;
+  const tileAt = (clientX, clientY) => {
+    const matrix = svg.getScreenCTM?.();
+    if (!matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    const column = Math.floor(local.x / 100);
+    const row = Math.floor(local.y / 100);
+    if (row < 0 || row >= 5 || column < 0 || column >= 5) return null;
+    return row * 5 + column;
   };
   const onPointerDown = (event) => {
     if (revision !== state.playerRevision || (event.button !== 0 && event.pointerType === "mouse")) return;
-    const tileIndex = tileAt(event.target);
+    const tileIndex = tileAt(event.clientX, event.clientY);
     if (tileIndex === null) return;
     activePointer = {
       id: event.pointerId,
@@ -2077,7 +2084,9 @@ function attachLoopoverSVGControls(player, host, revision) {
       x: event.clientX,
       y: event.clientY,
     };
-    svg.setPointerCapture?.(event.pointerId);
+    host.dataset.loopoverPointerDown = "true";
+    host.dataset.loopoverPointerTile = String(tileIndex);
+    try { svg.setPointerCapture?.(event.pointerId); } catch { /* Bubbling remains available without capture. */ }
     svg.style.cursor = "grabbing";
     event.preventDefault();
   };
@@ -2087,6 +2096,7 @@ function attachLoopoverSVGControls(player, host, revision) {
     activePointer = null;
     try { svg.releasePointerCapture?.(event.pointerId); } catch { /* Pointer may already be released. */ }
     svg.style.cursor = "grab";
+    host.dataset.loopoverPointerUp = "true";
     if (cancelled || revision !== state.playerRevision) return;
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
