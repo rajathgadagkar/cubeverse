@@ -1126,14 +1126,28 @@ try {
     return samples;
   });
   await page.locator("#reset-view").click(); // Stop any residual orbit inertia before comparing identical frames.
+  await page.waitForFunction(() =>
+    document.querySelector("#viewer-host")?.dataset.rendererMotion === "idle"
+  );
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve))
   )); // Read the frame after the camera reset has actually been rendered.
   const solvedCubeSamples = await captureCubeSamples();
   await page.locator('#move-grid [data-move="R"]').click();
   await page.locator('#move-grid [data-move="R' + String.fromCharCode(39) + '"]').click();
-  await page.waitForFunction(() => document.querySelector("#history-count")?.textContent === "2");
-  await page.waitForTimeout(520);
+  await page.waitForFunction(() =>
+    document.querySelector("#history-count")?.textContent === "2" &&
+    document.querySelector("#viewer-host")?.dataset.rendererMotion === "busy"
+  );
+  await page.waitForFunction(() =>
+    document.querySelector("#viewer-host")?.dataset.rendererMotion === "idle" &&
+    document.querySelector("#viewer-host")?.dataset.rendererQueuedTurns === "0",
+    null,
+    { timeout: 5_000 },
+  );
+  await page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  )); // Compare only after both queued animations have reached their canonical states.
   const restoredCubeSamples = await captureCubeSamples();
   const roundTripDifference = solvedCubeSamples.length === restoredCubeSamples.length
     ? solvedCubeSamples.reduce((sum, value, index) => sum + Math.abs(value - restoredCubeSamples[index]), 0) /
