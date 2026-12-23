@@ -268,6 +268,7 @@ export function createTouchCameraController(target, options = {}) {
   };
   const applyOrbit = (dx, dy, elapsedMs) => {
     const factor = sensitivity();
+    diagnostics.dataset.mouseOrbitSensitivity = factor.toFixed(2);
     options.onOrbit?.(dx, dy, factor);
     options.inertia?.sample?.(dx, dy, elapsedMs, factor);
   };
