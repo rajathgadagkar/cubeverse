@@ -155,6 +155,8 @@ export class CubeRenderer {
     this.animationFrame = requestAnimationFrame(this.renderFrame);
 
     host.dataset.rendererReady = "true";
+    host.dataset.rendererMotion = "idle";
+    host.dataset.rendererQueuedTurns = "0";
     host.dataset.mouseTurnMode = "face-drag";
     host.dataset.cubeSize = String(size);
     host.dataset.cubeDimensions = this.dimensions.join("x");
@@ -408,10 +410,18 @@ export class CubeRenderer {
       for (const token of tokens) this.applyImmediate(this.parseMove(token));
       this.updateInstances();
     }
+    this.publishMotionState();
+  }
+
+  publishMotionState() {
+    const queued = this.moveQueue.length;
+    this.host.dataset.rendererMotion = this.activeTurn || queued ? "busy" : "idle";
+    this.host.dataset.rendererQueuedTurns = String(queued);
   }
 
   applyMove(token) {
     this.moveQueue.push(this.parseMove(token));
+    this.publishMotionState();
     return true;
   }
 
@@ -421,6 +431,7 @@ export class CubeRenderer {
     this.pointerTurn = null;
     this.dragState = null;
     this.createSolvedState();
+    this.publishMotionState();
   }
 
   startNextTurn() {
@@ -779,6 +790,7 @@ export class CubeRenderer {
       this.updateInstances(this.activeTurn);
       if (progress >= 1) this.finishActiveTurn();
     }
+    this.publishMotionState();
     this.renderer.render(this.scene, this.camera);
     this.animationFrame = requestAnimationFrame(this.renderFrame);
   }
@@ -790,6 +802,8 @@ export class CubeRenderer {
     this.orbitInertia?.dispose();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver?.disconnect();
+    delete this.host.dataset.rendererMotion;
+    delete this.host.dataset.rendererQueuedTurns;
     const canvas = this.renderer.domElement;
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointermove", this.handlePointerMove);
