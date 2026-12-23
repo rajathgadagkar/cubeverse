@@ -2275,7 +2275,7 @@ function renderMovePad(puzzle) {
         '<button class="move-key" data-move="' + face + '\u0027">' + face + '\u0027</button></div>'
       ).join("") +
       '</div>';
-    document.querySelectorAll("[data-move]").forEach((button) => {
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
@@ -2300,7 +2300,7 @@ function renderMovePad(puzzle) {
         '<button class="move-key" data-move="' + corner + '\u0027">' + corner + '\u0027</button></div>'
       ).join("") +
       '</div>';
-    document.querySelectorAll("[data-move]").forEach((button) => {
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
@@ -2355,7 +2355,7 @@ function renderMovePad(puzzle) {
         }
       });
     });
-    document.querySelectorAll("[data-move]").forEach((button) => {
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
@@ -2380,7 +2380,7 @@ function renderMovePad(puzzle) {
       '<small>Top ' + status.topPieceCount + ' pieces · Bottom ' + status.bottomPieceCount +
       ' pieces · ' + equatorText + '</small></div>' +
       moves.map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
-    document.querySelectorAll("[data-move]").forEach((button) => {
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
@@ -2400,7 +2400,7 @@ function renderMovePad(puzzle) {
       '<div class="ghost-move-status tag">' + statusText +
       '<small>U ' + status.offsets.U + '° · E ' + status.offsets.E + '° · D ' + status.offsets.D + '°</small></div>' +
       moves.map((move) => '<button class="move-key" data-move="' + move + '">' + move + '</button>').join("");
-    document.querySelectorAll("[data-move]").forEach((button) => {
+    $("move-grid").querySelectorAll("[data-move]").forEach((button) => {
       button.addEventListener("click", () => applyMove(button.dataset.move));
     });
     return;
