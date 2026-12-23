@@ -303,6 +303,8 @@ export function createTouchCameraController(target, options = {}) {
           gesture.startDistance, gesture.startSpan, span, limits,
         );
         options.setDistance?.(distance);
+        diagnostics.dataset.touchCameraDistance = String(distance.toFixed(3));
+        diagnostics.dataset.touchCameraStartDistance = String(gesture.startDistance.toFixed(3));
         applyOrbit(center.x - gesture.lastCenter.x, center.y - gesture.lastCenter.y,
           time - gesture.lastAt);
         gesture.lastCenter = center;
