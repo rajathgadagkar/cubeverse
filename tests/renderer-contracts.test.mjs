@@ -302,6 +302,7 @@ test("shape-mod drag uses projected tangential pixels instead of raw screen dist
   assert.match(source, /const projectedDistance = projectedDrag\.length\(\)/);
   assert.match(source, /tangentialDistance: signedDot \* projectedDistance/);
   assert.match(source, /dragTurnProgress\(projection\.tangentialDistance, quarterTurnPixels\)/);
+  assert.match(source, /preview\.fraction >= 0\.08/);
   assert.doesNotMatch(source, /Math\.abs\(projection\.signedDot\) \* Math\.hypot\(deltaX, deltaY\)/);
 });
 

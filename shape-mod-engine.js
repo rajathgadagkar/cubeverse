@@ -541,7 +541,7 @@ export class ShapeModRenderer {
       if (drag.mode === "turn" && drag.pick) {
         const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
         const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-        const token = preview && preview.fraction >= 0.12 ? preview.token : null;
+        const token = preview && preview.fraction >= 0.08 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
         this.pointerTurn = null;
         if (token && preview) {
