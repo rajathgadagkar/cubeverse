@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, dragTurnProgress, getDragPixelsPerQuarterTurn, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import {
   applySquare1Move,
   createSolvedSquare1State,
@@ -45,19 +45,28 @@ function pushQuad(target, a, b, c, d) {
   pushTriangle(target, a, c, d);
 }
 
-function insetSurfacePositions(positions, inset) {
-  if (!positions.length || positions.length % 3 !== 0) return positions;
-  const centre = [0, 0, 0];
-  const count = positions.length / 3;
-  for (let index = 0; index < positions.length; index += 3) {
-    centre[0] += positions[index] / count;
-    centre[1] += positions[index + 1] / count;
-    centre[2] += positions[index + 2] / count;
+function insetQuadSurfacePositions(positions, inset) {
+  // pushQuad emits two triangles (18 scalar coordinates). Inset each panel
+  // around its own four corners; never shrink a whole collection of panels
+  // around one shared centroid.
+  if (!positions.length || positions.length % 18 !== 0) return positions;
+  const insetPositions = positions.slice();
+  const cornerOffsets = [0, 3, 6, 15];
+  for (let start = 0; start < positions.length; start += 18) {
+    const centre = [0, 0, 0];
+    for (const offset of cornerOffsets) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        centre[axis] += positions[start + offset + axis] / cornerOffsets.length;
+      }
+    }
+    for (let offset = 0; offset < 18; offset += 3) {
+      for (let axis = 0; axis < 3; axis += 1) {
+        const index = start + offset + axis;
+        insetPositions[index] = centre[axis] + (positions[index] - centre[axis]) * inset;
+      }
+    }
   }
-  return positions.map((value, index) => {
-    const axis = index % 3;
-    return centre[axis] + (value - centre[axis]) * inset;
-  });
+  return insetPositions;
 }
 
 function anglePoint(angleDegrees, radius) {
@@ -214,7 +223,7 @@ function makePieceGeometry(startUnit, size, initialLayer) {
   for (const [side, positions] of sideStickers) {
     if (!positions.length) continue;
     group.add(new THREE.Mesh(
-      buildBufferGeometry(insetSurfacePositions(positions, STICKER_INSET)),
+      buildBufferGeometry(insetQuadSurfacePositions(positions, STICKER_INSET)),
       new THREE.MeshStandardMaterial({
         color: FACE_COLORS[side],
         roughness: 0.45,
@@ -625,7 +634,10 @@ export class Square1Renderer {
   moveTokenFromDrag(pick, deltaX, deltaY) {
     if (!pick || Math.hypot(deltaX, deltaY) < 12) return null;
     if (pick.kind === "equator") {
-      if (!this.getStatus().slashLegal || Math.abs(deltaY) < 16) return null;
+      const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+        this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+      );
+      if (!this.getStatus().slashLegal || Math.abs(deltaY) < quarterTurnPixels * 0.18) return null;
       this.host.dataset.mouseLastDragAction = "slash";
       return "/";
     }
@@ -641,7 +653,11 @@ export class Square1Renderer {
     if (dragWorld.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) return null;
     const tangentialDistance = dragWorld.dot(tangent);
     if (Math.abs(tangentialDistance) < 12) return null;
-    const requestedSteps = Math.max(1, Math.min(6, Math.round(Math.abs(tangentialDistance) / 30)));
+    const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+      this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+    );
+    const requestedStepProgress = Math.abs(tangentialDistance) / quarterTurnPixels * 3;
+    const requestedSteps = Math.max(1, Math.min(6, Math.round(requestedStepProgress)));
     const worldSign = Math.sign(tangentialDistance);
     const notationSign = pick.layer === "top" ? worldSign : -worldSign;
     const layerPrefix = pick.layer === "top"
@@ -669,6 +685,7 @@ export class Square1Renderer {
     this.host.dataset.mouseLastDragDot = tangentialDistance.toFixed(4);
     this.host.dataset.mouseLastDragSteps = String(Math.abs(chosen));
     this.host.dataset.mouseLastRequestedSteps = String(requestedSteps);
+    this.host.dataset.mouseLastRequestedStepProgress = requestedStepProgress.toFixed(3);
     return layerPrefix(chosen);
   }
 
@@ -733,12 +750,15 @@ export class Square1Renderer {
       return null;
     }
     let progress;
+    const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+      this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+    );
     if (token === "/") {
-      progress = Math.min(1, Math.abs(deltaY) / 36);
+      progress = dragTurnProgress(deltaY, quarterTurnPixels * 2);
     } else {
       const distance = Math.abs(Number(this.host.dataset.mouseLastDragDot || 0));
       const steps = Math.max(1, Number(this.host.dataset.mouseLastDragSteps || 1));
-      progress = Math.min(1, distance / (steps * 30));
+      progress = dragTurnProgress(distance * 3, quarterTurnPixels * steps);
     }
     return this.applyPointerPreview(drag, token, progress);
   }

@@ -15,6 +15,8 @@ import {
   createTouchCameraController,
   normalizeCameraSensitivity,
   releasePointerCaptureSafely,
+  getDragPixelsPerQuarterTurn,
+  dragTurnProgress,
 } from "../viewer-input.js";
 
 test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
@@ -201,6 +203,19 @@ test("camera sensitivity is clamped and scales orbit drag predictably", () => {
   assert.equal(fast.longitude, 11);
   assert.equal(normal.latitude, 14);
   assert.equal(fast.latitude, 18);
+});
+
+test("face-turn drag distance scales with viewer size and current zoom", () => {
+  const normal = getDragPixelsPerQuarterTurn(400, 8, 8);
+  const zoomedIn = getDragPixelsPerQuarterTurn(400, 8, 4);
+  const zoomedOut = getDragPixelsPerQuarterTurn(400, 8, 16);
+  assert.equal(normal, 88);
+  assert.ok(zoomedIn > normal);
+  assert.ok(zoomedOut < normal);
+  assert.equal(getDragPixelsPerQuarterTurn(0, 0, 0), 88);
+  assert.equal(dragTurnProgress(44, 88), 0.5);
+  assert.equal(dragTurnProgress(-120, 88), 1);
+  assert.equal(dragTurnProgress(10, 0), 0);
 });
 
 test("pointer capture release is safe when the browser has already released the pointer", () => {

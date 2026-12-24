@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, dragTurnProgress, getDragPixelsPerQuarterTurn, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import {
   parseCubeMove,
   parseCubeAlgorithm,
@@ -302,7 +302,7 @@ export class CubeRenderer {
           1,
         );
         if (axis === 0) {
-          stickerScale.set(cubie.scale.y * stickerInset, cubie.scale.z * stickerInset, 1);
+          stickerScale.set(cubie.scale.z * stickerInset, cubie.scale.y * stickerInset, 1);
         } else if (axis === 1) {
           stickerScale.set(cubie.scale.x * stickerInset, cubie.scale.z * stickerInset, 1);
         } else {
@@ -600,7 +600,10 @@ export class CubeRenderer {
       projection.face + (prime ? "'" : "");
     const spec = this.parseMove(token);
     const quarterAngle = Math.PI / 2;
-    const fraction = Math.min(1, Math.abs(projection.dragDot) / 42);
+    const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+      this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+    );
+    const fraction = dragTurnProgress(projection.dragDot, quarterTurnPixels);
     const angle = Math.sign(spec.quarterTurns) * quarterAngle * fraction;
     this.pointerTurn = {
       spec,
@@ -614,7 +617,7 @@ export class CubeRenderer {
     this.host.dataset.mouseLastDragDot = projection.dragDot.toFixed(4);
     this.host.dataset.mouseLastSelectedAxis = ["x", "y", "z"][projection.axis];
     this.host.dataset.mouseLastSelectedLayer = String(projection.coordinate);
-    return { token, spec, angle, projection };
+    return { token, spec, angle, fraction, projection };
   }
 
   bindControls() {
@@ -685,7 +688,7 @@ export class CubeRenderer {
       this.dragState = null;
       if (drag.mode === "turn" && drag.pick) {
         const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
-        const token = preview && Math.abs(preview.projection.dragDot) >= 8 ? preview.token : null;
+        const token = preview && preview.fraction >= 0.16 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
         this.pointerTurn = null;
         if (token) {

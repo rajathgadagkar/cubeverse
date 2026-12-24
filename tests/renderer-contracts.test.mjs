@@ -285,6 +285,48 @@ test("cubing.js recovers from capture loss without cancelling an async pointer-u
   assert.match(app, /releasePointerCaptureSafely\(player, event\.pointerId\)/);
 });
 
+test("Mirror Cube face stickers match their physical rectangular face orientation", async () => {
+  const source = await read("cube-engine.js");
+  const xFaceStart = source.indexOf("if (axis === 0) {");
+  const yFaceStart = source.indexOf("} else if (axis === 1) {", xFaceStart);
+  const zFaceStart = source.indexOf("} else {", yFaceStart);
+  assert.ok(xFaceStart >= 0 && yFaceStart > xFaceStart && zFaceStart > yFaceStart);
+  assert.match(source.slice(xFaceStart, yFaceStart),
+    /stickerScale\.set\(cubie\.scale\.z \* stickerInset, cubie\.scale\.y \* stickerInset, 1\)/);
+  assert.match(source.slice(yFaceStart, zFaceStart),
+    /stickerScale\.set\(cubie\.scale\.x \* stickerInset, cubie\.scale\.z \* stickerInset, 1\)/);
+  assert.match(source.slice(zFaceStart, zFaceStart + 220),
+    /stickerScale\.set\(cubie\.scale\.x \* stickerInset, cubie\.scale\.y \* stickerInset, 1\)/);
+});
+
+test("Square-1 insets every exterior sticker quad independently", async () => {
+  const source = await read("square1-engine.js");
+  assert.match(source, /function insetQuadSurfacePositions\(positions, inset\)/);
+  assert.match(source, /positions\.length % 18/);
+  assert.match(source, /for \(let start = 0; start < positions\.length; start \+= 18\)/);
+  assert.match(source, /const cornerOffsets = \[0, 3, 6, 15\]/);
+  assert.match(source, /buildBufferGeometry\(insetQuadSurfacePositions\(positions, STICKER_INSET\)\)/);
+});
+
+test("face-turn drag distance is shared across NxN, shape-mod, Ghost Cube and Square-1", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function getDragPixelsPerQuarterTurn/);
+  assert.match(input, /export function dragTurnProgress/);
+  for (const path of ["cube-engine.js", "shape-mod-engine.js", "ghost-cube-engine.js", "square1-engine.js"]) {
+    const renderer = await read(path);
+    assert.match(renderer, /getDragPixelsPerQuarterTurn\(/, path + " must use zoom-aware drag distance");
+    assert.match(renderer, /dragTurnProgress\(/, path + " must use shared drag progress");
+  }
+});
+
+test("viewer instruction strip is removed without breaking puzzle metadata updates", async () => {
+  const html = await read("index.html");
+  const app = await read("app.js");
+  assert.doesNotMatch(html, /class="viewer-help"/);
+  assert.match(html, /id="viewer-puzzle-code" hidden/);
+  assert.match(app, /\$\("viewer-puzzle-code"\)\.textContent/);
+});
+
 test("custom renderer canvases attach the shared pinch controller and read live sensitivity", async () => {
   const input = await read("viewer-input.js");
   assert.match(input, /export function createTouchCameraController/);
@@ -389,8 +431,8 @@ test("Square-1 face stickers are inset from each piece body to expose wedge boun
   assert.match(source, /const stickerCentre = \[\.\.\.outer, \.\.\.inner\]\.reduce/);
   assert.match(source, /const stickerOuter = outer\.map\(insetPoint\)/);
   assert.match(source, /const stickerInner = inner\.map\(insetPoint\)/);
-  assert.match(source, /function insetSurfacePositions\(positions, inset\)/);
-  assert.match(source, /buildBufferGeometry\(insetSurfacePositions\(positions, STICKER_INSET\)\)/);
+  assert.match(source, /function insetQuadSurfacePositions\(positions, inset\)/);
+  assert.match(source, /buildBufferGeometry\(insetQuadSurfacePositions\(positions, STICKER_INSET\)\)/);
   assert.match(source, /group\.userData\.stickerInset = STICKER_INSET/);
   assert.match(source, /dataset\.square1StickerInset = String\(STICKER_INSET\)/);
   assert.match(smoke, /square1\.stickerInset/);

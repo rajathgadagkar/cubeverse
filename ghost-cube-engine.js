@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, dragTurnProgress, getDragPixelsPerQuarterTurn, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import { parseCubeMove } from "./cube-notation.js";
 import { buildGhostCubeGeometry, getGhostCubeInitialOffsets } from "./ghost-cube-geometry.js";
 
@@ -592,10 +592,14 @@ export class GhostCubeRenderer {
     }
     this.restorePointerPreview(drag);
 
-    const fraction = Math.min(1, Math.abs(projection.tangentialDistance) / 44);
     const targetAngle = spec.kind === "layer"
       ? spec.degrees * Math.PI / 180
       : spec.spec.quarterTurns * Math.PI / 2;
+    const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+      this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+    );
+    const pixelsForMove = quarterTurnPixels * Math.abs(targetAngle) / (Math.PI / 2);
+    const fraction = dragTurnProgress(projection.tangentialDistance, pixelsForMove);
     const angle = targetAngle * fraction;
     const rotation = new THREE.Quaternion().setFromAxisAngle(spec.axis, angle);
     for (const start of starts) {

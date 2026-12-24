@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, dragTurnProgress, getDragPixelsPerQuarterTurn, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import { parseCubeMove, parseCubeAlgorithm } from "./cube-notation.js";
 import { buildShapeModGeometry } from "./shape-mod-geometry.js";
 
@@ -453,7 +453,11 @@ export class ShapeModRenderer {
     this.restorePointerPreview(drag);
     const startsByPiece = new Map(drag.startTransforms.map((start) => [start.piece, start]));
     const starts = this.affectedPieces(spec).map((piece) => startsByPiece.get(piece));
-    const fraction = Math.min(1, Math.hypot(deltaX, deltaY) / 42);
+    const quarterTurnPixels = getDragPixelsPerQuarterTurn(
+      this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
+    );
+    const tangentialDistance = Math.abs(projection.signedDot) * Math.hypot(deltaX, deltaY);
+    const fraction = dragTurnProgress(tangentialDistance, quarterTurnPixels);
     const angle = spec.quarterTurns * Math.PI / 2 * fraction;
     const rotation = new THREE.Quaternion().setFromAxisAngle(this.basis[spec.axis], angle);
     for (const start of starts) {
@@ -463,7 +467,7 @@ export class ShapeModRenderer {
     this.pointerTurn = { spec, angle };
     this.host.dataset.mousePreviewAngle = angle.toFixed(4);
     this.host.dataset.mouseLastPreviewMove = projection.token;
-    return { ...projection, spec, angle, starts };
+    return { ...projection, spec, angle, fraction, starts };
   }
 
   bindControls() {
@@ -532,7 +536,7 @@ export class ShapeModRenderer {
       if (drag.mode === "turn" && drag.pick) {
         const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
         const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-        const token = preview && Math.abs(preview.signedDot * distance) >= 8 ? preview.token : null;
+        const token = preview && preview.fraction >= 0.12 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
         this.pointerTurn = null;
         if (token && preview) {

@@ -42,6 +42,14 @@ try {
   if (!response || !response.ok()) throw new Error("Cubeverse did not return a successful HTTP response.");
 
   await page.waitForFunction(() => document.querySelectorAll(".puzzle-item").length > 0);
+  const viewerChrome = await page.locator(".viewer").evaluate((viewer) => ({
+    helpStrip: Boolean(viewer.querySelector(".viewer-help")),
+    hiddenPuzzleCode: viewer.querySelector("#viewer-puzzle-code")?.hidden ?? false,
+  }));
+  if (viewerChrome.helpStrip || !viewerChrome.hiddenPuzzleCode) {
+    throw new Error("The bottom viewer instruction strip is still visible or puzzle metadata was removed: " +
+      JSON.stringify(viewerChrome));
+  }
   // Puzzle-family academy: preserve track-specific lessons and progress.
   await page.locator("#academy-track").selectOption("babyfto");
   await page.waitForFunction(() =>

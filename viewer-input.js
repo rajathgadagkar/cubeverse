@@ -54,6 +54,25 @@ export function dragRequestsInverse(startX, startY, endX, endY, rect) {
   return Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy > 0;
 }
 
+/**
+ * Pixel distance for one quarter-turn. Larger viewers require a longer drag;
+ * zooming in increases the drag distance in proportion to the visible puzzle.
+ */
+export function getDragPixelsPerQuarterTurn(viewportHeight, initialDistance, currentDistance) {
+  const height = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 400;
+  const initial = Number.isFinite(initialDistance) && initialDistance > 0 ? initialDistance : 1;
+  const current = Number.isFinite(currentDistance) && currentDistance > 0 ? currentDistance : initial;
+  const zoom = Math.max(0.55, Math.min(2.2, initial / current));
+  return Math.max(height * 0.12, Math.min(height * 0.52, height * 0.22 * zoom));
+}
+
+/** Convert a projected pointer displacement into a bounded turn fraction. */
+export function dragTurnProgress(distance, quarterTurnPixels) {
+  if (!Number.isFinite(distance) || !Number.isFinite(quarterTurnPixels) ||
+      quarterTurnPixels <= 0) return 0;
+  return Math.max(0, Math.min(1, Math.abs(distance) / quarterTurnPixels));
+}
+
 export function normalizeCameraSensitivity(value) {
   const numeric = Number(value);
   return Math.max(0.5, Math.min(2, Number.isFinite(numeric) ? numeric : 1));
