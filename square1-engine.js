@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import {
   applySquare1Move,
   createSolvedSquare1State,
@@ -843,7 +843,7 @@ export class Square1Renderer {
       this.dragState = null;
       this.pointerPreview = null;
       this.syncTransforms();
-      canvas.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(canvas, event.pointerId);
     };
     this.handleWheel = (event) => {
       event.preventDefault();
@@ -881,6 +881,7 @@ export class Square1Renderer {
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerCancel);
+    canvas.addEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.addEventListener("contextmenu", this.handleContextMenu);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
   }
@@ -918,6 +919,7 @@ export class Square1Renderer {
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerCancel);
+    canvas.removeEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     canvas.removeEventListener("wheel", this.handleWheel);
     this.root.traverse((child) => {

@@ -18,7 +18,7 @@ import {
 } from "./algorithm-trainer.js";
 import { analyzeAlgorithm, compareAlgorithmAnalyses } from "./algorithm-analysis.js";
 import { buildSessionSummary, buildSolveTrend, createProgressBackup, mergeProgress, parseProgressBackup } from "./practice-analytics.js";
-import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
+import { advanceOrbitWithInertia, dragProgressAlongTangent, dragRequestsInverse, normalizeCameraSensitivity, orbitCameraFromDrag, orbitVelocityFromDrag, raycastTwistyTargets, releasePointerCaptureSafely, shouldOrbitOnDrag, zoomCameraFromPinch, zoomCameraFromWheel } from "./viewer-input.js";
 import { withTimeout } from "./renderer-load-guard.js";
 
 const CUBING_CDN = "https://cdn.cubing.net/v0/js/cubing/";
@@ -690,7 +690,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     event.stopPropagation();
     event.stopImmediatePropagation?.();
     orbitDrag = null;
-    player.releasePointerCapture?.(event.pointerId);
+    releasePointerCaptureSafely(player, event.pointerId);
     startOrbitInertia();
   };
 
@@ -893,7 +893,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        try { player.releasePointerCapture?.(event.pointerId); } catch { /* pointer already released */ }
+        try { releasePointerCaptureSafely(player, event.pointerId); } catch { /* pointer already released */ }
         if (touchPointers.size >= 2) {
           const pointerIds = [...touchPointers.keys()].slice(0, 2);
           const first = touchPointers.get(pointerIds[0]);
@@ -933,6 +933,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     }
     if (!turnPointer || turnPointer.pointerId !== event.pointerId) return;
 
+    turnPointer.pointerUp = true;
     const gesture = turnPointer;
     if (gesture.hitPromise) await gesture.hitPromise;
     if (orbitDrag && orbitDrag.pointerId === event.pointerId) {
@@ -970,7 +971,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       } else {
         restoreCubingDragPreview(gesture);
         pendingNativeTurnSync = false;
-        player.releasePointerCapture?.(event.pointerId);
+        releasePointerCaptureSafely(player, event.pointerId);
       }
       return;
     }
@@ -984,7 +985,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       host.dataset.nativeMoveSyncError = error?.message || "Unable to resolve the puzzle drag.";
       return syncNativeAlgorithm();
     }).finally(() => {
-      player.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(player, event.pointerId);
     });
   };
   const onContextMenu = (event) => event.preventDefault();
@@ -998,7 +999,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
-        try { player.releasePointerCapture?.(event.pointerId); } catch { /* pointer already released */ }
+        try { releasePointerCaptureSafely(player, event.pointerId); } catch { /* pointer already released */ }
         stopOrbitInertia();
         if (touchPointers.size === 1) {
           const [pointerId, point] = [...touchPointers.entries()][0];
@@ -1022,7 +1023,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       event.stopPropagation();
       event.stopImmediatePropagation?.();
       orbitDrag = null;
-      player.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(player, event.pointerId);
       applyPlayerInputMode();
       return;
     }
@@ -1031,10 +1032,17 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
       turnPointer = null;
       restoreCubingDragPreview(gesture);
       pendingNativeTurnSync = false;
-      player.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(player, event.pointerId);
     }
   };
+  const onLostPointerCapture = (event) => {
+    // pointerup may still be awaiting the asynchronous cubing.js hit-test.
+    // Its implicit capture loss is expected and must not discard the pending turn.
+    if (turnPointer?.pointerId === event.pointerId && turnPointer.pointerUp) return;
+    onPointerCancel(event);
+  };
   player.addEventListener("pointercancel", onPointerCancel, true);
+  player.addEventListener("lostpointercapture", onLostPointerCapture, true);
   player.addEventListener("contextmenu", onContextMenu);
 
   const algorithmProp = player.experimentalModel?.alg;
@@ -1055,6 +1063,7 @@ function attachTwistyPlayerMouseOrbit(player, host, onNativeAlgorithm = null, re
     player.removeEventListener("pointermove", onPointerMove, true);
     player.removeEventListener("pointerup", onPointerUp, true);
     player.removeEventListener("pointercancel", onPointerCancel, true);
+    player.removeEventListener("lostpointercapture", onLostPointerCapture, true);
     player.removeEventListener("contextmenu", onContextMenu);
     player.removeEventListener("wheel", onWheel);
     stopOrbitInertia();

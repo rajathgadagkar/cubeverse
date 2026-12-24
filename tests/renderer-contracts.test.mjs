@@ -244,6 +244,32 @@ test("custom Three.js renderers share one bounded inertial orbit controller", as
 });
 
 
+test("custom Three.js renderers recover from unexpected pointer-capture loss", async () => {
+  const input = await read("viewer-input.js");
+  assert.match(input, /export function releasePointerCaptureSafely/);
+  assert.match(input, /target\.hasPointerCapture\(pointerId\)/);
+  assert.match(input, /target\.addEventListener\("lostpointercapture", onPointerCancel, true\)/);
+  assert.match(input, /target\.removeEventListener\("lostpointercapture", onPointerCancel, true\)/);
+  for (const path of [
+    "cube-engine.js", "shape-mod-engine.js", "ghost-cube-engine.js",
+    "square1-engine.js", "clock-engine.js", "redi-engine.js",
+  ]) {
+    const renderer = await read(path);
+    assert.match(renderer, /addEventListener\("lostpointercapture", this\.handlePointerCancel\)/);
+    assert.match(renderer, /removeEventListener\("lostpointercapture", this\.handlePointerCancel\)/);
+    assert.match(renderer, /releasePointerCaptureSafely\(canvas, event\.pointerId\)/);
+  }
+});
+
+test("cubing.js recovers from capture loss without cancelling an async pointer-up", async () => {
+  const app = await read("app.js");
+  assert.match(app, /turnPointer\.pointerUp = true;[\s\S]*?if \(gesture\.hitPromise\) await gesture\.hitPromise/);
+  assert.match(app, /const onLostPointerCapture = \(event\) => \{[\s\S]*?turnPointer\.pointerUp\) return;[\s\S]*?onPointerCancel\(event\)/);
+  assert.match(app, /addEventListener\("lostpointercapture", onLostPointerCapture, true\)/);
+  assert.match(app, /removeEventListener\("lostpointercapture", onLostPointerCapture, true\)/);
+  assert.match(app, /releasePointerCaptureSafely\(player, event\.pointerId\)/);
+});
+
 test("custom renderer canvases attach the shared pinch controller and read live sensitivity", async () => {
   const input = await read("viewer-input.js");
   assert.match(input, /export function createTouchCameraController/);

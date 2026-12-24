@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import {
   applyClockMove,
   applyClockPinOnly,
@@ -627,7 +627,7 @@ export class ClockRenderer {
       this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
       this.dragState = null;
-      canvas.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(canvas, event.pointerId);
     };
     this.handleWheel = (event) => {
       event.preventDefault();
@@ -662,6 +662,7 @@ export class ClockRenderer {
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerCancel);
+    canvas.addEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
@@ -700,6 +701,7 @@ export class ClockRenderer {
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerCancel);
+    canvas.removeEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     this.root.traverse((child) => {

@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
-import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity } from "./viewer-input.js";
+import { createOrbitInertiaDriver, createTouchCameraController, normalizeCameraSensitivity, releasePointerCaptureSafely } from "./viewer-input.js";
 import { parseCubeMove } from "./cube-notation.js";
 import { buildGhostCubeGeometry, getGhostCubeInitialOffsets } from "./ghost-cube-geometry.js";
 
@@ -706,7 +706,7 @@ export class GhostCubeRenderer {
       this.dragState = null;
       this.restorePointerPreview(drag);
       delete this.host.dataset.mouseLastGeneratedMove;
-      canvas.releasePointerCapture?.(event.pointerId);
+      releasePointerCaptureSafely(canvas, event.pointerId);
     };
     this.handleWheel = (event) => {
       event.preventDefault();
@@ -743,6 +743,7 @@ export class GhostCubeRenderer {
     canvas.addEventListener("pointermove", this.handlePointerMove);
     canvas.addEventListener("pointerup", this.handlePointerUp);
     canvas.addEventListener("pointercancel", this.handlePointerCancel);
+    canvas.addEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.addEventListener("wheel", this.handleWheel, { passive: false });
     this.handleContextMenu = (event) => event.preventDefault();
     canvas.addEventListener("contextmenu", this.handleContextMenu);
@@ -788,6 +789,7 @@ export class GhostCubeRenderer {
     canvas.removeEventListener("pointermove", this.handlePointerMove);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointercancel", this.handlePointerCancel);
+    canvas.removeEventListener("lostpointercapture", this.handlePointerCancel);
     canvas.removeEventListener("wheel", this.handleWheel);
     canvas.removeEventListener("contextmenu", this.handleContextMenu);
     for (const piece of this.pieces) {

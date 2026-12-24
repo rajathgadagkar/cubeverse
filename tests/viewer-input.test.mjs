@@ -14,6 +14,7 @@ import {
   createOrbitInertiaDriver,
   createTouchCameraController,
   normalizeCameraSensitivity,
+  releasePointerCaptureSafely,
 } from "../viewer-input.js";
 
 test("cubing.js raycast hit-testing converts page coordinates to the correct view-local ray", () => {
@@ -202,6 +203,20 @@ test("camera sensitivity is clamped and scales orbit drag predictably", () => {
   assert.equal(fast.latitude, 18);
 });
 
+test("pointer capture release is safe when the browser has already released the pointer", () => {
+  const released = [];
+  const target = {
+    held: new Set([7]),
+    hasPointerCapture(id) { return this.held.has(id); },
+    releasePointerCapture(id) { released.push(id); this.held.delete(id); },
+  };
+  assert.equal(releasePointerCaptureSafely(target, 7), true);
+  assert.deepEqual(released, [7]);
+  assert.equal(releasePointerCaptureSafely(target, 7), false);
+  assert.deepEqual(released, [7]);
+  assert.equal(releasePointerCaptureSafely(target, 8), false);
+});
+
 test("custom renderer pinch zoom cancels a pending turn and transitions to one-finger orbit", () => {
   class PointerTarget extends EventTarget {
     constructor() {
@@ -256,8 +271,9 @@ test("custom renderer pinch zoom cancels a pending turn and transitions to one-f
   assert.ok(observed.orbit.length >= 2);
   assert.ok(observed.orbit.every((sample) => sample.sensitivity === 1.4));
 
-  dispatch("pointerup", 2, 270, 110);
-  assert.equal(target.dataset.touchGesture, "orbit");
+  dispatch("lostpointercapture", 2, 270, 110);
+  assert.equal(target.dataset.touchGesture, "orbit",
+    "losing one captured pinch pointer must preserve the remaining one-finger orbit");
   dispatch("pointermove", 1, 120, 145);
   dispatch("pointerup", 1, 120, 145);
   assert.equal(target.dataset.touchGesture, undefined);

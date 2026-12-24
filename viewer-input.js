@@ -59,6 +59,20 @@ export function normalizeCameraSensitivity(value) {
   return Math.max(0.5, Math.min(2, Number.isFinite(numeric) ? numeric : 1));
 }
 
+export function releasePointerCaptureSafely(target, pointerId) {
+  if (!target || pointerId === undefined || pointerId === null ||
+      typeof target.releasePointerCapture !== "function") return false;
+  try {
+    if (typeof target.hasPointerCapture === "function" &&
+        !target.hasPointerCapture(pointerId)) return false;
+    target.releasePointerCapture(pointerId);
+    return true;
+  } catch {
+    // Pointer capture may already have been implicitly released by the browser.
+    return false;
+  }
+}
+
 export function orbitCameraFromDrag(current, deltaX, deltaY, sensitivity = 1) {
   const factor = normalizeCameraSensitivity(sensitivity);
   return {
@@ -389,6 +403,7 @@ export function createTouchCameraController(target, options = {}) {
   target.addEventListener("pointermove", onPointerMove, true);
   target.addEventListener("pointerup", onPointerUp, true);
   target.addEventListener("pointercancel", onPointerCancel, true);
+  target.addEventListener("lostpointercapture", onPointerCancel, true);
 
   const dispose = () => {
     if (disposed) return;
@@ -397,6 +412,7 @@ export function createTouchCameraController(target, options = {}) {
     target.removeEventListener("pointermove", onPointerMove, true);
     target.removeEventListener("pointerup", onPointerUp, true);
     target.removeEventListener("pointercancel", onPointerCancel, true);
+    target.removeEventListener("lostpointercapture", onPointerCancel, true);
     for (const pointerId of [...captured]) releasePointer(pointerId);
     pointers.clear();
     gesture = null;
