@@ -713,8 +713,8 @@ export class CubeRenderer {
       canvas.releasePointerCapture?.(event.pointerId);
     };
     this.handlePointerCancel = (event) => {
-      this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.orbitInertia?.stop();
       this.dragState = null;
       this.pointerTurn = null;
       this.updateInstances();

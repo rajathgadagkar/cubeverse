@@ -261,6 +261,21 @@ test("custom Three.js renderers recover from unexpected pointer-capture loss", a
   }
 });
 
+test("custom Three.js lost capture after pointerup does not cancel orbit inertia", async () => {
+  for (const path of [
+    "cube-engine.js", "shape-mod-engine.js", "ghost-cube-engine.js",
+    "square1-engine.js", "clock-engine.js", "redi-engine.js",
+  ]) {
+    const source = await read(path);
+    const start = source.indexOf("this.handlePointerCancel =");
+    const end = source.indexOf("this.handleWheel =", start);
+    assert.ok(start >= 0 && end > start, path + " must define pointer cancellation");
+    const cancel = source.slice(start, end);
+    assert.match(cancel, /if \(!this\.dragState \|\| this\.dragState\.pointerId !== event\.pointerId\) return;\s*this\.orbitInertia\?\.stop\(\)/,
+      path + " must ignore a late lostpointercapture after pointerup");
+  }
+});
+
 test("cubing.js recovers from capture loss without cancelling an async pointer-up", async () => {
   const app = await read("app.js");
   assert.match(app, /turnPointer\.pointerUp = true;[\s\S]*?if \(gesture\.hitPromise\) await gesture\.hitPromise/);

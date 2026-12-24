@@ -555,8 +555,8 @@ export class RediCubeRenderer {
       if (mode === "orbit") this.orbitInertia?.release();
     };
     this.handlePointerCancel = (event) => {
-      this.orbitInertia?.stop();
       if (!this.dragState || this.dragState.pointerId !== event.pointerId) return;
+      this.orbitInertia?.stop();
       this.dragState = null;
       delete this.host.dataset.mouseLastCornerMove;
       releasePointerCaptureSafely(canvas, event.pointerId);
