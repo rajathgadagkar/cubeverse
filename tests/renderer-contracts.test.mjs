@@ -285,6 +285,26 @@ test("cubing.js recovers from capture loss without cancelling an async pointer-u
   assert.match(app, /releasePointerCaptureSafely\(player, event\.pointerId\)/);
 });
 
+test("NxN and Mirror Cube drag rotation uses a unit tangent at every sticker position", async () => {
+  const source = await read("cube-engine.js");
+  const start = source.indexOf("dragProjection(pick, deltaX, deltaY)");
+  const end = source.indexOf("moveTokenFromDrag(", start);
+  assert.ok(start >= 0 && end > start);
+  const projection = source.slice(start, end);
+  const normalize = projection.indexOf("tangent.normalize()");
+  const dragDot = projection.indexOf("const dragDot = dragLocal.dot(tangent)");
+  assert.ok(normalize >= 0 && dragDot > normalize,
+    "the tangent must be normalized before measuring drag distance");
+});
+
+test("shape-mod drag uses projected tangential pixels instead of raw screen distance", async () => {
+  const source = await read("shape-mod-engine.js");
+  assert.match(source, /const projectedDistance = projectedDrag\.length\(\)/);
+  assert.match(source, /tangentialDistance: signedDot \* projectedDistance/);
+  assert.match(source, /dragTurnProgress\(projection\.tangentialDistance, quarterTurnPixels\)/);
+  assert.doesNotMatch(source, /Math\.abs\(projection\.signedDot\) \* Math\.hypot\(deltaX, deltaY\)/);
+});
+
 test("Mirror Cube face stickers match their physical rectangular face orientation", async () => {
   const source = await read("cube-engine.js");
   const xFaceStart = source.indexOf("if (axis === 0) {");

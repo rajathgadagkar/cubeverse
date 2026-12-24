@@ -387,12 +387,18 @@ export class ShapeModRenderer {
           ? localRight : localUp;
       }
       if (projectedDrag.lengthSq() < 1e-8 || tangent.lengthSq() < 1e-8) {
-        return { index, alignment: 0, signedDot: 0, projectedDrag, tangent };
+        return { index, alignment: 0, signedDot: 0, tangentialDistance: 0 };
       }
+      const projectedDistance = projectedDrag.length();
       projectedDrag.normalize();
       tangent.normalize();
       const signedDot = projectedDrag.dot(tangent);
-      return { index, alignment: Math.abs(signedDot), signedDot };
+      return {
+        index,
+        alignment: Math.abs(signedDot),
+        signedDot,
+        tangentialDistance: signedDot * projectedDistance,
+      };
     }).sort((a, b) => b.alignment - a.alignment);
     const axisMatch = candidates[0];
     if (!axisMatch || axisMatch.alignment < 0.2) return null;
@@ -456,8 +462,7 @@ export class ShapeModRenderer {
     const quarterTurnPixels = getDragPixelsPerQuarterTurn(
       this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
     );
-    const tangentialDistance = Math.abs(projection.signedDot) * Math.hypot(deltaX, deltaY);
-    const fraction = dragTurnProgress(tangentialDistance, quarterTurnPixels);
+    const fraction = dragTurnProgress(projection.tangentialDistance, quarterTurnPixels);
     const angle = spec.quarterTurns * Math.PI / 2 * fraction;
     const rotation = new THREE.Quaternion().setFromAxisAngle(this.basis[spec.axis], angle);
     for (const start of starts) {
