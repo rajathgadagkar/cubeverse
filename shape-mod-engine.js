@@ -461,7 +461,7 @@ export class ShapeModRenderer {
     const starts = this.affectedPieces(spec).map((piece) => startsByPiece.get(piece));
     const quarterTurnPixels = getDragPixelsPerQuarterTurn(
       this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
-    );
+    ) * 0.45;
     const fraction = dragTurnProgress(projection.tangentialDistance, quarterTurnPixels);
     const angle = spec.quarterTurns * Math.PI / 2 * fraction;
     const rotation = new THREE.Quaternion().setFromAxisAngle(this.basis[spec.axis], angle);
@@ -541,7 +541,7 @@ export class ShapeModRenderer {
       if (drag.mode === "turn" && drag.pick) {
         const preview = this.updatePointerTurnPreview(drag, event.clientX, event.clientY);
         const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-        const token = preview && preview.fraction >= 0.08 ? preview.token : null;
+        const token = preview && preview.fraction >= 0.18 ? preview.token : null;
         this.host.dataset.mouseLastGeneratedMove = token || "none";
         this.pointerTurn = null;
         if (token && preview) {
