@@ -350,8 +350,9 @@ test("selecting another puzzle clears a stale asynchronous scramble button label
   const app = await read("app.js");
   const start = app.indexOf("function selectPuzzle(id)");
   const ready = app.indexOf('$("puzzle-title").textContent = puzzle.name;', start);
-  assert.ok(start >= 0 && ready > start);
-  const selection = app.slice(start, ready);
+  const controls = app.indexOf("updatePuzzleControls(false);", ready);
+  assert.ok(start >= 0 && ready > start && controls > ready);
+  const selection = app.slice(start, controls + "updatePuzzleControls(false);".length);
   assert.match(selection, /\$\("scramble-btn"\)\.innerHTML = "⤨ &nbsp; Scramble"/);
   assert.ok(selection.indexOf('$("scramble-btn").innerHTML') <
     selection.indexOf("updatePuzzleControls(false)"));
