@@ -2427,6 +2427,9 @@ function selectPuzzle(id) {
   state.player = null;
   state.history = [];
   state.solutionApplied = false;
+  // A previous puzzle may have an asynchronous scramble still in flight.
+  // Its revision guard must not leave the shared button in a stale loading state.
+  $("scramble-btn").innerHTML = "⤨ &nbsp; Scramble";
 
   $("puzzle-title").textContent = puzzle.name;
   $("puzzle-subtitle").textContent = puzzle.subtitle;

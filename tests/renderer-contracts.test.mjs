@@ -346,6 +346,17 @@ test("face-turn drag distance is shared across NxN, shape-mod, Ghost Cube and Sq
   }
 });
 
+test("selecting another puzzle clears a stale asynchronous scramble button label", async () => {
+  const app = await read("app.js");
+  const start = app.indexOf("function selectPuzzle(id)");
+  const ready = app.indexOf('$("puzzle-title").textContent = puzzle.name;', start);
+  assert.ok(start >= 0 && ready > start);
+  const selection = app.slice(start, ready);
+  assert.match(selection, /\$\("scramble-btn"\)\.innerHTML = "⤨ &nbsp; Scramble"/);
+  assert.ok(selection.indexOf('$("scramble-btn").innerHTML') <
+    selection.indexOf("updatePuzzleControls(false)"));
+});
+
 test("Baby FTO renderer is owned by the app before its first asynchronous render wait", async () => {
   const app = await read("app.js");
   const start = app.indexOf("const renderer = new module.BabyFTORenderer");
