@@ -308,6 +308,13 @@ test("Square-1 insets every exterior sticker quad independently", async () => {
   assert.match(source, /buildBufferGeometry\(insetQuadSurfacePositions\(positions, STICKER_INSET\)\)/);
 });
 
+test("Square-1 slash drag remains a deliberate short vertical gesture", async () => {
+  const source = await read("square1-engine.js");
+  assert.match(source, /progress = dragTurnProgress\(deltaY, quarterTurnPixels \* 0\.38\)/);
+  assert.match(source, /Math\.abs\(deltaY\) < quarterTurnPixels \* 0\.18/);
+  assert.match(source, /preview\.progress >= 0\.2/);
+});
+
 test("face-turn drag distance is shared across NxN, shape-mod, Ghost Cube and Square-1", async () => {
   const input = await read("viewer-input.js");
   assert.match(input, /export function getDragPixelsPerQuarterTurn/);

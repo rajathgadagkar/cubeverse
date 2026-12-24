@@ -754,7 +754,9 @@ export class Square1Renderer {
       this.renderer.domElement.clientHeight, this.initialDistance, this.distance,
     );
     if (token === "/") {
-      progress = dragTurnProgress(deltaY, quarterTurnPixels * 2);
+      // The equator's visible quarter rotation completes the slash action;
+      // retain the short, deliberate vertical gesture used by the move control.
+      progress = dragTurnProgress(deltaY, quarterTurnPixels * 0.38);
     } else {
       const distance = Math.abs(Number(this.host.dataset.mouseLastDragDot || 0));
       const steps = Math.max(1, Number(this.host.dataset.mouseLastDragSteps || 1));
