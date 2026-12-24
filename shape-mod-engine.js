@@ -419,7 +419,14 @@ export class ShapeModRenderer {
     this.host.dataset.mouseLastSelectedLayer = String(coordinate);
     this.host.dataset.mouseLastDragAlignment = axisMatch.alignment.toFixed(3);
     this.host.dataset.mouseLastDragDot = axisMatch.signedDot.toFixed(4);
-    return { token, axisIndex, coordinate, signedDot: axisMatch.signedDot, alignment: axisMatch.alignment };
+    return {
+      token,
+      axisIndex,
+      coordinate,
+      signedDot: axisMatch.signedDot,
+      alignment: axisMatch.alignment,
+      tangentialDistance: axisMatch.tangentialDistance,
+    };
   }
 
   moveTokenFromDrag(pick, deltaX, deltaY) {
