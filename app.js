@@ -1771,8 +1771,14 @@ function updatePuzzleControls(ready) {
 function showViewerError(puzzle, error, revision) {
   if (revision !== state.playerRevision) return;
   puzzle.loadError = error?.message || "Unknown renderer error";
+  try {
+    state.cubeRenderer?.player?._cubeverseDisposeInteraction?.();
+  } catch { /* Preserve the original renderer error. */ }
   try { state.cubeRenderer?.dispose(); } catch { /* Preserve the original renderer error. */ }
-  state.player?.remove();
+  try {
+    state.player?._cubeverseDisposeInteraction?.();
+  } catch { /* Preserve the original renderer error. */ }
+  try { state.player?.remove(); } catch { /* Preserve the original renderer error. */ }
   state.player = null;
   state.cubeRenderer = null;
   $("viewer-host").dataset.rendererReady = "false";

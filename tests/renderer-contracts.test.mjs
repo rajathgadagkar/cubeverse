@@ -346,6 +346,20 @@ test("face-turn drag distance is shared across NxN, shape-mod, Ghost Cube and Sq
   }
 });
 
+test("viewer error recovery disposes custom player input before removing the player", async () => {
+  const app = await read("app.js");
+  const start = app.indexOf("function showViewerError(");
+  const end = app.indexOf("function loadCubeEngineModule(", start);
+  assert.ok(start >= 0 && end > start);
+  const errorHandler = app.slice(start, end);
+  const wrappedPlayerCleanup = errorHandler.indexOf("state.cubeRenderer?.player?._cubeverseDisposeInteraction?.()");
+  const playerRemove = errorHandler.indexOf("state.cubeRenderer?.dispose()");
+  const nativeCleanup = errorHandler.indexOf("state.player?._cubeverseDisposeInteraction?.()");
+  const nativeRemove = errorHandler.indexOf("state.player?.remove()");
+  assert.ok(wrappedPlayerCleanup >= 0 && playerRemove > wrappedPlayerCleanup);
+  assert.ok(nativeCleanup >= 0 && nativeRemove > nativeCleanup);
+});
+
 test("selecting another puzzle clears a stale asynchronous scramble button label", async () => {
   const app = await read("app.js");
   const start = app.indexOf("function selectPuzzle(id)");
