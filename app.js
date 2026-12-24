@@ -2091,6 +2091,11 @@ async function makePlayer(puzzle, revision) {
           }
         },
       });
+      // Register ownership immediately. If first-frame/layout verification
+      // fails or another puzzle is selected during an await, selectPuzzle()
+      // and showViewerError() must be able to dispose this in-flight player.
+      state.cubeRenderer = renderer;
+      state.player = null;
       if (revision !== state.playerRevision) {
         renderer.dispose();
         return;
@@ -2127,8 +2132,6 @@ async function makePlayer(puzzle, revision) {
       host.dataset.mouseTurnMode = "cubing.js-press-bridge";
       host.dataset.rendererReady = "true";
       host.setAttribute("aria-busy", "false");
-      state.cubeRenderer = renderer;
-      state.player = null;
       $("engine-tag").textContent = "● BABY FTO ENGINE READY";
       $("engine-tag").classList.add("live");
       $("viewer-puzzle-code").textContent = "2 LAYERS · 6 CORNERS · 8 FACE CENTRES";

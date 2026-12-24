@@ -346,6 +346,17 @@ test("face-turn drag distance is shared across NxN, shape-mod, Ghost Cube and Sq
   }
 });
 
+test("Baby FTO renderer is owned by the app before its first asynchronous render wait", async () => {
+  const app = await read("app.js");
+  const start = app.indexOf("const renderer = new module.BabyFTORenderer");
+  const readyWait = app.indexOf("await waitForTwistyRender(renderer.player, revision)", start);
+  const ownership = app.indexOf("state.cubeRenderer = renderer;", start);
+  assert.ok(start >= 0 && ownership > start && readyWait > ownership,
+    "Baby FTO must register its renderer before awaiting the first frame");
+  const beforeWait = app.slice(start, readyWait);
+  assert.match(beforeWait, /state\.player = null/);
+});
+
 test("viewer instruction strip is removed without breaking puzzle metadata updates", async () => {
   const html = await read("index.html");
   const app = await read("app.js");
